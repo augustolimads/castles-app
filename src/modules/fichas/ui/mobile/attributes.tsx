@@ -1,6 +1,7 @@
 'use client'
 
 import { Input } from "@/components/ui/input"
+import { useConfig } from "@/hooks/use-config"
 import { formatAttributeModifier } from "@/lib/utils"
 import { handleInputChange } from "@/modules/fichas/appChanges"
 import { updateEncumbraceRating } from "@/modules/fichas/attributeLogic"
@@ -163,6 +164,7 @@ function Attributes() {
     const [editingAttribute, setEditingAttribute] = useState<AttributeKey | null>(null)
     const character = useCharacterStore()
     const updateCharacter = useCharacterStore((state) => state.updateCharacter)
+    const { enableSecondaryAttributes } = useConfig()
 
     const fields: Array<{ key: AttributeKey, label: string, shortLabel: string }> = [
         { key: "str", label: "Forca", shortLabel: "FOR" },
@@ -199,7 +201,15 @@ function Attributes() {
 
     const handleToggleType = (key: AttributeKey) => {
         const currentType = character.attr[key].type
-        const nextType = currentType === 1 ? 2 : currentType === 2 ? 3 : 1
+        const nextType = enableSecondaryAttributes
+            ? currentType === 1
+                ? 2
+                : currentType === 2
+                    ? 3
+                    : 1
+            : currentType === 1
+                ? 3
+                : 1
 
         updateAttribute(key, { type: nextType })
     }
@@ -212,7 +222,7 @@ function Attributes() {
                     label={field.shortLabel}
                     attributeKey={field.key}
                     value={character.attr[field.key].value}
-                    type={attributeTypeToLabel(character.attr[field.key].type)}
+                    type={attributeTypeToLabel(character.attr[field.key].type, enableSecondaryAttributes)}
                     isEditing={editingAttribute === field.key}
                     onStartEdit={setEditingAttribute}
                     onFinishEdit={() => setEditingAttribute(null)}
@@ -224,12 +234,12 @@ function Attributes() {
     )
 }
 
-function attributeTypeToLabel(type: number): AttributeType {
+function attributeTypeToLabel(type: number, enableSecondaryAttributes: boolean): AttributeType {
     if (type === 1) {
         return "primary"
     }
 
-    if (type === 2) {
+    if (enableSecondaryAttributes && type === 2) {
         return "secondary"
     }
 

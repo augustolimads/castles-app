@@ -1,6 +1,8 @@
 'use client';
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useConfig } from "@/hooks/use-config";
@@ -13,7 +15,12 @@ import { useRef } from "react";
 import { toast } from "sonner";
 
 function Configuracoes() {
-  const { discordWebhook, setDiscordWebhook } = useConfig();
+  const {
+    discordWebhook,
+    setDiscordWebhook,
+    enableSecondaryAttributes,
+    setEnableSecondaryAttributes,
+  } = useConfig();
   const { user } = useAuth();
   const cloudSyncEnabled = isCloudSyncEnabled();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -149,6 +156,28 @@ function Configuracoes() {
             </div>
           </div>
         )}
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <h2 className="scroll-m-20 text-2xl font-semibold tracking-tight">
+          Atributos
+        </h2>
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="enableSecondaryAttributes"
+            checked={enableSecondaryAttributes}
+            onCheckedChange={(checked) => setEnableSecondaryAttributes(checked === true)}
+            className="mt-1"
+          />
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="enableSecondaryAttributes" className="cursor-pointer font-medium">
+              Habilitar atributo secundário
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Exibe a opção de marcar atributos secundários além dos primários em Gerar Personagem e nas Fichas. Por padrão, apenas atributos primários ficam disponíveis.
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4">

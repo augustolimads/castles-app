@@ -1,5 +1,6 @@
 'use client';
 
+import { useConfig } from '@/hooks/use-config';
 import { useEffect } from 'react';
 import { handleInputChange } from '../../appChanges';
 import { type TAttr, updateAttr, updateEncumbraceRating } from '../../attributeLogic';
@@ -8,6 +9,7 @@ import Attribute from './attribute';
 
 function AttributeList() {
     const character = useCharacterStore();
+    const { enableSecondaryAttributes } = useConfig();
 
     function togglePrimary(id: string) {
         const attrId = id as TAttr;
@@ -21,14 +23,19 @@ function AttributeList() {
         ) {
             handleInputChange();
             const currentType = character.attr[attrId].type;
-            // Ciclo: 3 ou undefined (terciário) -> 1 (primário) -> 2 (secundário) -> 3 (terciário)
             let newType: number;
-            if (currentType === 1) {
-                newType = 2; // primário -> secundário
-            } else if (currentType === 2) {
-                newType = 3; // secundário -> terciário
+            if (enableSecondaryAttributes) {
+                // Ciclo: 3 ou undefined (terciário) -> 1 (primário) -> 2 (secundário) -> 3 (terciário)
+                if (currentType === 1) {
+                    newType = 2; // primário -> secundário
+                } else if (currentType === 2) {
+                    newType = 3; // secundário -> terciário
+                } else {
+                    newType = 1; // terciário ou undefined -> primário
+                }
             } else {
-                newType = 1; // terciário ou undefined -> primário
+                // Ciclo apenas primário: 1 (primário) <-> 3 (não primário)
+                newType = currentType === 1 ? 3 : 1;
             }
 
             useCharacterStore.getState().updateCharacter({
@@ -58,6 +65,7 @@ function AttributeList() {
                 score={character.attr.str}
                 updateAttr={updateAttr}
                 togglePrimary={togglePrimary}
+                enableSecondaryAttributes={enableSecondaryAttributes}
             />
             <Attribute
                 id="dex"
@@ -66,6 +74,7 @@ function AttributeList() {
                 score={character.attr.dex}
                 updateAttr={updateAttr}
                 togglePrimary={togglePrimary}
+                enableSecondaryAttributes={enableSecondaryAttributes}
             />
             <Attribute
                 id="con"
@@ -74,6 +83,7 @@ function AttributeList() {
                 score={character.attr.con}
                 updateAttr={updateAttr}
                 togglePrimary={togglePrimary}
+                enableSecondaryAttributes={enableSecondaryAttributes}
             />
             <Attribute
                 id="int"
@@ -82,6 +92,7 @@ function AttributeList() {
                 score={character.attr.int}
                 updateAttr={updateAttr}
                 togglePrimary={togglePrimary}
+                enableSecondaryAttributes={enableSecondaryAttributes}
             />
             <Attribute
                 id="wis"
@@ -90,6 +101,7 @@ function AttributeList() {
                 score={character.attr.wis}
                 updateAttr={updateAttr}
                 togglePrimary={togglePrimary}
+                enableSecondaryAttributes={enableSecondaryAttributes}
             />
             <Attribute
                 id="cha"
@@ -98,6 +110,7 @@ function AttributeList() {
                 score={character.attr.cha}
                 updateAttr={updateAttr}
                 togglePrimary={togglePrimary}
+                enableSecondaryAttributes={enableSecondaryAttributes}
             />
         </div>
     );

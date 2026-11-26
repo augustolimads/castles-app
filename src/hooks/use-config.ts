@@ -7,6 +7,8 @@ import { persist } from 'zustand/middleware';
 interface ConfigStore {
   discordWebhook: string;
   setDiscordWebhook: (webhook: string) => void;
+  enableSecondaryAttributes: boolean;
+  setEnableSecondaryAttributes: (enabled: boolean) => void;
 }
 
 export const useConfig = create<ConfigStore>()(
@@ -14,6 +16,8 @@ export const useConfig = create<ConfigStore>()(
     (set) => ({
       discordWebhook: '',
       setDiscordWebhook: (webhook: string) => set({ discordWebhook: webhook }),
+      enableSecondaryAttributes: false,
+      setEnableSecondaryAttributes: (enabled: boolean) => set({ enableSecondaryAttributes: enabled }),
     }),
     {
       name: 'app-config', // nome da chave no localStorage
@@ -21,3 +25,15 @@ export const useConfig = create<ConfigStore>()(
     }
   )
 );
+
+if (typeof window !== 'undefined') {
+  const globalWindow = window as typeof window & { __appConfigStorageListener?: boolean };
+  if (!globalWindow.__appConfigStorageListener) {
+    globalWindow.__appConfigStorageListener = true;
+    window.addEventListener('storage', (event) => {
+      if (!event.key || event.key === 'app-config') {
+        void useConfig.persist.rehydrate();
+      }
+    });
+  }
+}

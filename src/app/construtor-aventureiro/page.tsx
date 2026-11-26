@@ -206,7 +206,7 @@ export default function AdventurerConstructor() {
 
 
   // Hook do Zustand para configurações
-  const { discordWebhook } = useConfig();
+  const { discordWebhook, enableSecondaryAttributes } = useConfig();
 
   // Hooks de navegação e sheets
   const router = useRouter();
@@ -271,6 +271,13 @@ export default function AdventurerConstructor() {
     }, 0);
     setTotalModifier(totalMod);
   }, [baseAttributes, selectedRace, pointAdjustments]);
+
+  // Efeito para limpar atributos secundários quando a configuração for desabilitada
+  useEffect(() => {
+    if (!enableSecondaryAttributes) {
+      setSecondaryAttributeStates(createInitialPrimeAttributeStates());
+    }
+  }, [enableSecondaryAttributes]);
 
   // Efeito para verificar se pode rolar detalhes finais
   useEffect(() => {
@@ -423,6 +430,12 @@ export default function AdventurerConstructor() {
     // Outras raças seguem os atributos prime da classe (normalmente 2)
     const primes = primeAttributes[selectedClass] || [];
     return Math.max(2, primes.length);
+  };
+
+  // Função para alterar atributo manualmente
+  const handleManualAttributeChange = (attribute: keyof CharacterAttributes, value: number) => {
+    setBaseAttributes(prev => ({ ...prev, [attribute]: value }));
+    setCanSelectRaceClass(true);
   };
 
   // Função para rolar atributos com 3d6
@@ -606,7 +619,7 @@ export default function AdventurerConstructor() {
 
     const secondaryCandidates = attributeKeys.filter(attribute => !selectedPrimes.has(attribute));
     const selectedSecondaries: string[] = [];
-    while (selectedSecondaries.length < 2) {
+    while (enableSecondaryAttributes && selectedSecondaries.length < 2) {
       const nextSecondary = pickRandom(secondaryCandidates);
       selectedSecondaries.push(nextSecondary);
       secondaryCandidates.splice(secondaryCandidates.indexOf(nextSecondary), 1);
@@ -861,11 +874,11 @@ export default function AdventurerConstructor() {
           value: primeAttributes.join(', ') || 'Nenhum',
           inline: false
         },
-        {
+        ...(enableSecondaryAttributes ? [{
           name: "⚡ ATRIBUTOS SECUNDÁRIOS",
           value: secondaryAttributes.join(', ') || 'Nenhum',
           inline: false
-        },
+        }] : []),
         {
           name: "📋 DETALHES",
           value: `**PV:** ${hp}\n` +
@@ -930,11 +943,13 @@ export default function AdventurerConstructor() {
           .filter(([_, state]) => state.checked)
           .map(([attr, _]) => attr.charAt(0).toUpperCase() + attr.slice(1));
 
-      const selectedSecondaries = generatedData.character
-        ? generatedData.character.secondaryAttributes.map(attribute => attribute.charAt(0).toUpperCase() + attribute.slice(1))
-        : Object.entries(secondaryAttributeStates)
-          .filter(([_, state]) => state.checked)
-          .map(([attr, _]) => attr.charAt(0).toUpperCase() + attr.slice(1));
+      const selectedSecondaries = enableSecondaryAttributes
+        ? generatedData.character
+          ? generatedData.character.secondaryAttributes.map(attribute => attribute.charAt(0).toUpperCase() + attribute.slice(1))
+          : Object.entries(secondaryAttributeStates)
+            .filter(([_, state]) => state.checked)
+            .map(([attr, _]) => attr.charAt(0).toUpperCase() + attr.slice(1))
+        : [];
       const characterAttributes = generatedData.character?.attributes || finalAttributes;
 
       const characterData = {
@@ -1019,7 +1034,7 @@ export default function AdventurerConstructor() {
         let type = 3; // terciário por padrão
         if (primeAttributeStates[ptName]?.checked) {
           type = 1; // primário
-        } else if (secondaryAttributeStates[ptName]?.checked) {
+        } else if (enableSecondaryAttributes && secondaryAttributeStates[ptName]?.checked) {
           type = 2; // secundário
         }
         attributes[enName] = {
@@ -1198,7 +1213,9 @@ export default function AdventurerConstructor() {
   // Lógica de habilitação de abas
   const canAccessStep2 = canSelectRaceClass;
   const canAccessStep3 = selectedRace !== '' && selectedClass !== '';
-  const canAccessStep4 = canAccessStep3 && selectedPrimeCount >= Math.min(2, maxPrimes) && selectedSecondaryCount === 2;
+  const canAccessStep4 = canAccessStep3
+    && selectedPrimeCount >= Math.min(2, maxPrimes)
+    && (!enableSecondaryAttributes || selectedSecondaryCount === 2);
   const canAccessStep5 = canAccessStep4; // Realocação é opcional, então pode pular
   const markdownRaceName = charRaces.find(race => race.id === selectedRace)?.name.split(' (')[0] || selectedRace;
   const markdownClassData = charClasses.find(characterClass => characterClass.id === selectedClass);
@@ -1220,7 +1237,7 @@ export default function AdventurerConstructor() {
   const markdownAttributeHeaders = markdownAttributes.map(([label, attribute]) => {
     const marker = markdownPrimaryAttributes.has(attribute)
       ? '▲'
-      : secondaryAttributeStates[attribute].checked
+      : enableSecondaryAttributes && secondaryAttributeStates[attribute].checked
         ? '●'
         : '';
     return `**${label}${marker}**`;
@@ -1338,55 +1355,37 @@ export default function AdventurerConstructor() {
               label="Força"
               id="strength"
               value={baseAttributes.forca}
-              onChange={(val) => {
-                const newBase = { ...baseAttributes, forca: val };
-                setBaseAttributes(newBase);
-              }}
+              onChange={(val) => handleManualAttributeChange('forca', val)}
             />
             <CharGen.NumberInput
               label="Destreza"
               id="dexterity"
               value={baseAttributes.destreza}
-              onChange={(val) => {
-                const newBase = { ...baseAttributes, destreza: val };
-                setBaseAttributes(newBase);
-              }}
+              onChange={(val) => handleManualAttributeChange('destreza', val)}
             />
             <CharGen.NumberInput
               label="Constituição"
               id="constituicao"
               value={baseAttributes.constituicao}
-              onChange={(val) => {
-                const newBase = { ...baseAttributes, constituicao: val };
-                setBaseAttributes(newBase);
-              }}
+              onChange={(val) => handleManualAttributeChange('constituicao', val)}
             />
             <CharGen.NumberInput
               label="Inteligência"
               id="intelligence"
               value={baseAttributes.inteligencia}
-              onChange={(val) => {
-                const newBase = { ...baseAttributes, inteligencia: val };
-                setBaseAttributes(newBase);
-              }}
+              onChange={(val) => handleManualAttributeChange('inteligencia', val)}
             />
             <CharGen.NumberInput
               label="Sabedoria"
               id="wisdom"
               value={baseAttributes.sabedoria}
-              onChange={(val) => {
-                const newBase = { ...baseAttributes, sabedoria: val };
-                setBaseAttributes(newBase);
-              }}
+              onChange={(val) => handleManualAttributeChange('sabedoria', val)}
             />
             <CharGen.NumberInput
               label="Carisma"
               id="charisma"
               value={baseAttributes.carisma}
-              onChange={(val) => {
-                const newBase = { ...baseAttributes, carisma: val };
-                setBaseAttributes(newBase);
-              }}
+              onChange={(val) => handleManualAttributeChange('carisma', val)}
             />
           </div>
 
@@ -1498,37 +1497,41 @@ export default function AdventurerConstructor() {
             </div>
           </div>
 
-          <hr />
+          {enableSecondaryAttributes && (
+            <>
+              <hr />
 
-          <div>
-            <h2 className="text-xl font-semibold">
-              <span>Selecionar Atributos Secundários: </span>
-              <Badge variant={selectedSecondaryCount !== 2 ? 'destructive' : 'default'}>
-                {selectedSecondaryCount}/2
-              </Badge>
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Escolha exatamente 2 atributos secundários (não podem ser primários)
-            </p>
+              <div>
+                <h2 className="text-xl font-semibold">
+                  <span>Selecionar Atributos Secundários: </span>
+                  <Badge variant={selectedSecondaryCount !== 2 ? 'destructive' : 'default'}>
+                    {selectedSecondaryCount}/2
+                  </Badge>
+                </h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Escolha exatamente 2 atributos secundários (não podem ser primários)
+                </p>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-4">
-              {Object.entries(secondaryAttributeStates).map(([attr, state]) => {
-                const isPrime = primeAttributeStates[attr].checked;
-                const isDisabled = isPrime;
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-4">
+                  {Object.entries(secondaryAttributeStates).map(([attr, state]) => {
+                    const isPrime = primeAttributeStates[attr].checked;
+                    const isDisabled = isPrime;
 
-                return (
-                  <LabeledCheckbox
-                    key={attr}
-                    id={`secondary-${attr}`}
-                    value={state.checked}
-                    label={state.label}
-                    onChange={() => toggleSecondaryAttribute(attr)}
-                    disabled={isDisabled}
-                  />
-                );
-              })}
-            </div>
-          </div>
+                    return (
+                      <LabeledCheckbox
+                        key={attr}
+                        id={`secondary-${attr}`}
+                        value={state.checked}
+                        label={state.label}
+                        onChange={() => toggleSecondaryAttribute(attr)}
+                        disabled={isDisabled}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
 
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setActiveTab("step2")}>
@@ -1768,7 +1771,7 @@ export default function AdventurerConstructor() {
             </div>
           </div>
 
-          {(selectedPrimeCount > 0 || selectedSecondaryCount > 0) && (
+          {(selectedPrimeCount > 0 || (enableSecondaryAttributes && selectedSecondaryCount > 0)) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {selectedPrimeCount > 0 && (
                 <div>
@@ -1784,7 +1787,7 @@ export default function AdventurerConstructor() {
                   </div>
                 </div>
               )}
-              {selectedSecondaryCount > 0 && (
+              {enableSecondaryAttributes && selectedSecondaryCount > 0 && (
                 <div>
                   <h4 className="text-sm font-medium mb-2">⚡ Atributos Secundários</h4>
                   <div className="flex flex-wrap gap-1">

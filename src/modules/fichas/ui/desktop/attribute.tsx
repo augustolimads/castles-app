@@ -12,13 +12,22 @@ interface AttributeProps {
     desc: string;
     updateAttr: (id: TAttr, newValue: string) => void;
     togglePrimary: (id: string) => void;
+    enableSecondaryAttributes?: boolean;
     score: {
         value: number;
         type: number;
     };
 }
 
-function Attribute({ id, name, score, desc, updateAttr, togglePrimary }: AttributeProps) {
+function Attribute({
+    id,
+    name,
+    score,
+    desc,
+    updateAttr,
+    togglePrimary,
+    enableSecondaryAttributes = false,
+}: AttributeProps) {
     const attrMod = useMemo(() => setAttributeMod(score.value), [score.value]);
 
     function handleClick() {
@@ -29,8 +38,11 @@ function Attribute({ id, name, score, desc, updateAttr, togglePrimary }: Attribu
     }
 
     const isPrimary = score.type === 1;
-    const isSecondary = score.type === 2;
-    const showTypeNumber = isPrimary || isSecondary;
+    const isSecondary = enableSecondaryAttributes && score.type === 2;
+    const showTypeNumber = enableSecondaryAttributes && (isPrimary || isSecondary);
+    const toggleTitle = enableSecondaryAttributes
+        ? 'Alternar Tipo de Atributo'
+        : 'Alternar Atributo Primário';
 
     return (
         <div>
@@ -72,8 +84,8 @@ function Attribute({ id, name, score, desc, updateAttr, togglePrimary }: Attribu
                 </button>
                 <button
                     type="button"
-                    title="Alternar Tipo de Atributo"
-                    aria-label="Alternar Tipo de Atributo"
+                    title={toggleTitle}
+                    aria-label={toggleTitle}
                     className={cn(
                         'absolute -left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center cursor-pointer bg-background border border-border text-xs font-semibold',
                         isPrimary && 'bg-primary border-primary text-primary-foreground',
