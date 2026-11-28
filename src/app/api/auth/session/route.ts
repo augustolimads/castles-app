@@ -6,6 +6,7 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/firebase/server-auth";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {

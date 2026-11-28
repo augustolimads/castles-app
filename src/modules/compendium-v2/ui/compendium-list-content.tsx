@@ -3,6 +3,10 @@
 import { Pagination } from "@/components/ui/pagination";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  fetchCompendiumApi,
+  parseCompendiumResponse,
+} from "../data/client-fetch";
 import type { CompendiumListSort } from "../data/repository";
 import type { CompendiumListResponse } from "../domain/types";
 import { parseTagsInput } from "../domain/types";
@@ -107,17 +111,15 @@ export function CompendiumListContent() {
       setError(null);
 
       try {
-          const response = await fetch(`/api/compendium-v2?${queryString}`);
-        const data = (await response.json()) as
-          | CompendiumListResponse
-          | { error?: string };
-
-        if (!response.ok) {
-          throw new Error("error" in data ? data.error : "Falha ao carregar");
-        }
+        const response = await fetchCompendiumApi(
+          `/api/compendium-v2?${queryString}`,
+        );
+        const payload = await parseCompendiumResponse<CompendiumListResponse>(
+          response,
+          "Falha ao carregar compendium",
+        );
 
         if (!cancelled) {
-          const payload = data as CompendiumListResponse;
           setItems(payload.items);
           setPageInfo({
             page: payload.page,

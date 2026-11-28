@@ -3,6 +3,10 @@
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import {
+  fetchCompendiumApi,
+  parseCompendiumResponse,
+} from "../data/client-fetch";
 import { CompendiumForm, type CompendiumFormValue } from "./compendium-form";
 
 export function CompendiumNewContent() {
@@ -15,7 +19,7 @@ export function CompendiumNewContent() {
     setError(null);
 
     try {
-      const response = await fetch("/api/compendium-v2", {
+      const response = await fetchCompendiumApi("/api/compendium-v2", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -23,13 +27,13 @@ export function CompendiumNewContent() {
         body: JSON.stringify(value),
       });
 
-      const payload = (await response.json()) as {
-        id?: string;
-        error?: string;
-      };
+      const payload = await parseCompendiumResponse<{ id?: string }>(
+        response,
+        "Falha ao criar item",
+      );
 
-      if (!response.ok || !payload.id) {
-        throw new Error(payload.error ?? "Falha ao criar item");
+      if (!payload.id) {
+        throw new Error("Falha ao criar item");
       }
 
       router.push(`/compendium/${payload.id}`);

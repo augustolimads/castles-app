@@ -11,6 +11,7 @@ import {
   normalizeTags,
 } from "@/modules/compendium-v2/domain/types";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 interface RouteContext {
@@ -18,14 +19,14 @@ interface RouteContext {
 }
 
 export async function GET(request: Request, context: RouteContext) {
-  const { id } = await context.params;
-  const user = await getServerUser(request);
-
-  if (!user) {
-    return Response.json({ error: "Not authenticated" }, { status: 401 });
-  }
-
   try {
+    const { id } = await context.params;
+    const user = await getServerUser(request);
+
+    if (!user) {
+      return Response.json({ error: "Not authenticated" }, { status: 401 });
+    }
+
     const entry = await getCompendiumEntryByIdCached(user.uid, id);
 
     if (!entry) {
@@ -43,34 +44,34 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const { id } = await context.params;
-  const user = await getServerUser(request);
-
-  if (!user) {
-    return Response.json({ error: "Not authenticated" }, { status: 401 });
-  }
-
-  let body: {
-    nome?: string;
-    thumbnail?: string | null;
-    category?: string;
-    tags?: string[];
-    data?: CompendiumData;
-  };
-
   try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
+    const { id } = await context.params;
+    const user = await getServerUser(request);
 
-  const category = body.category;
+    if (!user) {
+      return Response.json({ error: "Not authenticated" }, { status: 401 });
+    }
 
-  if (category !== undefined && !isCompendiumCategory(category)) {
-    return Response.json({ error: "Invalid category" }, { status: 400 });
-  }
+    let body: {
+      nome?: string;
+      thumbnail?: string | null;
+      category?: string;
+      tags?: string[];
+      data?: CompendiumData;
+    };
 
-  try {
+    try {
+      body = await request.json();
+    } catch {
+      return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const category = body.category;
+
+    if (category !== undefined && !isCompendiumCategory(category)) {
+      return Response.json({ error: "Invalid category" }, { status: 400 });
+    }
+
     const updated = await updateCompendiumEntry(user.uid, id, {
       nome: body.nome?.trim(),
       thumbnail:
@@ -103,14 +104,14 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
-  const { id } = await context.params;
-  const user = await getServerUser(request);
-
-  if (!user) {
-    return Response.json({ error: "Not authenticated" }, { status: 401 });
-  }
-
   try {
+    const { id } = await context.params;
+    const user = await getServerUser(request);
+
+    if (!user) {
+      return Response.json({ error: "Not authenticated" }, { status: 401 });
+    }
+
     const deleted = await deleteCompendiumEntry(user.uid, id);
 
     if (!deleted) {

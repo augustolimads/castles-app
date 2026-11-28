@@ -9,6 +9,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import {
+  fetchCompendiumApi,
+  parseCompendiumResponse,
+} from "../data/client-fetch";
 import type { CompendiumEntry } from "../domain/types";
 import { CompendiumForm, type CompendiumFormValue } from "./compendium-form";
 
@@ -42,18 +46,13 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
     setError(null);
 
     try {
-        const response = await fetch(`/api/compendium-v2/${id}`);
-      const data = (await response.json()) as
-        | CompendiumEntry
-        | { error?: string };
+      const response = await fetchCompendiumApi(`/api/compendium-v2/${id}`);
+      const data = await parseCompendiumResponse<CompendiumEntry>(
+        response,
+        "Falha ao carregar registro",
+      );
 
-      if (!response.ok) {
-        throw new Error(
-          "error" in data ? data.error : "Falha ao carregar registro",
-        );
-      }
-
-      setEntry(data as CompendiumEntry);
+      setEntry(data);
     } catch (cause) {
       const message =
         cause instanceof Error ? cause.message : "Erro inesperado";
@@ -84,7 +83,7 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
     setError(null);
 
     try {
-      const response = await fetch(`/api/compendium-v2/${id}`, {
+      const response = await fetchCompendiumApi(`/api/compendium-v2/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -92,15 +91,12 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
         body: JSON.stringify(value),
       });
 
-      const payload = (await response.json()) as
-        | CompendiumEntry
-        | { error?: string };
+      const payload = await parseCompendiumResponse<CompendiumEntry>(
+        response,
+        "Falha ao salvar",
+      );
 
-      if (!response.ok) {
-        throw new Error("error" in payload ? payload.error : "Falha ao salvar");
-      }
-
-      setEntry(payload as CompendiumEntry);
+      setEntry(payload);
       toggleEdit(false);
     } catch (cause) {
       const message =
@@ -119,14 +115,14 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
     setError(null);
 
     try {
-      const response = await fetch(`/api/compendium-v2/${id}`, {
+      const response = await fetchCompendiumApi(`/api/compendium-v2/${id}`, {
         method: "DELETE",
       });
 
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "Falha ao deletar");
-      }
+      await parseCompendiumResponse<{ success: boolean }>(
+        response,
+        "Falha ao deletar",
+      );
 
       router.push("/compendium");
     } catch (cause) {
