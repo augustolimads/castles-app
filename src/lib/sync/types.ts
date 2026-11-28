@@ -1,5 +1,5 @@
 /**
- * Tipos para o sistema de sincronização localStorage ↔ Supabase
+ * Tipos para o sistema de sincronização localStorage ↔ Cloud Firestore
  */
 
 export type SyncStatus =
@@ -61,7 +61,7 @@ export const NON_SYNCABLE_KEYS = [
 	"sync-queue", // Fila de sincronização
 	"storage-migration-completed", // Flag de migração local
 	"cloud-migration-completed", // Flag de migração para nuvem
-	"auth-store", // Estado de autenticação (gerenciado pelo Supabase)
+	"auth-store", // Estado de autenticação (gerenciado pelo Firebase Auth)
 ] as const;
 
 /**

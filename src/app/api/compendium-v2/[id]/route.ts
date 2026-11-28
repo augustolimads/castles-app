@@ -1,15 +1,15 @@
-import { createServerClient } from "@/lib/supabase/server";
+import { revalidateTag } from "next/cache";
+import { getServerUser } from "@/lib/firebase/server-auth";
 import {
-    deleteCompendiumEntry,
-    getCompendiumEntryByIdCached,
-    updateCompendiumEntry,
+  deleteCompendiumEntry,
+  getCompendiumEntryByIdCached,
+  updateCompendiumEntry,
 } from "@/modules/compendium-v2/data/repository";
 import {
-    type CompendiumData,
-    isCompendiumCategory,
-    normalizeTags,
+  type CompendiumData,
+  isCompendiumCategory,
+  normalizeTags,
 } from "@/modules/compendium-v2/domain/types";
-import { revalidateTag } from "next/cache";
 
 export const dynamic = "force-dynamic";
 
@@ -17,19 +17,16 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   const { id } = await context.params;
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getServerUser(request);
 
   if (!user) {
     return Response.json({ error: "Not authenticated" }, { status: 401 });
   }
 
   try {
-      const entry = await getCompendiumEntryByIdCached(supabase, user.id, id);
+    const entry = await getCompendiumEntryByIdCached(user.uid, id);
 
     if (!entry) {
       return Response.json({ error: "Not found" }, { status: 404 });
@@ -47,10 +44,7 @@ export async function GET(_request: Request, context: RouteContext) {
 
 export async function PATCH(request: Request, context: RouteContext) {
   const { id } = await context.params;
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getServerUser(request);
 
   if (!user) {
     return Response.json({ error: "Not authenticated" }, { status: 401 });
@@ -70,14 +64,14 @@ export async function PATCH(request: Request, context: RouteContext) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-    const category = body.category;
+  const category = body.category;
 
-    if (category !== undefined && !isCompendiumCategory(category)) {
+  if (category !== undefined && !isCompendiumCategory(category)) {
     return Response.json({ error: "Invalid category" }, { status: 400 });
   }
 
   try {
-    const updated = await updateCompendiumEntry(supabase, user.id, id, {
+    const updated = await updateCompendiumEntry(user.uid, id, {
       nome: body.nome?.trim(),
       thumbnail:
         body.thumbnail === undefined
@@ -85,7 +79,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           : body.thumbnail?.trim()
             ? body.thumbnail
             : null,
-        category,
+      category,
       tags: body.tags ? normalizeTags(body.tags) : undefined,
       data: body.data,
     });
@@ -94,9 +88,9 @@ export async function PATCH(request: Request, context: RouteContext) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
 
-      revalidateTag(`compendium-v2:${user.id}`, "max");
-      revalidateTag(`compendium-v2:${user.id}:list`, "max");
-      revalidateTag(`compendium-v2:${user.id}:item:${id}`, "max");
+    revalidateTag(`compendium-v2:${user.uid}`, "max");
+    revalidateTag(`compendium-v2:${user.uid}:list`, "max");
+    revalidateTag(`compendium-v2:${user.uid}:item:${id}`, "max");
 
     return Response.json(updated);
   } catch (error) {
@@ -108,27 +102,24 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
   const { id } = await context.params;
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getServerUser(request);
 
   if (!user) {
     return Response.json({ error: "Not authenticated" }, { status: 401 });
   }
 
   try {
-    const deleted = await deleteCompendiumEntry(supabase, user.id, id);
+    const deleted = await deleteCompendiumEntry(user.uid, id);
 
     if (!deleted) {
       return Response.json({ error: "Not found" }, { status: 404 });
     }
 
-      revalidateTag(`compendium-v2:${user.id}`, "max");
-      revalidateTag(`compendium-v2:${user.id}:list`, "max");
-      revalidateTag(`compendium-v2:${user.id}:item:${id}`, "max");
+    revalidateTag(`compendium-v2:${user.uid}`, "max");
+    revalidateTag(`compendium-v2:${user.uid}:list`, "max");
+    revalidateTag(`compendium-v2:${user.uid}:item:${id}`, "max");
 
     return Response.json({ success: true });
   } catch (error) {

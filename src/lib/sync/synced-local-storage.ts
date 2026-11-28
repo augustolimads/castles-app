@@ -1,5 +1,5 @@
 /**
- * Wrapper transparente do localStorage com sincronização automática
+ * Wrapper transparente do localStorage com sincronização automática (Cloud Firestore)
  * 
  * Uso:
  * ```typescript

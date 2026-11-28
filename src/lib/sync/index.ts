@@ -1,5 +1,5 @@
 /**
- * Sistema de Sincronização localStorage ↔ Supabase
+ * Sistema de Sincronização localStorage ↔ Cloud Firestore
  * 
  * Exporta todas as funções e tipos necessários para sincronização
  */

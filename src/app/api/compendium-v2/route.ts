@@ -1,29 +1,29 @@
-import { createServerClient } from "@/lib/supabase/server";
+import { revalidateTag } from "next/cache";
+import { getServerUser } from "@/lib/firebase/server-auth";
 import {
-    type CompendiumListSort,
-    createCompendiumEntry,
-    listCompendiumEntriesCached,
+  type CompendiumListSort,
+  createCompendiumEntry,
+  listCompendiumEntriesCached,
 } from "@/modules/compendium-v2/data/repository";
 import {
-    type CompendiumData,
-    isCompendiumCategory,
-    normalizeTags,
-    parseTagsInput,
+  type CompendiumData,
+  isCompendiumCategory,
+  normalizeTags,
+  parseTagsInput,
 } from "@/modules/compendium-v2/domain/types";
-import { revalidateTag } from "next/cache";
 
 export const dynamic = "force-dynamic";
 
 const allowedSorts: CompendiumListSort[] = [
-    "updated_desc",
-    "nome_asc",
-    "nome_desc",
-    "category_asc",
-    "category_desc",
+  "updated_desc",
+  "nome_asc",
+  "nome_desc",
+  "category_asc",
+  "category_desc",
 ];
 
 function isCompendiumListSort(value: string): value is CompendiumListSort {
-    return allowedSorts.includes(value as CompendiumListSort);
+  return allowedSorts.includes(value as CompendiumListSort);
 }
 
 function toPositiveInt(value: string | null, fallback: number): number {
@@ -33,10 +33,7 @@ function toPositiveInt(value: string | null, fallback: number): number {
 }
 
 export async function GET(request: Request) {
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getServerUser(request);
 
   if (!user) {
     return Response.json({ error: "Not authenticated" }, { status: 401 });
@@ -48,8 +45,8 @@ export async function GET(request: Request) {
   const search = searchParams.get("search") ?? undefined;
   const category = searchParams.get("category") ?? undefined;
   const tagsParam = searchParams.get("tags") ?? "";
-    const rawSort = searchParams.get("sort") ?? "updated_desc";
-    const sort = isCompendiumListSort(rawSort) ? rawSort : "updated_desc";
+  const rawSort = searchParams.get("sort") ?? "updated_desc";
+  const sort = isCompendiumListSort(rawSort) ? rawSort : "updated_desc";
   const tags = tagsParam ? parseTagsInput(tagsParam) : [];
 
   if (category && !isCompendiumCategory(category)) {
@@ -57,13 +54,13 @@ export async function GET(request: Request) {
   }
 
   try {
-      const data = await listCompendiumEntriesCached(supabase, user.id, {
+    const data = await listCompendiumEntriesCached(user.uid, {
       page,
       perPage,
       search,
       category,
       tags,
-        sort,
+      sort,
     });
 
     return Response.json(data);
@@ -77,10 +74,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getServerUser(request);
 
   if (!user) {
     return Response.json({ error: "Not authenticated" }, { status: 401 });
@@ -116,7 +110,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const created = await createCompendiumEntry(supabase, user.id, {
+    const created = await createCompendiumEntry(user.uid, {
       nome,
       thumbnail: body.thumbnail?.trim() ? body.thumbnail : null,
       category,
@@ -124,9 +118,9 @@ export async function POST(request: Request) {
       data: body.data,
     });
 
-      revalidateTag(`compendium-v2:${user.id}`, "max");
-      revalidateTag(`compendium-v2:${user.id}:list`, "max");
-      revalidateTag(`compendium-v2:${user.id}:item:${created.id}`, "max");
+    revalidateTag(`compendium-v2:${user.uid}`, "max");
+    revalidateTag(`compendium-v2:${user.uid}:list`, "max");
+    revalidateTag(`compendium-v2:${user.uid}:item:${created.id}`, "max");
 
     return Response.json(created, { status: 201 });
   } catch (error) {

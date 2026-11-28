@@ -1,222 +1,309 @@
 "use client";
 
-import { supabase } from "@/lib/supabase/client";
+import {
+  signOut as firebaseSignOut,
+  GoogleAuthProvider,
+  getRedirectResult,
+  onIdTokenChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  type User,
+} from "firebase/auth";
+import { arrayUnion, doc, getDoc, setDoc } from "firebase/firestore";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { create } from "zustand";
+import {
+  getFirebaseAuth,
+  getFirebaseDb,
+  isFirebaseConfigured,
+} from "@/lib/firebase/client";
 import { fullSync, processSyncQueue } from "@/lib/sync";
 import { setIsAuthenticatedForSync } from "@/lib/sync/auth-state";
 import { needsCloudMigration } from "@/lib/sync/cloud-migration";
 import { isCloudSyncEnabled } from "@/lib/sync/feature-flags";
 import { useSyncStatusStore } from "@/lib/sync/sync-status-store";
-import type { Session, User } from "@supabase/supabase-js";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { create } from "zustand";
 
-/**
- * Estado de autenticação do Supabase
- */
 interface AuthState {
-	user: User | null;
-	session: Session | null;
-	loading: boolean;
-	initialized: boolean;
+  user: User | null;
+  loading: boolean;
+  initialized: boolean;
 }
 
-/**
- * Ações de autenticação
- */
 interface AuthActions {
-	setUser: (user: User | null) => void;
-	setSession: (session: Session | null) => void;
-	setLoading: (loading: boolean) => void;
-	setInitialized: (initialized: boolean) => void;
-	signInWithMagicLink: (email: string) => Promise<{
-		success: boolean;
-		error?: string;
-	}>;
-	signOut: () => Promise<void>;
+  setUser: (user: User | null) => void;
+  setLoading: (loading: boolean) => void;
+  setInitialized: (initialized: boolean) => void;
+  signInWithGoogle: () => Promise<{
+    success: boolean;
+    redirected?: boolean;
+    error?: string;
+  }>;
+  signInWithDiscord: () => void;
+  signOut: () => Promise<void>;
 }
 
-/**
- * Store Zustand para gerenciar estado de autenticação
- */
+async function syncServerSession(user: User | null): Promise<void> {
+  try {
+    if (!user) {
+      await fetch("/api/auth/session", { method: "DELETE" });
+      return;
+    }
+
+    const idToken = await user.getIdToken();
+    await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken }),
+    });
+  } catch (error) {
+    console.error("[Auth] Erro ao sincronizar cookie de sessão:", error);
+  }
+}
+
+async function ensureUserProfile(user: User): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db) return;
+
+  try {
+    const userRef = doc(db, "users", user.uid);
+    const snap = await getDoc(userRef);
+    const nowIso = new Date().toISOString();
+    const providerIds = user.providerData
+      .map((p) => p.providerId)
+      .filter(Boolean);
+
+    await setDoc(
+      userRef,
+      {
+        email: user.email ?? "",
+        displayName: user.displayName ?? null,
+        photoURL: user.photoURL ?? null,
+        ...(providerIds.length > 0
+          ? { providers: arrayUnion(...providerIds) }
+          : {}),
+        ...(snap.exists() ? {} : { createdAt: nowIso }),
+        updatedAt: nowIso,
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    console.error(
+      "[Auth] Erro ao salvar perfil do usuário no Firestore:",
+      error,
+    );
+  }
+}
+
+function getFirebaseAuthErrorMessage(error: unknown): string {
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+
+  switch (code) {
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+      return "Login cancelado.";
+    case "auth/account-exists-with-different-credential":
+      return "Já existe uma conta com este e-mail usando outro provedor.";
+    case "auth/network-request-failed":
+      return "Erro de rede. Verifique sua conexão e tente novamente.";
+    case "auth/unauthorized-domain":
+      return "Domínio não autorizado no Firebase Auth. Adicione-o em Authentication → Settings → Authorized domains.";
+    default:
+      return error instanceof Error
+        ? error.message
+        : "Erro inesperado ao autenticar. Tente novamente.";
+  }
+}
+
 export const useAuthStore = create<AuthState & AuthActions>((set) => ({
-	user: null,
-	session: null,
-	loading: true,
-	initialized: false,
+  user: null,
+  loading: true,
+  initialized: false,
 
-	setUser: (user) => set({ user }),
-	setSession: (session) => set({ session }),
-	setLoading: (loading) => set({ loading }),
-	setInitialized: (initialized) => set({ initialized }),
+  setUser: (user) => set({ user }),
+  setLoading: (loading) => set({ loading }),
+  setInitialized: (initialized) => set({ initialized }),
 
-	signInWithMagicLink: async (email: string) => {
-		try {
-			set({ loading: true });
+  signInWithGoogle: async () => {
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      return {
+        success: false,
+        error: "Firebase não configurado. Verifique o arquivo .env.local.",
+      };
+    }
 
-		const { error } = await supabase.auth.signInWithOtp({
-			email,
-			options: {
-				emailRedirectTo: `${window.location.origin}/auth/callback`,
-			},
-		});
+    try {
+      set({ loading: true });
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
 
-		if (error) {
-			console.error("[Auth] Erro ao enviar magic link:", error);
-			return {
-				success: false,
-				error: error.message,
-			};
-		}
+      const credential = await signInWithPopup(auth, provider);
+      await Promise.all([
+        syncServerSession(credential.user),
+        ensureUserProfile(credential.user),
+      ]);
 
-			return { success: true };
-		} catch (error) {
-			console.error("[Auth] Erro inesperado:", error);
-			return {
-				success: false,
-				error: "Erro inesperado ao enviar o link. Tente novamente.",
-			};
-		} finally {
-			set({ loading: false });
-		}
-	},
+      return { success: true };
+    } catch (error) {
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "";
 
-	signOut: async () => {
-		try {
-			set({ loading: true });
-			await supabase.auth.signOut();
-			set({ user: null, session: null });
-		} catch (error) {
-			console.error("[Auth] Erro ao fazer logout:", error);
-		} finally {
-			set({ loading: false });
-		}
-	},
+      if (code === "auth/popup-blocked") {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        await signInWithRedirect(auth, provider);
+        return { success: true, redirected: true };
+      }
+
+      console.error("[Auth] Erro no login com Google:", error);
+      return {
+        success: false,
+        error: getFirebaseAuthErrorMessage(error),
+      };
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  signInWithDiscord: () => {
+    if (!isFirebaseConfigured()) {
+      toast.error("Firebase não configurado. Verifique o arquivo .env.local.");
+      return;
+    }
+    window.location.assign("/api/auth/discord");
+  },
+
+  signOut: async () => {
+    const auth = getFirebaseAuth();
+    try {
+      set({ loading: true });
+      if (auth) {
+        await firebaseSignOut(auth);
+      }
+      await syncServerSession(null);
+      setIsAuthenticatedForSync(false);
+      set({ user: null });
+    } catch (error) {
+      console.error("[Auth] Erro ao fazer logout:", error);
+    } finally {
+      set({ loading: false });
+    }
+  },
 }));
 
-/**
- * Hook para acessar estado e ações de autenticação
- */
 export const useAuth = () => {
-	const store = useAuthStore();
-	return store;
+  const store = useAuthStore();
+  return store;
 };
 
-/**
- * Provider de autenticação - gerencia listeners do Supabase
- * Deve ser adicionado no root layout
- */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-	const { setUser, setSession, setLoading, setInitialized } = useAuthStore();
-	const [showMigrationDialog, setShowMigrationDialog] = useState(false);
-	type MigrationDialogProps = {
-		open: boolean;
-		onOpenChange: (open: boolean) => void;
-	};
+  const { setUser, setLoading, setInitialized } = useAuthStore();
+  const [showMigrationDialog, setShowMigrationDialog] = useState(false);
+  const previousUidRef = useRef<string | null>(null);
+  const initializedRef = useRef(false);
 
-	useEffect(() => {
-		console.log("[Auth Provider] Iniciando...");
+  type MigrationDialogProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  };
 
-		// Carregar sessão inicial
-		supabase.auth.getSession().then(({ data: { session }, error }) => {
-		console.log(
-			"[Auth Provider] Sessão inicial:",
-			session?.user?.email || "nenhuma",
-		);
-		if (error)
-			console.error("[Auth Provider] Erro ao carregar sessão:", error);
+  useEffect(() => {
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      setIsAuthenticatedForSync(false);
+      setUser(null);
+      setLoading(false);
+      setInitialized(true);
+      return;
+    }
 
-			setIsAuthenticatedForSync(!!session?.user);
-		setSession(session);
-		setUser(session?.user ?? null);
-		setLoading(false);
-		setInitialized(true);
-	});
+    // Conclui eventual fluxo de fallback signInWithRedirect do Google
+    getRedirectResult(auth).catch((error) => {
+      console.error("[Auth Provider] Erro ao processar redirect:", error);
+    });
 
-	  // Listener para mudanças de autenticação
-	  const {
-		  data: { subscription },
-	  } = supabase.auth.onAuthStateChange((_event, session) => {
-		console.log(
-			"[Auth] Evento:",
-			_event,
-			"| Usuário:",
-			session?.user?.email || "nenhum",
-		);
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
+      const previousUid = previousUidRef.current;
+      const wasInitialized = initializedRef.current;
 
-		  setIsAuthenticatedForSync(!!session?.user);
-		setSession(session);
-		setUser(session?.user ?? null);
-		setLoading(false);
+      previousUidRef.current = user?.uid ?? null;
+      initializedRef.current = true;
 
-		if (_event === "SIGNED_IN") {
-			console.log("[Auth] Usuário logado:", session?.user?.email);
+      setIsAuthenticatedForSync(!!user);
+      setUser(user);
+      setLoading(false);
+      setInitialized(true);
 
-			if (isCloudSyncEnabled()) {
-				// Sync completa ao fazer login (merge bidirecional)
-				fullySync().catch(console.error);
-				// Verificar se precisa de migração cloud (assíncrono, sem bloquear)
-				needsCloudMigration()
-					.then((needs) => {
-						if (needs) setShowMigrationDialog(true);
-					})
-					.catch(console.error);
-			} else {
-				toast.info(
-					"Nesta v1, dados locais e nuvem ficam separados (sem migração automática).",
-				);
-			}
-		} else if (_event === "SIGNED_OUT") {
-			console.log("[Auth] Usuário deslogado");
-			// Resetar status de sync ao deslogar
-			useSyncStatusStore.getState().setStatus("offline");
-		}
-	});
+      if (user) {
+        await syncServerSession(user);
 
-	  return () => {
-		  subscription.unsubscribe();
-	  };
-  }, [setUser, setSession, setLoading, setInitialized]);
+        const justSignedIn = wasInitialized && previousUid !== user.uid;
+        if (justSignedIn) {
+          void ensureUserProfile(user);
 
-	// Import dinâmico para evitar circular dependency (dialog importa cloud-migration, use-auth importa sync)
-	const [MigrationDialog, setMigrationDialog] =
-		useState<React.ComponentType<MigrationDialogProps> | null>(null);
+          if (isCloudSyncEnabled()) {
+            fullySync().catch(console.error);
+            needsCloudMigration()
+              .then((needs) => {
+                if (needs) setShowMigrationDialog(true);
+              })
+              .catch(console.error);
+          } else {
+            toast.info(
+              "Nesta v1, dados locais e nuvem ficam separados (sem migração automática).",
+            );
+          }
+        }
+      } else if (previousUid) {
+        await syncServerSession(null);
+        useSyncStatusStore.getState().setStatus("offline");
+      }
+    });
 
-	useEffect(() => {
-		if (showMigrationDialog && !MigrationDialog) {
-			import("@/modules/auth/cloud-migration-dialog").then((mod) => {
-				setMigrationDialog(() => mod.CloudMigrationDialog);
-			});
-		}
-	}, [showMigrationDialog, MigrationDialog]);
+    return () => {
+      unsubscribe();
+    };
+  }, [setUser, setLoading, setInitialized]);
 
-	return (
-		<>
-			{children}
-			{showMigrationDialog && MigrationDialog && (
-				<MigrationDialog
-					open={showMigrationDialog}
-					onOpenChange={setShowMigrationDialog}
-				/>
-			)}
-		</>
-	);
+  const [MigrationDialog, setMigrationDialog] =
+    useState<React.ComponentType<MigrationDialogProps> | null>(null);
+
+  useEffect(() => {
+    if (showMigrationDialog && !MigrationDialog) {
+      import("@/modules/auth/cloud-migration-dialog").then((mod) => {
+        setMigrationDialog(() => mod.CloudMigrationDialog);
+      });
+    }
+  }, [showMigrationDialog, MigrationDialog]);
+
+  return (
+    <>
+      {children}
+      {showMigrationDialog && MigrationDialog && (
+        <MigrationDialog
+          open={showMigrationDialog}
+          onOpenChange={setShowMigrationDialog}
+        />
+      )}
+    </>
+  );
 }
 
-/**
- * Executa sync completa e processa fila pendente
- */
 async function fullySync(): Promise<void> {
-	const toastId = toast.loading("Sincronizando dados...");
-	try {
-		console.log("[Auth] Iniciando sync completa após login...");
-		useSyncStatusStore.getState().setStatus("syncing");
-		await processSyncQueue();
-		await fullSync();
-		console.log("[Auth] Sync completa após login concluída");
-		toast.success("Sincronização concluída!", { id: toastId });
-	} catch (error) {
-		console.error("[Auth] Erro na sync após login:", error);
-		toast.error("Erro ao sincronizar dados.", { id: toastId });
-	}
+  const toastId = toast.loading("Sincronizando dados...");
+  try {
+    useSyncStatusStore.getState().setStatus("syncing");
+    await processSyncQueue();
+    await fullSync();
+    toast.success("Sincronização concluída!", { id: toastId });
+  } catch (error) {
+    console.error("[Auth] Erro na sync após login:", error);
+    toast.error("Erro ao sincronizar dados.", { id: toastId });
+  }
 }

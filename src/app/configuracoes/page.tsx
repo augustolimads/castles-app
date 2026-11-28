@@ -129,7 +129,14 @@ function Configuracoes() {
           <Config.AuthMenu />
           {user ? (
             <p className="text-sm text-muted-foreground">
-              Logado como <strong className="text-foreground">{user.email}</strong>
+              Logado como{" "}
+              <strong className="text-foreground">
+                {user.displayName
+                  ? user.email
+                    ? `${user.displayName} (${user.email})`
+                    : user.displayName
+                  : user.email || user.uid}
+              </strong>
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">Você não está logado.</p>
