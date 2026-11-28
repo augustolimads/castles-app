@@ -68,7 +68,7 @@ Necessário para:
 
 ---
 
-## 6. Criar Aplicativo no Discord Developer Portal
+## 6. Criar Aplicativo no Discord Developer Portal (Opcional — desabilitado na UI por enquanto)
 
 1. Acesse [https://discord.com/developers/applications](https://discord.com/developers/applications).
 2. Clique em **New Application**, dê um nome (ex.: `Castles App`) e salve.
@@ -102,9 +102,9 @@ FIREBASE_ADMIN_PROJECT_ID=seu-projeto
 FIREBASE_ADMIN_CLIENT_EMAIL=firebase-adminsdk-xxxxx@seu-projeto.iam.gserviceaccount.com
 FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nSUA_CHAVE_AQUI\n-----END PRIVATE KEY-----\n"
 
-# Discord OAuth2 (apenas servidor)
-DISCORD_CLIENT_ID=123456789012345678
-DISCORD_CLIENT_SECRET=seu_client_secret
+# Discord OAuth2 (opcional — apenas se habilitar login com Discord no futuro)
+# DISCORD_CLIENT_ID=123456789012345678
+# DISCORD_CLIENT_SECRET=seu_client_secret
 
 # Feature flag de sincronização na nuvem (v1: false por padrão)
 NEXT_PUBLIC_ENABLE_CLOUD_SYNC=false
@@ -123,7 +123,5 @@ npm run dev
 - [ ] Provedor **Google** ativado em **Authentication → Sign-in method**
 - [ ] **Cloud Firestore** criado e regras de `firestore.rules` publicadas
 - [ ] Service Account configurada em `FIREBASE_ADMIN_*`
-- [ ] Redirect URI `http://localhost:3000/api/auth/discord/callback` salva no Discord Developer Portal
 - [ ] Login com **Google** funcionando em `http://localhost:3000`
-- [ ] Login com **Discord** funcionando em `http://localhost:3000`
 - [ ] Criação/listagem de itens em `/compendium` funcionando autenticado
