@@ -378,7 +378,15 @@ function mergeGlobalAndUserLocal(
   for (const globalEntry of globalEntries) {
     const override = overrideByOriginId.get(globalEntry.id);
     if (override) {
-      merged.push(override);
+      const overrideThumb = override.thumbnail?.trim() ?? "";
+      const inheritGlobalThumb =
+        (!overrideThumb || overrideThumb.startsWith("/icons/")) &&
+        Boolean(globalEntry.thumbnail?.trim());
+      merged.push(
+        inheritGlobalThumb
+          ? { ...override, thumbnail: globalEntry.thumbnail }
+          : override,
+      );
     } else {
       merged.push({
         ...globalEntry,

@@ -72,12 +72,19 @@ export interface LegacyCharClass {
 
 function extractIconName(thumbnail?: string): string {
   if (!thumbnail) return "torch";
-  const match = thumbnail.match(/\/icons\/([^/.]+)\.\w+$/);
-  if (match) return match[1];
-  if (!thumbnail.startsWith("http") && !thumbnail.startsWith("/")) {
+  if (
+    thumbnail.startsWith("/new-icons/") ||
+    thumbnail.startsWith("http://") ||
+    thumbnail.startsWith("https://")
+  ) {
     return thumbnail;
   }
-  return "torch";
+  const match = thumbnail.match(/\/icons\/([^/.]+)\.\w+$/);
+  if (match) return match[1];
+  if (!thumbnail.startsWith("/")) {
+    return thumbnail;
+  }
+  return thumbnail;
 }
 
 export function itemEntityToStoreItem(entity: ItemEntity): StoreItem {

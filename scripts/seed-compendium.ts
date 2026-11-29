@@ -11,6 +11,11 @@ import { items as legacyItems } from "../archive/legacy-data/items.ts";
 import { monsters } from "../archive/legacy-data/monsters.ts";
 import { races } from "../archive/legacy-data/races.ts";
 import { spellsByClass } from "../src/modules/data/gameData.ts";
+import {
+  CompendiumIconMatcher,
+  type MatchableEntity,
+  TARGET_ICON_CATEGORIES,
+} from "./lib/icon-matcher.ts";
 
 const { loadEnvConfig } = nextEnv;
 loadEnvConfig(process.cwd());
@@ -439,6 +444,17 @@ function buildSeedEntities(): SeedEntity[] {
       completeDescription: rawDetails,
       traits: traitIds,
     });
+  }
+
+  // Atribuir ícones de public/new-icons/* para todas as categorias elegíveis
+  // (itens, feitiços, habilidades, monstros, raças, classes — exclui regras e listas)
+  const iconMatcher = new CompendiumIconMatcher();
+  for (const entity of entities) {
+    if (!TARGET_ICON_CATEGORIES.has(entity.category)) continue;
+    const chosen = iconMatcher.match(entity as unknown as MatchableEntity);
+    if (chosen) {
+      entity.thumbnail = chosen;
+    }
   }
 
   return entities;

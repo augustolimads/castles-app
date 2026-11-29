@@ -1,5 +1,16 @@
 "use client";
 
+import {
+  CircleDollarSignIcon,
+  Minus,
+  Plus,
+  ShoppingBasket,
+  Trash2,
+  WeightIcon,
+} from "lucide-react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,20 +23,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { resolveThumbnailSrc } from "@/modules/compendium-v2/domain/types";
 import { saveCartKit } from "@/modules/itens/kits";
 import { useCart } from "@/modules/itens/use-cart";
 import { useCharacterCartCheckout } from "@/modules/itens/use-character-cart-checkout";
-import {
-  CircleDollarSignIcon,
-  Minus,
-  Plus,
-  ShoppingBasket,
-  Trash2,
-  WeightIcon,
-} from "lucide-react";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 
 export function CartSidebar() {
   const router = useRouter();
@@ -112,11 +113,14 @@ export function CartSidebar() {
                     <div className="flex gap-3">
                       <div className="shrink-0">
                         <Image
-                          src={`/icons/${item.icon}.webp`}
+                          src={
+                            resolveThumbnailSrc(item.image || item.icon) ??
+                            "/icons/torch.webp"
+                          }
                           alt={item.name}
                           width={40}
                           height={40}
-                          className="rounded-md"
+                          className="rounded-md object-cover h-10 w-10"
                         />
                       </div>
 
@@ -269,12 +273,12 @@ export function CartSidebar() {
                         min="0"
                         step="0.1"
                         value={availableGoldInput}
-                          onChange={(event) =>
-                            setAvailableGoldInput(event.target.value)
-                          }
-                          placeholder="Ex.: 120"
-                          className="mt-1 h-8 text-sm"
-                        />
+                        onChange={(event) =>
+                          setAvailableGoldInput(event.target.value)
+                        }
+                        placeholder="Ex.: 120"
+                        className="mt-1 h-8 text-sm"
+                      />
                     </>
                   )}
                 </div>

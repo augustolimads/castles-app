@@ -522,13 +522,13 @@ export function CompendiumForm({
 
         <div className="space-y-2">
           <Label htmlFor="compendium-thumbnail">
-            Thumbnail (URL ou ícone em /icons/)
+            Thumbnail (URL ou ícone em /new-icons/)
           </Label>
           <Input
             id="compendium-thumbnail"
             value={thumbnail}
             onChange={(event) => setThumbnail(event.target.value)}
-            placeholder="/icons/espada-longa.webp ou https://..."
+            placeholder="/new-icons/weapons/daggers/dagger-black.webp ou https://..."
           />
         </div>
 
