@@ -1,13 +1,14 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/modules/auth/use-auth";
-import type { StoreItem } from "@/modules/compendium-v2/data/adapters";
 import {
-  fetchCompendiumApi,
-  parseCompendiumResponse,
-} from "@/modules/compendium-v2/data/client-fetch";
+  itemEntityToStoreItem,
+  type StoreItem,
+} from "@/modules/compendium-v2/data/adapters";
+import { useCompendiumStore } from "@/modules/compendium-v2/data/compendium-store";
 import { useCompendiumLists } from "@/modules/compendium-v2/data/use-compendium-catalog";
+import type { ItemEntity } from "@/modules/compendium-v2/domain/types";
 import { CartSidebar } from "@/modules/itens/ui/cart-sidebar";
 import { KitsGrid } from "@/modules/itens/ui/kits-grid";
 import { CartProvider } from "@/modules/itens/use-cart";
@@ -47,46 +48,42 @@ function MarketSkeleton() {
 function MarketContentInner({ items: initialItems }: MarketContentProps) {
   const { user, initialized } = useAuth();
   const { lists } = useCompendiumLists();
-  const [items, setItems] = useState<StoreItem[]>(initialItems ?? []);
-  const [loading, setLoading] = useState(!initialItems);
-  const [error, setError] = useState<string | null>(null);
+  const entities = useCompendiumStore((state) => state.entities);
+  const isInitialLoading = useCompendiumStore(
+    (state) => state.isInitialLoading,
+  );
+  const hasLoadedRemote = useCompendiumStore((state) => state.hasLoadedRemote);
+  const lastError = useCompendiumStore((state) => state.lastError);
+  const ensureSyncedForUser = useCompendiumStore(
+    (state) => state.ensureSyncedForUser,
+  );
+
   const [activeView, setActiveView] = useState<"items" | "kits" | "trash">(
     "items",
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Recarregar quando o usuário loga/desloga
   useEffect(() => {
     if (!initialized) return;
-    let cancelled = false;
+    ensureSyncedForUser(user?.uid ?? null);
+  }, [initialized, user?.uid, ensureSyncedForUser]);
 
-    async function loadItems() {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetchCompendiumApi("/api/items");
-        const data = await parseCompendiumResponse<StoreItem[]>(
-          res,
-          "Falha ao carregar itens",
-        );
-        if (!cancelled) {
-          setItems(data);
-        }
-      } catch (cause) {
-        if (!cancelled) {
-          setError(
-            cause instanceof Error ? cause.message : "Erro ao carregar itens",
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+  const storeItems = useMemo<StoreItem[]>(() => {
+    const mapped = entities
+      .filter((entity): entity is ItemEntity => entity.category === "itens")
+      .map(itemEntityToStoreItem)
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+      );
+    if (mapped.length === 0 && initialItems?.length) {
+      return initialItems;
     }
+    return mapped;
+  }, [entities, initialItems]);
 
-    void loadItems();
-    return () => {
-      cancelled = true;
-    };
-  }, [initialized, user?.uid]);
+  const loading =
+    storeItems.length === 0 &&
+    (isInitialLoading || (!hasLoadedRemote && !lastError));
+  const error = storeItems.length === 0 ? lastError : null;
 
   return (
     <CartProvider>
@@ -101,9 +98,9 @@ function MarketContentInner({ items: initialItems }: MarketContentProps) {
           ) : activeView === "kits" ? (
             <KitsGrid />
           ) : activeView === "trash" ? (
-            <TrashGrid items={items} />
+            <TrashGrid items={storeItems} />
           ) : (
-            <Grid items={items} itemsPerPage={20} />
+            <Grid items={storeItems} itemsPerPage={20} />
           )}
         </div>
         <CartSidebar />

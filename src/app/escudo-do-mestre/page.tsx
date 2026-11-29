@@ -21,15 +21,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/modules/auth/use-auth";
-import {
-  fetchCompendiumApi,
-  parseCompendiumResponse,
-} from "@/modules/compendium-v2/data/client-fetch";
-import {
-  COMPENDIUM_CATEGORY_LABELS,
-  type CompendiumEntity,
-  type CompendiumListResponse,
-} from "@/modules/compendium-v2/domain/types";
+import { useCompendiumStore } from "@/modules/compendium-v2/data/compendium-store";
+import { COMPENDIUM_CATEGORY_LABELS } from "@/modules/compendium-v2/domain/types";
 
 function DmScreenContent() {
   const searchParams = useSearchParams();
@@ -37,45 +30,36 @@ function DmScreenContent() {
   const router = useRouter();
   const { user, initialized } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
-  const [entries, setEntries] = useState<CompendiumEntity[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Recarregar quando o usuário loga/desloga
+  const allEntities = useCompendiumStore((state) => state.entities);
+  const isInitialLoading = useCompendiumStore(
+    (state) => state.isInitialLoading,
+  );
+  const hasLoadedRemote = useCompendiumStore((state) => state.hasLoadedRemote);
+  const lastError = useCompendiumStore((state) => state.lastError);
+  const ensureSyncedForUser = useCompendiumStore(
+    (state) => state.ensureSyncedForUser,
+  );
+
   useEffect(() => {
     if (!initialized) return;
-    let cancelled = false;
+    ensureSyncedForUser(user?.uid ?? null);
+  }, [initialized, user?.uid, ensureSyncedForUser]);
 
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetchCompendiumApi(
-          "/api/compendium-v2?dmScreen=true&perPage=500&sort=name_asc",
-        );
-        const data = await parseCompendiumResponse<CompendiumListResponse>(
-          res,
-          "Falha ao carregar o Escudo do Mestre",
-        );
-        if (!cancelled) {
-          setEntries(data.items);
-        }
-      } catch (cause) {
-        if (!cancelled) {
-          setError(
-            cause instanceof Error ? cause.message : "Erro ao carregar temas",
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
+  const entries = useMemo(
+    () =>
+      allEntities
+        .filter((entity) => entity.dmScreen)
+        .sort((a, b) =>
+          a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+        ),
+    [allEntities],
+  );
 
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [initialized, user?.uid]);
+  const loading =
+    allEntities.length === 0 &&
+    (isInitialLoading || (!hasLoadedRemote && !lastError));
+  const error = allEntities.length === 0 ? lastError : null;
 
   const selectedTopicId = searchParams.get("tema");
 

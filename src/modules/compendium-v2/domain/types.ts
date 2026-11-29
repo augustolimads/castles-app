@@ -220,6 +220,7 @@ export type CompendiumUpsertInput = DistributiveOmit<
   CompendiumEntity,
   "id" | "scope" | "originId" | "isModified" | "createdAt" | "updatedAt"
 > & {
+  id?: string;
   targetScope?: "global" | "user";
 };
 

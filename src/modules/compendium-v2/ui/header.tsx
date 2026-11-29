@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { CompendiumSyncBadge } from "./compendium-sync-badge";
 
 interface HeaderProps {
   search: string;
@@ -59,6 +60,7 @@ export function Header({
         </div>
 
         <div className="flex items-center gap-2">
+          <CompendiumSyncBadge />
           <Button variant="outline" onClick={onOpenFilters}>
             <Filter className="mr-2 h-4 w-4" />
             Filtros

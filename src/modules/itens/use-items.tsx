@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useAuth } from "@/modules/auth/use-auth";
-import {
-  fetchCompendiumApi,
-  parseCompendiumResponse,
-} from "@/modules/compendium-v2/data/client-fetch";
+import { itemEntityToStoreItem } from "@/modules/compendium-v2/data/adapters";
+import { useCompendiumStore } from "@/modules/compendium-v2/data/compendium-store";
+import type { ItemEntity } from "@/modules/compendium-v2/domain/types";
 
 export interface Item {
   id: string;
@@ -23,40 +22,36 @@ export interface Item {
 
 export function useItems() {
   const { user, initialized } = useAuth();
-  const [items, setItems] = useState<Item[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const entities = useCompendiumStore((state) => state.entities);
+  const isInitialLoading = useCompendiumStore(
+    (state) => state.isInitialLoading,
+  );
+  const hasLoadedRemote = useCompendiumStore((state) => state.hasLoadedRemote);
+  const lastError = useCompendiumStore((state) => state.lastError);
+  const ensureSyncedForUser = useCompendiumStore(
+    (state) => state.ensureSyncedForUser,
+  );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Recarregar quando o usuário loga/desloga
   useEffect(() => {
     if (!initialized) return;
-    let cancelled = false;
+    ensureSyncedForUser(user?.uid ?? null);
+  }, [initialized, user?.uid, ensureSyncedForUser]);
 
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await fetchCompendiumApi("/api/items");
-        const data = await parseCompendiumResponse<Item[]>(
-          res,
-          "Failed to fetch items",
-        );
-        if (!cancelled) {
-          setItems(data);
-          setLoading(false);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err : new Error(String(err)));
-          setLoading(false);
-        }
-      }
-    }
+  const items = useMemo<Item[]>(
+    () =>
+      entities
+        .filter((entity): entity is ItemEntity => entity.category === "itens")
+        .map(itemEntityToStoreItem)
+        .sort((a, b) =>
+          a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+        ),
+    [entities],
+  );
 
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [initialized, user?.uid]);
+  const loading =
+    items.length === 0 &&
+    (isInitialLoading || (!hasLoadedRemote && !lastError));
+  const error = items.length === 0 && lastError ? new Error(lastError) : null;
 
   return { items, loading, error };
 }

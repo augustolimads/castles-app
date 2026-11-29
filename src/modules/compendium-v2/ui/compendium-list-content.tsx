@@ -16,15 +16,15 @@ import { Pagination } from "@/components/ui/pagination";
 import { formatNumber } from "@/lib/utils";
 import { useAuth } from "@/modules/auth/use-auth";
 import {
-  fetchCompendiumApi,
-  parseCompendiumResponse,
-} from "../data/client-fetch";
-import type { CompendiumListSort } from "../data/repository";
+  type CompendiumListSort,
+  queryLocalCompendium,
+  useCompendiumStore,
+} from "../data/compendium-store";
 import {
   COMPENDIUM_CATEGORIES,
   COMPENDIUM_CATEGORY_LABELS,
   type CompendiumListItem,
-  type CompendiumListResponse,
+  isCompendiumCategory,
   type ListEntity,
   parseTagsInput,
 } from "../domain/types";
@@ -38,16 +38,17 @@ export function CompendiumListContent() {
   const pathname = usePathname();
   const { user, initialized } = useAuth();
 
+  const entities = useCompendiumStore((state) => state.entities);
+  const isInitialLoading = useCompendiumStore(
+    (state) => state.isInitialLoading,
+  );
+  const hasLoadedRemote = useCompendiumStore((state) => state.hasLoadedRemote);
+  const lastError = useCompendiumStore((state) => state.lastError);
+  const ensureSyncedForUser = useCompendiumStore(
+    (state) => state.ensureSyncedForUser,
+  );
+
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-  const [items, setItems] = useState<CompendiumListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [pageInfo, setPageInfo] = useState({
-    page: 1,
-    perPage: 50,
-    total: 0,
-    totalPages: 1,
-  });
 
   const page = Number.parseInt(searchParams.get("page") ?? "1", 10) || 1;
   const search = searchParams.get("search") ?? "";
@@ -63,20 +64,10 @@ export function CompendiumListContent() {
   const [pendingScope, setPendingScope] = useState(scope || "all");
   const [pendingDmScreen, setPendingDmScreen] = useState(dmScreenOnly);
 
-  const queryString = useMemo(() => {
-    const params = new URLSearchParams();
-    params.set("page", String(page));
-    params.set("perPage", "50");
-
-    if (search.trim()) params.set("search", search.trim());
-    if (category.trim()) params.set("category", category.trim());
-    if (tags.trim()) params.set("tags", tags.trim());
-    if (scope === "global" || scope === "user") params.set("scope", scope);
-    if (dmScreenOnly) params.set("dmScreen", "true");
-    if (sort !== "name_asc") params.set("sort", sort);
-
-    return params.toString();
-  }, [page, search, category, sort, tags, scope, dmScreenOnly]);
+  useEffect(() => {
+    if (!initialized) return;
+    ensureSyncedForUser(user?.uid ?? null);
+  }, [initialized, user?.uid, ensureSyncedForUser]);
 
   const updateSearchParams = useCallback(
     (updates: {
@@ -142,51 +133,26 @@ export function CompendiumListContent() {
     setPendingDmScreen(dmScreenOnly);
   }, [category, tags, scope, dmScreenOnly]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Recarregar quando o usuário loga/desloga
-  useEffect(() => {
-    if (!initialized) return;
-    let cancelled = false;
+  const listResult = useMemo(
+    () =>
+      queryLocalCompendium(entities, {
+        page,
+        perPage: 50,
+        search,
+        category: isCompendiumCategory(category) ? category : undefined,
+        tags: parseTagsInput(tags),
+        scope: scope === "global" || scope === "user" ? scope : undefined,
+        dmScreen: dmScreenOnly ? true : undefined,
+        sort,
+      }),
+    [entities, page, search, category, tags, scope, dmScreenOnly, sort],
+  );
 
-    async function load() {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const response = await fetchCompendiumApi(
-          `/api/compendium-v2?${queryString}`,
-        );
-        const payload = await parseCompendiumResponse<CompendiumListResponse>(
-          response,
-          "Falha ao carregar compendium",
-        );
-
-        if (!cancelled) {
-          setItems(payload.items);
-          setPageInfo({
-            page: payload.page,
-            perPage: payload.perPage,
-            total: payload.total,
-            totalPages: payload.totalPages,
-          });
-        }
-      } catch (cause) {
-        if (!cancelled) {
-          const message =
-            cause instanceof Error ? cause.message : "Falha inesperada";
-          setError(message);
-          setItems([]);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [queryString, initialized, user?.uid]);
+  const items = listResult.items;
+  const loading =
+    entities.length === 0 &&
+    (isInitialLoading || (!hasLoadedRemote && !lastError));
+  const blockingError = entities.length === 0 ? lastError : null;
 
   const handleApplyFilters = () => {
     updateSearchParams({
@@ -215,8 +181,11 @@ export function CompendiumListContent() {
   };
 
   const startIndex =
-    pageInfo.total === 0 ? 0 : (pageInfo.page - 1) * pageInfo.perPage + 1;
-  const endIndex = Math.min(pageInfo.page * pageInfo.perPage, pageInfo.total);
+    listResult.total === 0 ? 0 : (listResult.page - 1) * listResult.perPage + 1;
+  const endIndex = Math.min(
+    listResult.page * listResult.perPage,
+    listResult.total,
+  );
 
   const isListsView = category === "listas";
 
@@ -286,9 +255,11 @@ export function CompendiumListContent() {
           Carregando compendium...
         </div>
       )}
-      {error && <div className="text-sm text-destructive">{error}</div>}
+      {blockingError && (
+        <div className="text-sm text-destructive">{blockingError}</div>
+      )}
 
-      {!loading && !error && (
+      {!loading && !blockingError && (
         <>
           {isListsView ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -387,20 +358,22 @@ export function CompendiumListContent() {
             </div>
           )}
 
-          {pageInfo.totalPages > 1 && (
+          {listResult.totalPages > 1 && (
             <Pagination
-              currentPage={pageInfo.page}
-              totalPages={pageInfo.totalPages}
-              totalItems={pageInfo.total}
+              currentPage={listResult.page}
+              totalPages={listResult.totalPages}
+              totalItems={listResult.total}
               startIndex={startIndex}
               endIndex={endIndex}
               onPageChange={(nextPage) =>
                 updateSearchParams({ page: nextPage })
               }
-              onNext={() => updateSearchParams({ page: pageInfo.page + 1 })}
-              onPrevious={() => updateSearchParams({ page: pageInfo.page - 1 })}
-              hasNextPage={pageInfo.page < pageInfo.totalPages}
-              hasPreviousPage={pageInfo.page > 1}
+              onNext={() => updateSearchParams({ page: listResult.page + 1 })}
+              onPrevious={() =>
+                updateSearchParams({ page: listResult.page - 1 })
+              }
+              hasNextPage={listResult.page < listResult.totalPages}
+              hasPreviousPage={listResult.page > 1}
             />
           )}
         </>

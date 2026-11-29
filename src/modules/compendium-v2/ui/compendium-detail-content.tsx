@@ -13,7 +13,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
@@ -34,24 +34,20 @@ import {
 import { formatNumber } from "@/lib/utils";
 import { useAuth } from "@/modules/auth/use-auth";
 import {
-  fetchCompendiumApi,
-  parseCompendiumResponse,
-} from "../data/client-fetch";
+  getLocalEntryDetail,
+  useCompendiumStore,
+} from "../data/compendium-store";
 import { useIsAdmin } from "../data/use-compendium-catalog";
 import {
-  type AbilityEntity,
   COMPENDIUM_CATEGORY_LABELS,
-  type CompendiumDetailResponse,
-  type CompendiumEntity,
-  type CompendiumListResponse,
   type CompendiumUpsertInput,
   ITEM_TYPE_LABELS,
   type ItemType,
-  type ListSummaryStats,
   resolveThumbnailSrc,
   SPELL_TYPE_LABELS,
 } from "../domain/types";
 import { CompendiumForm } from "./compendium-form";
+import { CompendiumSyncBadge } from "./compendium-sync-badge";
 
 interface CompendiumDetailContentProps {
   id: string;
@@ -64,92 +60,61 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
   const { user, initialized } = useAuth();
   const { isAdmin } = useIsAdmin();
 
-  const [entry, setEntry] = useState<CompendiumEntity | null>(null);
-  const [resolvedTraits, setResolvedTraits] = useState<AbilityEntity[]>([]);
-  const [listMembers, setListMembers] = useState<CompendiumEntity[]>([]);
-  const [listStats, setListStats] = useState<ListSummaryStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // Busca rápida para adicionar entidades em uma Lista
-  const [memberSearch, setMemberSearch] = useState("");
-  const [searchCandidates, setSearchCandidates] = useState<CompendiumEntity[]>(
-    [],
+  const entities = useCompendiumStore((state) => state.entities);
+  const isInitialLoading = useCompendiumStore(
+    (state) => state.isInitialLoading,
   );
-  const [searchingMembers, setSearchingMembers] = useState(false);
+  const hasLoadedRemote = useCompendiumStore((state) => state.hasLoadedRemote);
+  const lastError = useCompendiumStore((state) => state.lastError);
+  const ensureSyncedForUser = useCompendiumStore(
+    (state) => state.ensureSyncedForUser,
+  );
+  const updateEntry = useCompendiumStore((state) => state.updateEntry);
+  const deleteOrRestoreEntry = useCompendiumStore(
+    (state) => state.deleteOrRestoreEntry,
+  );
+  const toggleListTag = useCompendiumStore((state) => state.toggleListTag);
+
+  const [error, setError] = useState<string | null>(null);
+  const [memberSearch, setMemberSearch] = useState("");
 
   const isEditing = searchParams.get("edit") === "1" && Boolean(user);
 
-  const loadEntry = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetchCompendiumApi(`/api/compendium-v2/${id}`);
-      const data = await parseCompendiumResponse<CompendiumDetailResponse>(
-        response,
-        "Falha ao carregar registro",
-      );
-
-      setEntry(data.entry);
-      setResolvedTraits(data.resolvedTraits ?? []);
-      setListMembers(data.listMembers ?? []);
-      setListStats(data.listStats ?? null);
-    } catch (cause) {
-      const message =
-        cause instanceof Error ? cause.message : "Erro inesperado";
-      setError(message);
-      setEntry(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Recarregar quando o usuário loga/desloga
   useEffect(() => {
     if (!initialized) return;
-    void loadEntry();
-  }, [loadEntry, initialized, user?.uid]);
+    ensureSyncedForUser(user?.uid ?? null);
+  }, [initialized, user?.uid, ensureSyncedForUser]);
 
-  useEffect(() => {
-    if (!entry || entry.category !== "listas" || !memberSearch.trim()) {
-      setSearchCandidates([]);
-      return;
-    }
+  const detail = useMemo(
+    () => getLocalEntryDetail(entities, id),
+    [entities, id],
+  );
 
-    let cancelled = false;
-    const timeout = setTimeout(async () => {
-      setSearchingMembers(true);
-      try {
-        const res = await fetchCompendiumApi(
-          `/api/compendium-v2?search=${encodeURIComponent(memberSearch.trim())}&perPage=20`,
-        );
-        const data = await parseCompendiumResponse<CompendiumListResponse>(
-          res,
-          "Erro ao buscar itens",
-        );
-        if (!cancelled) {
-          setSearchCandidates(
-            data.items.filter(
-              (item) =>
-                item.category !== "listas" &&
-                !item.tags.includes(entry.listTag),
-            ),
-          );
-        }
-      } catch {
-        if (!cancelled) setSearchCandidates([]);
-      } finally {
-        if (!cancelled) setSearchingMembers(false);
-      }
-    }, 300);
+  const entry = detail?.entry ?? null;
+  const resolvedTraits = detail?.resolvedTraits ?? [];
+  const listMembers = detail?.listMembers ?? [];
+  const listStats = detail?.listStats ?? null;
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
-    };
-  }, [memberSearch, entry]);
+  // Busca instantânea (0ms) no catálogo local para adicionar itens à Lista
+  const searchCandidates = useMemo(() => {
+    if (!entry || entry.category !== "listas") return [];
+    const term = memberSearch.trim().toLowerCase();
+    if (!term) return [];
+
+    return entities
+      .filter(
+        (candidate) =>
+          candidate.category !== "listas" &&
+          !candidate.tags.includes(entry.listTag) &&
+          (candidate.name.toLowerCase().includes(term) ||
+            candidate.shortDescription.toLowerCase().includes(term) ||
+            candidate.tags.some((tag) => tag.includes(term))),
+      )
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+      )
+      .slice(0, 20);
+  }, [entities, entry, memberSearch]);
 
   const toggleEdit = (next: boolean) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -163,41 +128,23 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
   };
 
   const handleSave = async (value: CompendiumUpsertInput) => {
-    setSaving(true);
     setError(null);
+    const updated = updateEntry(id, value, { isAdmin });
+    if (!updated) {
+      setError("Não foi possível atualizar o registro.");
+      return;
+    }
 
-    try {
-      const response = await fetchCompendiumApi(`/api/compendium-v2/${id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(value),
-      });
+    toast.success(
+      updated.isModified
+        ? "Cópia modificada salva localmente!"
+        : "Alterações salvas localmente!",
+    );
 
-      const updated = await parseCompendiumResponse<CompendiumEntity>(
-        response,
-        "Falha ao salvar",
-      );
-
-      toast.success(
-        updated.isModified
-          ? "Cópia modificada salva com sucesso!"
-          : "Registro atualizado com sucesso!",
-      );
-
-      if (updated.id !== id) {
-        router.replace(`/compendium/${updated.id}`);
-      } else {
-        toggleEdit(false);
-        await loadEntry();
-      }
-    } catch (cause) {
-      const message =
-        cause instanceof Error ? cause.message : "Erro inesperado";
-      setError(message);
-    } finally {
-      setSaving(false);
+    if (updated.id !== id) {
+      router.replace(`/compendium/${updated.id}`);
+    } else {
+      toggleEdit(false);
     }
   };
 
@@ -211,70 +158,40 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
     );
     if (!confirmed) return;
 
-    setSaving(true);
     setError(null);
+    const result = deleteOrRestoreEntry(entry.id, { isAdmin });
+    if (!result.deleted) {
+      setError("Sem permissão para remover este item.");
+      return;
+    }
 
-    try {
-      const response = await fetchCompendiumApi(
-        `/api/compendium-v2/${entry.id}`,
-        {
-          method: "DELETE",
-        },
-      );
-
-      const resData = await parseCompendiumResponse<{
-        success: boolean;
-        restoredOriginal?: boolean;
-      }>(response, "Falha ao deletar");
-
-      if (resData.restoredOriginal && entry.originId) {
-        toast.success("Item restaurado para o original do Admin.");
-        router.replace(`/compendium/${entry.originId}`);
+    if (result.restoredOriginal) {
+      toast.success("Item restaurado para o original do Admin.");
+      if (result.targetId && result.targetId !== id) {
+        router.replace(`/compendium/${result.targetId}`);
       } else {
-        toast.success("Item removido.");
-        router.push("/compendium");
+        toggleEdit(false);
       }
-    } catch (cause) {
-      const message =
-        cause instanceof Error ? cause.message : "Erro inesperado";
-      setError(message);
-    } finally {
-      setSaving(false);
+    } else {
+      toast.success("Item removido.");
+      router.push("/compendium");
     }
   };
 
-  const handleToggleListMember = async (
-    targetEntityId: string,
-    include: boolean,
-  ) => {
+  const handleToggleListMember = (targetEntityId: string, include: boolean) => {
     if (!entry || entry.category !== "listas") return;
-    try {
-      const res = await fetchCompendiumApi(
-        `/api/compendium-v2/${targetEntityId}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            toggleListTag: { tag: entry.listTag, include },
-          }),
-        },
-      );
-      await parseCompendiumResponse<CompendiumEntity>(
-        res,
-        "Falha ao atualizar lista",
-      );
-      setMemberSearch("");
-      setSearchCandidates([]);
-      await loadEntry();
-      toast.success(
-        include ? "Item adicionado à lista!" : "Item removido da lista!",
-      );
-    } catch (cause) {
-      toast.error(
-        cause instanceof Error ? cause.message : "Erro ao atualizar lista",
-      );
+    const updated = toggleListTag(targetEntityId, entry.listTag, include, {
+      isAdmin,
+    });
+    if (!updated) {
+      toast.error("Não foi possível atualizar a lista.");
     }
   };
+
+  const loading =
+    !entry &&
+    entities.length === 0 &&
+    (isInitialLoading || (!hasLoadedRemote && !lastError));
 
   if (loading) {
     return (
@@ -286,7 +203,7 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
     return (
       <div className="space-y-3">
         <p className="text-sm text-destructive">
-          {error ?? "Item não encontrado."}
+          {error ?? lastError ?? "Item não encontrado."}
         </p>
         <Button variant="outline" onClick={() => router.push("/compendium")}>
           Voltar
@@ -353,7 +270,8 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <CompendiumSyncBadge />
                 <Button
                   variant="outline"
                   onClick={() => router.push("/compendium")}
@@ -364,7 +282,6 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                   <Button
                     variant="outline"
                     onClick={() => void handleDeleteOrRestore()}
-                    disabled={saving}
                   >
                     <RotateCcw className="h-4 w-4 mr-1" />
                     Restaurar original
@@ -763,14 +680,19 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                         value={memberSearch}
                         onChange={(e) => setMemberSearch(e.target.value)}
                         placeholder="Buscar qualquer entidade do compendium para adicionar a esta lista..."
-                        className="pl-9"
+                        className="pl-9 pr-9"
                       />
+                      {memberSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setMemberSearch("")}
+                          aria-label="Limpar busca"
+                          className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
-                    {searchingMembers && (
-                      <p className="text-xs text-muted-foreground">
-                        Buscando...
-                      </p>
-                    )}
                     {searchCandidates.length > 0 && (
                       <div className="rounded-md border divide-y max-h-52 overflow-y-auto">
                         {searchCandidates.map((candidate) => (
@@ -793,7 +715,7 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                               size="sm"
                               variant="outline"
                               onClick={() =>
-                                void handleToggleListMember(candidate.id, true)
+                                handleToggleListMember(candidate.id, true)
                               }
                             >
                               <Plus className="h-3.5 w-3.5 mr-1" />
@@ -802,6 +724,12 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                           </div>
                         ))}
                       </div>
+                    )}
+                    {memberSearch.trim() && searchCandidates.length === 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        Nenhum item disponível encontrado para &ldquo;
+                        {memberSearch.trim()}&rdquo;.
+                      </p>
                     )}
                   </div>
                 )}
@@ -850,7 +778,7 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                             variant="ghost"
                             title="Remover da lista"
                             onClick={() =>
-                              void handleToggleListMember(member.id, false)
+                              handleToggleListMember(member.id, false)
                             }
                           >
                             <X className="h-4 w-4 text-muted-foreground hover:text-destructive" />
@@ -935,16 +863,19 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
       {isEditing && (
         <>
           <header className="rounded-lg border bg-secondary p-4">
-            <div className="flex items-start gap-3">
-              <SidebarTrigger variant="outline" size="lg" className="p-4" />
-              <div>
-                <h1 className="text-xl font-semibold">
-                  {entry.scope === "global" && !isAdmin
-                    ? "Modificar cópia do item"
-                    : "Editar item do compendium"}
-                </h1>
-                <p className="text-sm text-muted-foreground">{entry.name}</p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <SidebarTrigger variant="outline" size="lg" className="p-4" />
+                <div>
+                  <h1 className="text-xl font-semibold">
+                    {entry.scope === "global" && !isAdmin
+                      ? "Modificar cópia do item"
+                      : "Editar item do compendium"}
+                  </h1>
+                  <p className="text-sm text-muted-foreground">{entry.name}</p>
+                </div>
               </div>
+              <CompendiumSyncBadge />
             </div>
           </header>
 
@@ -952,8 +883,7 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
             <CompendiumForm
               initialValue={entry}
               isAdmin={isAdmin}
-              submitLabel={saving ? "Salvando..." : "Salvar"}
-              loading={saving}
+              submitLabel="Salvar"
               onSubmit={handleSave}
               onDelete={canDelete ? handleDeleteOrRestore : undefined}
               deleteLabel={entry.isModified ? "Restaurar original" : "Deletar"}

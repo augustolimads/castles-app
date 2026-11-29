@@ -307,16 +307,29 @@ export function mergeGlobalAndUserEntries(
   return merged;
 }
 
-export async function getAllMergedCompendiumEntries(
+export async function getCompendiumSyncSnapshot(
   userId?: string | null,
-): Promise<CompendiumEntity[]> {
+): Promise<{
+  global: CompendiumEntity[];
+  merged: CompendiumEntity[];
+}> {
   const globalEntries = await getGlobalEntriesCached();
   if (!userId) {
-    return globalEntries;
+    return { global: globalEntries, merged: globalEntries };
   }
 
   const userEntries = await getUserEntriesCached(userId);
-  return mergeGlobalAndUserEntries(globalEntries, userEntries);
+  return {
+    global: globalEntries,
+    merged: mergeGlobalAndUserEntries(globalEntries, userEntries),
+  };
+}
+
+export async function getAllMergedCompendiumEntries(
+  userId?: string | null,
+): Promise<CompendiumEntity[]> {
+  const snapshot = await getCompendiumSyncSnapshot(userId);
+  return snapshot.merged;
 }
 
 export async function listCompendiumEntries(
@@ -537,7 +550,11 @@ export async function createCompendiumEntry(
   const nowIso = new Date().toISOString();
   const saveAsGlobal = user.isAdmin && input.targetScope === "global";
   const scope: "global" | "user" = saveAsGlobal ? "global" : "user";
-  const id = generateEntityId(input.category, input.name);
+  const clientId =
+    typeof input.id === "string" && /^[a-z0-9-]{3,100}$/.test(input.id.trim())
+      ? input.id.trim()
+      : null;
+  const id = clientId ?? generateEntityId(input.category, input.name);
 
   const entity = buildPersistablePayload(id, input, {
     scope,
@@ -630,18 +647,12 @@ export async function updateCompendiumEntry(
     return updatedGlobal;
   }
 
-  // 2b. Usuário comum (ou admin optando por cópia pessoal): criar/atualizar override
-  const existingOverrideQuery = await userCol
-    .where("originId", "==", currentGlobal.id)
-    .limit(1)
-    .get();
-
-  const overrideDoc = existingOverrideQuery.docs[0];
-  const overrideId = overrideDoc
-    ? overrideDoc.id
-    : generateEntityId(currentGlobal.category, mergedInput.name);
-  const createdAt = overrideDoc
-    ? String(overrideDoc.data()?.createdAt ?? nowIso)
+  // 2b. Usuário comum (ou admin optando por cópia pessoal): usar o mesmo ID do global
+  // para manter URLs, traits[] e sincronização offline-first 100% estáveis.
+  const overrideId = currentGlobal.id;
+  const existingOverrideSnap = await userCol.doc(overrideId).get();
+  const createdAt = existingOverrideSnap.exists
+    ? String(existingOverrideSnap.data()?.createdAt ?? nowIso)
     : nowIso;
 
   const overrideEntity = buildPersistablePayload(overrideId, mergedInput, {

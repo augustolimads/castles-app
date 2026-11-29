@@ -1,6 +1,10 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from "react";
+import { useAuth } from "@/modules/auth/use-auth";
+import { monsterEntityToLegacyMonster } from "@/modules/compendium-v2/data/adapters";
+import { useCompendiumStore } from "@/modules/compendium-v2/data/compendium-store";
+import type { MonsterEntity } from "@/modules/compendium-v2/domain/types";
 
 export interface Monster {
   id: string;
@@ -27,25 +31,38 @@ export interface Monster {
 }
 
 export function useMonsters() {
-  const [monsters, setMonsters] = useState<Monster[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const { user, initialized } = useAuth();
+  const entities = useCompendiumStore((state) => state.entities);
+  const isInitialLoading = useCompendiumStore(
+    (state) => state.isInitialLoading,
+  );
+  const hasLoadedRemote = useCompendiumStore((state) => state.hasLoadedRemote);
+  const lastError = useCompendiumStore((state) => state.lastError);
+  const ensureSyncedForUser = useCompendiumStore(
+    (state) => state.ensureSyncedForUser,
+  );
 
   useEffect(() => {
-    fetch('/api/monsters')
-      .then(res => {
-        if (!res.ok) throw new Error('Failed to fetch monsters');
-        return res.json();
-      })
-      .then(data => {
-        setMonsters(data);
-        setLoading(false);
-      })
-      .catch(err => {
-        setError(err);
-        setLoading(false);
-      });
-  }, []);
+    if (!initialized) return;
+    ensureSyncedForUser(user?.uid ?? null);
+  }, [initialized, user?.uid, ensureSyncedForUser]);
+
+  const monsters = useMemo<Monster[]>(
+    () =>
+      entities
+        .filter((e): e is MonsterEntity => e.category === "monstros")
+        .map(monsterEntityToLegacyMonster)
+        .sort((a, b) =>
+          a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),
+        ),
+    [entities],
+  );
+
+  const loading =
+    entities.length === 0 &&
+    (isInitialLoading || (!hasLoadedRemote && !lastError));
+  const error =
+    entities.length === 0 && lastError ? new Error(lastError) : null;
 
   return { monsters, loading, error };
 }
