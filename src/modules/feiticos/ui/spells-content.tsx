@@ -9,7 +9,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMemo, useState } from "react";
-import type { Spell } from '../feiticos';
+import type { LegacySpell as Spell } from "@/modules/compendium-v2/data/adapters";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 interface SpellsContentProps {
@@ -18,12 +18,13 @@ interface SpellsContentProps {
 
 const casterTypes = [
     { id: 'mago', label: 'Mago' },
+    { id: 'ilusionista', label: 'Ilusionista' },
     { id: 'clerigo', label: 'Clérigo' },
     { id: 'druida', label: 'Druida' },
 ] as const;
 
 export function SpellsContent({ spells }: SpellsContentProps) {
-    const [activeTab, setActiveTab] = useState<'mago' | 'clerigo' | 'druida'>('mago');
+    const [activeTab, setActiveTab] = useState<'mago' | 'ilusionista' | 'clerigo' | 'druida'>('mago');
 
     const spellsByType = useMemo(() => {
         return spells.filter(spell => spell.type === activeTab);

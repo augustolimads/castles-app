@@ -19,6 +19,8 @@ type ItemHorizontalCardProps = {
     proficience: string[];
     icon: string;
     image: string;
+    thumbnail?: string;
+    isModified?: boolean;
   };
   onHide?: () => void;
   onRestore?: () => void;
@@ -31,21 +33,32 @@ export function ItemHorizontalCard({ item, onHide, onRestore }: ItemHorizontalCa
     addItem(item);
   }, [addItem, item]);
 
+  const imageSrc = item.thumbnail && (item.thumbnail.startsWith('/') || item.thumbnail.startsWith('http'))
+    ? item.thumbnail
+    : `/icons/${item.icon || 'torch'}.webp`;
+
   return (
     <Card className="p-2">
       <div className="gap-4 flex flex-row">
         <div className="rounded-lg">
           <Image
-            src={`/icons/${item.icon}.webp`}
+            src={imageSrc}
             alt={item.name}
             width={60}
             height={60}
-            className="rounded-lg"
+            className="rounded-lg object-cover h-[60px] w-[60px]"
           />
         </div>
         <div className="pt-0 flex flex-col gap-2 flex-1">
           <div className="flex justify-between items-start gap-2">
-            <h3 className="md:text-lg font-extrabold">{item.name}</h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className="md:text-lg font-extrabold">{item.name}</h3>
+              {item.isModified && (
+                <Badge variant="outline" className="text-[10px]">
+                  (modificado)
+                </Badge>
+              )}
+            </div>
             <div className="flex gap-1">
               {item.effect && item.effect !== "" && <Badge variant="secondary">
                 <p className="text-xs font-semibold">{item.effect}</p>

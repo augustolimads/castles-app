@@ -1,107 +1,376 @@
 import { unstable_cache } from "next/cache";
-import { getAdminDb } from "@/lib/firebase/admin";
+import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
+import type { ServerAuthUser } from "@/lib/firebase/server-auth";
 import {
-  type CompendiumData,
-  type CompendiumEntry,
+  type AbilityEntity,
+  type ClassEntity,
+  type ClassLevel,
+  type CompendiumCategory,
+  type CompendiumDetailResponse,
+  type CompendiumEntity,
+  type CompendiumListItem,
   type CompendiumListResponse,
   type CompendiumUpsertInput,
+  computeListStats,
+  generateEntityId,
+  type ItemEntity,
+  isCompendiumCategory,
+  isSpellType,
+  type ListEntity,
+  type MonsterEntity,
+  normalizeTag,
   normalizeTags,
+  type RaceEntity,
+  type RuleEntity,
+  type SpellEntity,
+  slugify,
 } from "../domain/types";
 
-interface ListQuery {
-  page: number;
-  perPage: number;
-  search?: string;
-  category?: string;
-  tags?: string[];
-  sort?: CompendiumListSort;
-}
+export const GLOBAL_COLLECTION = "compendiumGlobal";
+export const USER_COMPENDIUM_SUBCOLLECTION = "compendium";
 
 export type CompendiumListSort =
   | "updated_desc"
-  | "nome_asc"
-  | "nome_desc"
+  | "name_asc"
+  | "name_desc"
   | "category_asc"
   | "category_desc";
 
-interface FirestoreCompendiumDoc {
-  nome: string;
-  nomeLower?: string;
-  thumbnail: string | null;
-  data: CompendiumData;
-  category: CompendiumEntry["category"];
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
+export interface ListQuery {
+  page: number;
+  perPage: number;
+  search?: string;
+  category?: CompendiumCategory;
+  tags?: string[];
+  listTag?: string;
+  dmScreen?: boolean;
+  itemType?: string;
+  spellType?: string;
+  abilityType?: string;
+  scope?: "global" | "user";
+  sort?: CompendiumListSort;
 }
 
-function getCompendiumCollection(userId: string) {
+function getGlobalCollection() {
+  return getAdminDb().collection(GLOBAL_COLLECTION);
+}
+
+function getUserCollection(userId: string) {
   return getAdminDb()
     .collection("users")
     .doc(userId)
-    .collection("compendiumV2");
+    .collection(USER_COMPENDIUM_SUBCOLLECTION);
 }
 
-function buildListCacheKey(userId: string, query: ListQuery): string {
-  return JSON.stringify({
-    userId,
-    page: query.page,
-    perPage: query.perPage,
-    search: query.search ?? "",
-    category: query.category ?? "",
-    tags: query.tags ?? [],
-    sort: query.sort ?? "updated_desc",
-  });
+function toNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && !Number.isNaN(value)) return value;
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? fallback : parsed;
 }
 
-function coerceCompendiumData(value: unknown): CompendiumEntry["data"] {
-  if (value && typeof value === "object") {
-    return value as CompendiumEntry["data"];
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+function toStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => String(item).trim()).filter(Boolean);
+}
+
+function normalizeLevels(value: unknown): ClassLevel[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === "object"),
+    )
+    .map((item, index) => ({
+      level: Math.max(1, Math.min(24, toNumber(item.level, index + 1))),
+      newHP: String(item.newHP ?? ""),
+      attackBonus: toNumber(item.attackBonus, 0),
+      experience: toNumber(item.experience, 0),
+    }))
+    .sort((a, b) => a.level - b.level);
+}
+
+export function sanitizeEntityDocument(
+  id: string,
+  raw: Record<string, unknown>,
+  scope: "global" | "user",
+): CompendiumEntity | null {
+  const category = String(raw.category ?? "");
+  if (!isCompendiumCategory(category)) return null;
+
+  const nowIso = new Date(0).toISOString();
+  const base = {
+    id,
+    category,
+    dmScreen: Boolean(raw.dmScreen),
+    name: String(raw.name ?? ""),
+    shortDescription: String(raw.shortDescription ?? ""),
+    tags: normalizeTags(Array.isArray(raw.tags) ? (raw.tags as string[]) : []),
+    thumbnail: String(raw.thumbnail ?? ""),
+    completeDescription: String(raw.completeDescription ?? ""),
+    scope,
+    originId:
+      typeof raw.originId === "string" && raw.originId.trim()
+        ? raw.originId.trim()
+        : null,
+    isModified: Boolean(raw.isModified || raw.originId),
+    createdAt: String(raw.createdAt ?? nowIso),
+    updatedAt: String(raw.updatedAt ?? raw.createdAt ?? nowIso),
+  };
+
+  switch (category) {
+    case "regras":
+      return { ...base, category: "regras" } satisfies RuleEntity;
+    case "itens":
+      return {
+        ...base,
+        category: "itens",
+        type: String(raw.type ?? "equipamento"),
+        effect: String(raw.effect ?? ""),
+        gold: toNumber(raw.gold, 0),
+        ev: toNullableNumber(raw.ev),
+      } satisfies ItemEntity;
+    case "feitiços": {
+      const rawType = String(raw.type ?? "mago");
+      return {
+        ...base,
+        category: "feitiços",
+        level: Math.max(0, Math.min(9, toNumber(raw.level, 0))),
+        type: isSpellType(rawType) ? rawType : "mago",
+      } satisfies SpellEntity;
+    }
+    case "raças":
+      return {
+        ...base,
+        category: "raças",
+        attributes: String(raw.attributes ?? ""),
+        languages: toStringArray(raw.languages),
+        size: String(raw.size ?? ""),
+        movement: String(raw.movement ?? ""),
+        typicalClasses: String(raw.typicalClasses ?? ""),
+        classMod: String(raw.classMod ?? ""),
+        vision: String(raw.vision ?? ""),
+        traits: toStringArray(raw.traits),
+      } satisfies RaceEntity;
+    case "habilidades":
+      return {
+        ...base,
+        category: "habilidades",
+        type: String(raw.type ?? ""),
+      } satisfies AbilityEntity;
+    case "monstros":
+      return {
+        ...base,
+        category: "monstros",
+        level: toNumber(raw.level, 0),
+        ac: toNumber(raw.ac, 10),
+        hp: toNumber(raw.hp, 1),
+        mr: toNumber(raw.mr, 0),
+        savingThrow: raw.savingThrow === "mental" ? "mental" : "físico",
+        inteligencia: String(raw.inteligencia ?? ""),
+        movement: String(raw.movement ?? ""),
+        disposition: String(raw.disposition ?? ""),
+        sanity: String(raw.sanity ?? ""),
+        weather: String(raw.weather ?? ""),
+        biome: String(raw.biome ?? ""),
+        xp: String(raw.xp ?? ""),
+        treasure: String(raw.treasure ?? ""),
+        quantity: String(raw.quantity ?? ""),
+        traits: toStringArray(raw.traits),
+      } satisfies MonsterEntity;
+    case "classes":
+      return {
+        ...base,
+        category: "classes",
+        hitDice: String(raw.hitDice ?? ""),
+        disposition: String(raw.disposition ?? ""),
+        primaryAttribute: String(raw.primaryAttribute ?? ""),
+        weapons: String(raw.weapons ?? ""),
+        armor: String(raw.armor ?? ""),
+        levels: normalizeLevels(raw.levels),
+        traits: toStringArray(raw.traits),
+      } satisfies ClassEntity;
+    case "listas": {
+      const listTag = normalizeTag(
+        String(raw.listTag ?? "") || slugify(base.name) || base.name,
+      );
+      return {
+        ...base,
+        category: "listas",
+        listTag,
+      } satisfies ListEntity;
+    }
+  }
+}
+
+async function fetchGlobalEntriesRaw(): Promise<CompendiumEntity[]> {
+  if (!isFirebaseAdminConfigured()) return [];
+  const snapshot = await getGlobalCollection().get();
+  const entries: CompendiumEntity[] = [];
+  for (const item of snapshot.docs) {
+    const parsed = sanitizeEntityDocument(
+      item.id,
+      item.data() as Record<string, unknown>,
+      "global",
+    );
+    if (parsed) entries.push(parsed);
+  }
+  return entries;
+}
+
+async function fetchUserEntriesRaw(
+  userId: string,
+): Promise<CompendiumEntity[]> {
+  if (!isFirebaseAdminConfigured()) return [];
+  const snapshot = await getUserCollection(userId).get();
+  const entries: CompendiumEntity[] = [];
+  for (const item of snapshot.docs) {
+    const parsed = sanitizeEntityDocument(
+      item.id,
+      item.data() as Record<string, unknown>,
+      "user",
+    );
+    if (parsed) entries.push(parsed);
+  }
+  return entries;
+}
+
+const getGlobalEntriesCached = unstable_cache(
+  async () => fetchGlobalEntriesRaw(),
+  ["compendium-v3-global-all"],
+  {
+    revalidate: 60,
+    tags: ["compendium:global"],
+  },
+);
+
+async function getUserEntriesCached(
+  userId: string,
+): Promise<CompendiumEntity[]> {
+  const cached = unstable_cache(
+    async () => fetchUserEntriesRaw(userId),
+    ["compendium-v3-user-all", userId],
+    {
+      revalidate: 60,
+      tags: [`compendium:user:${userId}`],
+    },
+  );
+  return cached();
+}
+
+export function mergeGlobalAndUserEntries(
+  globalEntries: CompendiumEntity[],
+  userEntries: CompendiumEntity[],
+): CompendiumEntity[] {
+  const overrideByOriginId = new Map<string, CompendiumEntity>();
+  const customUserEntries: CompendiumEntity[] = [];
+
+  for (const entry of userEntries) {
+    if (entry.originId) {
+      overrideByOriginId.set(entry.originId, {
+        ...entry,
+        scope: "user",
+        isModified: true,
+      });
+    } else {
+      customUserEntries.push({
+        ...entry,
+        scope: "user",
+        isModified: false,
+      });
+    }
   }
 
-  return {
-    version: 1,
-    format: "markdown",
-    content: value == null ? "" : String(value),
-  };
+  const merged: CompendiumEntity[] = [];
+
+  for (const globalEntry of globalEntries) {
+    const override = overrideByOriginId.get(globalEntry.id);
+    if (override) {
+      merged.push(override);
+    } else {
+      merged.push({
+        ...globalEntry,
+        scope: "global",
+        isModified: false,
+      });
+    }
+  }
+
+  for (const custom of customUserEntries) {
+    merged.push(custom);
+  }
+
+  return merged;
 }
 
-function mapDoc(id: string, docData: FirestoreCompendiumDoc): CompendiumEntry {
-  return {
-    id,
-    nome: docData.nome ?? "",
-    thumbnail: docData.thumbnail ?? null,
-    data: coerceCompendiumData(docData.data),
-    category: docData.category,
-    tags: normalizeTags(docData.tags),
-    created_at: docData.createdAt ?? new Date(0).toISOString(),
-    updated_at:
-      docData.updatedAt ?? docData.createdAt ?? new Date(0).toISOString(),
-  };
+export async function getAllMergedCompendiumEntries(
+  userId?: string | null,
+): Promise<CompendiumEntity[]> {
+  const globalEntries = await getGlobalEntriesCached();
+  if (!userId) {
+    return globalEntries;
+  }
+
+  const userEntries = await getUserEntriesCached(userId);
+  return mergeGlobalAndUserEntries(globalEntries, userEntries);
 }
 
 export async function listCompendiumEntries(
-  userId: string,
+  userId: string | null | undefined,
   query: ListQuery,
 ): Promise<CompendiumListResponse> {
   const page = Math.max(1, query.page);
-  const perPage = Math.min(Math.max(1, query.perPage), 50);
+  const perPage = Math.min(Math.max(1, query.perPage), 500);
   const from = (page - 1) * perPage;
 
-  const baseCol = getCompendiumCollection(userId);
-  const firestoreQuery = query.category?.trim()
-    ? baseCol.where("category", "==", query.category.trim())
-    : baseCol;
+  const allMerged = await getAllMergedCompendiumEntries(userId);
+  let entries = allMerged;
 
-  const snapshot = await firestoreQuery.get();
-  let entries = snapshot.docs.map((item) =>
-    mapDoc(item.id, item.data() as FirestoreCompendiumDoc),
-  );
+  if (query.category) {
+    entries = entries.filter((entry) => entry.category === query.category);
+  }
 
-  const searchLower = query.search?.trim().toLowerCase();
-  if (searchLower) {
-    entries = entries.filter((entry) =>
-      entry.nome.toLowerCase().includes(searchLower),
+  if (query.dmScreen !== undefined) {
+    entries = entries.filter((entry) => entry.dmScreen === query.dmScreen);
+  }
+
+  if (query.scope) {
+    entries = entries.filter((entry) => entry.scope === query.scope);
+  }
+
+  if (query.itemType?.trim()) {
+    const typeLower = query.itemType.trim().toLowerCase();
+    entries = entries.filter(
+      (entry) =>
+        entry.category === "itens" && entry.type.toLowerCase() === typeLower,
+    );
+  }
+
+  if (query.spellType?.trim()) {
+    const typeLower = query.spellType.trim().toLowerCase();
+    entries = entries.filter(
+      (entry) =>
+        entry.category === "feitiços" && entry.type.toLowerCase() === typeLower,
+    );
+  }
+
+  if (query.abilityType?.trim()) {
+    const typeLower = query.abilityType.trim().toLowerCase();
+    entries = entries.filter(
+      (entry) =>
+        entry.category === "habilidades" &&
+        entry.type.toLowerCase().includes(typeLower),
+    );
+  }
+
+  if (query.listTag?.trim()) {
+    const targetTag = normalizeTag(query.listTag);
+    entries = entries.filter(
+      (entry) => entry.category !== "listas" && entry.tags.includes(targetTag),
     );
   }
 
@@ -112,13 +381,23 @@ export async function listCompendiumEntries(
     );
   }
 
-  const sort = query.sort ?? "updated_desc";
-  entries.sort((a, b) => {
+  const searchLower = query.search?.trim().toLowerCase();
+  if (searchLower) {
+    entries = entries.filter(
+      (entry) =>
+        entry.name.toLowerCase().includes(searchLower) ||
+        entry.shortDescription.toLowerCase().includes(searchLower) ||
+        entry.tags.some((tag) => tag.includes(searchLower)),
+    );
+  }
+
+  const sort = query.sort ?? "name_asc";
+  entries = [...entries].sort((a, b) => {
     let primary = 0;
-    if (sort === "nome_asc") {
-      primary = a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" });
-    } else if (sort === "nome_desc") {
-      primary = b.nome.localeCompare(a.nome, "pt-BR", { sensitivity: "base" });
+    if (sort === "name_asc") {
+      primary = a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+    } else if (sort === "name_desc") {
+      primary = b.name.localeCompare(a.name, "pt-BR", { sensitivity: "base" });
     } else if (sort === "category_asc") {
       primary = a.category.localeCompare(b.category, "pt-BR", {
         sensitivity: "base",
@@ -128,26 +407,36 @@ export async function listCompendiumEntries(
         sensitivity: "base",
       });
     } else {
-      primary = b.updated_at.localeCompare(a.updated_at);
+      primary = b.updatedAt.localeCompare(a.updatedAt);
     }
 
     if (primary !== 0) return primary;
-    return b.updated_at.localeCompare(a.updated_at);
+    return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
   });
 
   const total = entries.length;
   const totalPages = Math.max(1, Math.ceil(total / perPage));
   const paged = entries.slice(from, from + perPage);
 
+  const nonListEntities = allMerged.filter(
+    (entry) => entry.category !== "listas",
+  );
+
+  const items: CompendiumListItem[] = paged.map((entry) => {
+    if (entry.category === "listas") {
+      const members = nonListEntities.filter((candidate) =>
+        candidate.tags.includes(entry.listTag),
+      );
+      return {
+        ...entry,
+        listStats: computeListStats(members),
+      };
+    }
+    return entry;
+  });
+
   return {
-    items: paged.map((entry) => ({
-      id: entry.id,
-      nome: entry.nome,
-      thumbnail: entry.thumbnail,
-      category: entry.category,
-      tags: entry.tags,
-      updated_at: entry.updated_at,
-    })),
+    items,
     page,
     perPage,
     total,
@@ -155,107 +444,272 @@ export async function listCompendiumEntries(
   };
 }
 
-export async function listCompendiumEntriesCached(
-  userId: string,
-  query: ListQuery,
-): Promise<CompendiumListResponse> {
-  const cacheKey = buildListCacheKey(userId, query);
-  const getCached = unstable_cache(
-    async () => listCompendiumEntries(userId, query),
-    ["compendium-v2-list", cacheKey],
-    {
-      revalidate: 60,
-      tags: [`compendium-v2:${userId}`, `compendium-v2:${userId}:list`],
-    },
-  );
+export async function getCompendiumEntryDetail(
+  userId: string | null | undefined,
+  id: string,
+): Promise<CompendiumDetailResponse | null> {
+  const allMerged = await getAllMergedCompendiumEntries(userId);
+  const entry =
+    allMerged.find((item) => item.id === id) ??
+    allMerged.find((item) => item.originId === id) ??
+    null;
 
-  return getCached();
+  if (!entry) return null;
+
+  if (entry.category === "listas") {
+    const listMembers = allMerged
+      .filter(
+        (candidate) =>
+          candidate.category !== "listas" &&
+          candidate.tags.includes(entry.listTag),
+      )
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+      );
+
+    return {
+      entry,
+      listMembers,
+      listStats: computeListStats(listMembers),
+    };
+  }
+
+  if (
+    entry.category === "raças" ||
+    entry.category === "classes" ||
+    entry.category === "monstros"
+  ) {
+    const abilitiesById = new Map<string, AbilityEntity>();
+    const abilitiesByOriginId = new Map<string, AbilityEntity>();
+
+    for (const item of allMerged) {
+      if (item.category === "habilidades") {
+        abilitiesById.set(item.id, item);
+        if (item.originId) {
+          abilitiesByOriginId.set(item.originId, item);
+        }
+      }
+    }
+
+    const resolvedTraits: AbilityEntity[] = [];
+    for (const traitId of entry.traits) {
+      const found =
+        abilitiesById.get(traitId) ?? abilitiesByOriginId.get(traitId);
+      if (found) resolvedTraits.push(found);
+    }
+
+    return {
+      entry,
+      resolvedTraits,
+    };
+  }
+
+  return { entry };
 }
 
-export async function getCompendiumEntryById(
-  userId: string,
+function buildPersistablePayload(
   id: string,
-): Promise<CompendiumEntry | null> {
-  const snap = await getCompendiumCollection(userId).doc(id).get();
-  if (!snap.exists) return null;
+  input: CompendiumUpsertInput,
+  meta: {
+    scope: "global" | "user";
+    originId: string | null;
+    isModified: boolean;
+    createdAt: string;
+    updatedAt: string;
+  },
+): CompendiumEntity {
+  const raw = {
+    ...input,
+    ...meta,
+  } as Record<string, unknown>;
 
-  return mapDoc(snap.id, snap.data() as FirestoreCompendiumDoc);
-}
-
-export async function getCompendiumEntryByIdCached(
-  userId: string,
-  id: string,
-): Promise<CompendiumEntry | null> {
-  const getCached = unstable_cache(
-    async () => getCompendiumEntryById(userId, id),
-    ["compendium-v2-item", userId, id],
-    {
-      revalidate: 60,
-      tags: [`compendium-v2:${userId}`, `compendium-v2:${userId}:item:${id}`],
-    },
-  );
-
-  return getCached();
+  const sanitized = sanitizeEntityDocument(id, raw, meta.scope);
+  if (!sanitized) {
+    throw new Error(`Categoria inválida: ${String(input.category)}`);
+  }
+  return sanitized;
 }
 
 export async function createCompendiumEntry(
-  userId: string,
+  user: ServerAuthUser,
   input: CompendiumUpsertInput,
-): Promise<CompendiumEntry> {
+): Promise<CompendiumEntity> {
   const nowIso = new Date().toISOString();
-  const docRef = getCompendiumCollection(userId).doc();
-  const payload: FirestoreCompendiumDoc = {
-    nome: input.nome,
-    nomeLower: input.nome.toLowerCase(),
-    thumbnail: input.thumbnail ?? null,
-    data: input.data,
-    category: input.category,
-    tags: normalizeTags(input.tags),
+  const saveAsGlobal = user.isAdmin && input.targetScope === "global";
+  const scope: "global" | "user" = saveAsGlobal ? "global" : "user";
+  const id = generateEntityId(input.category, input.name);
+
+  const entity = buildPersistablePayload(id, input, {
+    scope,
+    originId: null,
+    isModified: false,
     createdAt: nowIso,
     updatedAt: nowIso,
-  };
+  });
 
-  await docRef.set(payload);
+  if (saveAsGlobal) {
+    await getGlobalCollection().doc(id).set(entity);
+  } else {
+    await getUserCollection(user.uid).doc(id).set(entity);
+  }
 
-  return mapDoc(docRef.id, payload);
+  return entity;
 }
 
 export async function updateCompendiumEntry(
-  userId: string,
+  user: ServerAuthUser,
   id: string,
   input: Partial<CompendiumUpsertInput>,
-): Promise<CompendiumEntry | null> {
-  const docRef = getCompendiumCollection(userId).doc(id);
-  const existing = await docRef.get();
-  if (!existing.exists) return null;
-
-  const current = existing.data() as FirestoreCompendiumDoc;
+): Promise<CompendiumEntity | null> {
   const nowIso = new Date().toISOString();
-  const nextData: FirestoreCompendiumDoc = {
-    ...current,
-    ...(input.nome !== undefined
-      ? { nome: input.nome, nomeLower: input.nome.toLowerCase() }
-      : {}),
-    ...(input.thumbnail !== undefined ? { thumbnail: input.thumbnail } : {}),
-    ...(input.data !== undefined ? { data: input.data } : {}),
-    ...(input.category !== undefined ? { category: input.category } : {}),
-    ...(input.tags !== undefined ? { tags: normalizeTags(input.tags) } : {}),
+  const userCol = getUserCollection(user.uid);
+  const globalCol = getGlobalCollection();
+
+  // 1. Verificar se já é documento próprio ou override do usuário
+  const existingUserSnap = await userCol.doc(id).get();
+  if (existingUserSnap.exists) {
+    const current = sanitizeEntityDocument(
+      existingUserSnap.id,
+      existingUserSnap.data() as Record<string, unknown>,
+      "user",
+    );
+    if (!current) return null;
+
+    const mergedInput = {
+      ...current,
+      ...input,
+      category: current.category,
+    } as CompendiumUpsertInput;
+
+    const nextEntity = buildPersistablePayload(current.id, mergedInput, {
+      scope: "user",
+      originId: current.originId ?? null,
+      isModified: Boolean(current.originId),
+      createdAt: current.createdAt,
+      updatedAt: nowIso,
+    });
+
+    await userCol.doc(current.id).set(nextEntity);
+    return nextEntity;
+  }
+
+  // 2. Verificar se é documento global
+  const existingGlobalSnap = await globalCol.doc(id).get();
+  if (!existingGlobalSnap.exists) {
+    return null;
+  }
+
+  const currentGlobal = sanitizeEntityDocument(
+    existingGlobalSnap.id,
+    existingGlobalSnap.data() as Record<string, unknown>,
+    "global",
+  );
+  if (!currentGlobal) return null;
+
+  const mergedInput = {
+    ...currentGlobal,
+    ...input,
+    category: currentGlobal.category,
+  } as CompendiumUpsertInput;
+
+  // 2a. Admin editando diretamente o item global (padrão para admin)
+  if (user.isAdmin && input.targetScope !== "user") {
+    const updatedGlobal = buildPersistablePayload(
+      currentGlobal.id,
+      mergedInput,
+      {
+        scope: "global",
+        originId: null,
+        isModified: false,
+        createdAt: currentGlobal.createdAt,
+        updatedAt: nowIso,
+      },
+    );
+
+    await globalCol.doc(currentGlobal.id).set(updatedGlobal);
+    return updatedGlobal;
+  }
+
+  // 2b. Usuário comum (ou admin optando por cópia pessoal): criar/atualizar override
+  const existingOverrideQuery = await userCol
+    .where("originId", "==", currentGlobal.id)
+    .limit(1)
+    .get();
+
+  const overrideDoc = existingOverrideQuery.docs[0];
+  const overrideId = overrideDoc
+    ? overrideDoc.id
+    : generateEntityId(currentGlobal.category, mergedInput.name);
+  const createdAt = overrideDoc
+    ? String(overrideDoc.data()?.createdAt ?? nowIso)
+    : nowIso;
+
+  const overrideEntity = buildPersistablePayload(overrideId, mergedInput, {
+    scope: "user",
+    originId: currentGlobal.id,
+    isModified: true,
+    createdAt,
     updatedAt: nowIso,
-  };
+  });
 
-  await docRef.set(nextData);
-
-  return mapDoc(docRef.id, nextData);
+  await userCol.doc(overrideId).set(overrideEntity);
+  return overrideEntity;
 }
 
 export async function deleteCompendiumEntry(
-  userId: string,
+  user: ServerAuthUser,
   id: string,
-): Promise<boolean> {
-  const docRef = getCompendiumCollection(userId).doc(id);
-  const existing = await docRef.get();
-  if (!existing.exists) return false;
+): Promise<{
+  deleted: boolean;
+  restoredOriginal: boolean;
+  forbidden?: boolean;
+  scope?: "global" | "user";
+}> {
+  const userCol = getUserCollection(user.uid);
+  const existingUserSnap = await userCol.doc(id).get();
 
-  await docRef.delete();
-  return true;
+  if (existingUserSnap.exists) {
+    const data = existingUserSnap.data();
+    const restoredOriginal = Boolean(data?.originId);
+    await userCol.doc(id).delete();
+    return { deleted: true, restoredOriginal, scope: "user" };
+  }
+
+  const globalCol = getGlobalCollection();
+  const existingGlobalSnap = await globalCol.doc(id).get();
+  if (!existingGlobalSnap.exists) {
+    return { deleted: false, restoredOriginal: false };
+  }
+
+  if (!user.isAdmin) {
+    return { deleted: false, restoredOriginal: false, forbidden: true };
+  }
+
+  await globalCol.doc(id).delete();
+  return { deleted: true, restoredOriginal: false, scope: "global" };
+}
+
+export async function toggleEntityListTag(
+  user: ServerAuthUser,
+  entityId: string,
+  listTag: string,
+  include: boolean,
+): Promise<CompendiumEntity | null> {
+  const detail = await getCompendiumEntryDetail(user.uid, entityId);
+  if (!detail || detail.entry.category === "listas") return null;
+
+  const normalized = normalizeTag(listTag);
+  const currentTags = new Set(detail.entry.tags);
+
+  if (include) {
+    currentTags.add(normalized);
+  } else {
+    currentTags.delete(normalized);
+  }
+
+  return updateCompendiumEntry(user, detail.entry.id, {
+    tags: Array.from(currentTags),
+    targetScope:
+      detail.entry.scope === "global" && user.isAdmin ? "global" : "user",
+  });
 }

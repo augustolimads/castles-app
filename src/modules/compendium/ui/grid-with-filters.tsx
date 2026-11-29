@@ -3,14 +3,15 @@ import { Pagination } from "@/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePagination } from "@/hooks/use-pagination";
 import { useMemo, useState } from "react";
+import { useItems } from "@/modules/itens/use-items";
 import { ItemHorizontalCard } from "./item-horizontal-card";
-import { items } from "@/modules/itens/items";
 
 interface GridWithFiltersProps {
   itemsPerPage?: number;
 }
 
 export function GridWithFilters({ itemsPerPage = 20 }: GridWithFiltersProps) {
+  const { items } = useItems();
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
 
@@ -23,7 +24,7 @@ export function GridWithFilters({ itemsPerPage = 20 }: GridWithFiltersProps) {
       
       return matchesSearch && matchesType;
     });
-  }, [searchTerm, typeFilter]);
+  }, [items, searchTerm, typeFilter]);
 
   const {
     currentData,
@@ -56,7 +57,7 @@ export function GridWithFilters({ itemsPerPage = 20 }: GridWithFiltersProps) {
   const uniqueTypes = useMemo(() => {
     const types = [...new Set(items.map(item => item.type))];
     return types.sort();
-  }, []);
+  }, [items]);
 
   return (
     <div className="space-y-4">

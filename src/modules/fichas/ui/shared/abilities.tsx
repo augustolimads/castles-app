@@ -1,7 +1,6 @@
 'use client'
 
-import { charClasses } from '@/modules/compendium/charClasses';
-import { races } from '@/modules/compendium/races';
+import { useCompendiumRacesAndClasses } from '@/modules/compendium-v2/data/use-compendium-catalog';
 import { Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { v4 } from 'uuid';
@@ -14,22 +13,25 @@ function Abilities() {
     const character = useCharacterStore();
     const updateCharacter = useCharacterStore((state) => state.updateCharacter);
     const [isDeleteMode, setIsDeleteMode] = useState(false);
+    const { races, classes: charClasses } = useCompendiumRacesAndClasses();
 
     const raceInfo = useMemo(() => {
         const raceName = character.info.race?.toLowerCase().trim() || '';
         return races.find(race =>
+            race.slug === raceName ||
             race.id === raceName ||
             race.name.toLowerCase() === raceName
         );
-    }, [character.info.race]);
+    }, [character.info.race, races]);
 
     const classInfo = useMemo(() => {
         const className = character.info.charClass?.toLowerCase().trim() || '';
         return charClasses.find(cls =>
+            cls.slug === className ||
             cls.id === className ||
             cls.name.toLowerCase() === className
         );
-    }, [character.info.charClass]);
+    }, [character.info.charClass, charClasses]);
 
     const classLevel = useMemo(() => {
         const level = character.info.level || 1;

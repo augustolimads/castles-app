@@ -9,7 +9,8 @@
     "lint": "biome check",
     "format": "biome format --write",
     "ui": "npx shadcn@latest add",
-    "gen:items": "node src/modules/market/csvToJson.ts"
+    "gen:items": "node src/modules/market/csvToJson.ts",
+    "seed:compendium": "node --experimental-strip-types scripts/seed-compendium.ts"
   },
   "dependencies": {
     "@dice-roller/rpg-dice-roller": "^5.5.0",

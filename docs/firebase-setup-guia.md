@@ -108,6 +108,15 @@ FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nSUA_CHAVE_AQUI\n-----EN
 
 # Feature flag de sincronização na nuvem (v1: false por padrão)
 NEXT_PUBLIC_ENABLE_CLOUD_SYNC=false
+
+# E-mails de administradores do Compendium (separados por vírgula, apenas servidor)
+ADMIN_EMAILS=seu-email@gmail.com
+```
+
+Para popular o catálogo global do Compendium no Firestore com os dados iniciais do projeto (limpando registros anteriores do compêndio):
+
+```bash
+npm run seed:compendium
 ```
 
 Após preencher o `.env.local`, reinicie o servidor de desenvolvimento:

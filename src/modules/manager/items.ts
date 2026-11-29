@@ -15,7 +15,7 @@ export const items = [
     },
     {
         title: "Itens & Equipamentos",
-        url: "/itens?category=arma",
+        url: "/itens",
         icon: ShoppingBasket,
         isBlocked: false,
     },

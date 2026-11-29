@@ -1,61 +1,95 @@
-"use client"
+"use client";
 
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Separator } from "@/components/ui/separator"
-import { SidebarTrigger } from "@/components/ui/sidebar"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { charClasses } from "@/modules/compendium/charClasses"
-import { useRouter, useSearchParams } from "next/navigation"
-import { Suspense } from "react"
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCompendiumRacesAndClasses } from "@/modules/compendium-v2/data/use-compendium-catalog";
 
 function ClassesContent() {
-  const searchParams = useSearchParams()
-  const router = useRouter()
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const { classes: charClasses, loading } = useCompendiumRacesAndClasses();
 
-  const defaultClass = charClasses[0]?.id || ""
-  const currentClass = searchParams.get("classe") || defaultClass
+  const defaultClass = charClasses[0]?.slug || "";
+  const currentClass = searchParams.get("classe") || defaultClass;
 
   const handleClassChange = (value: string) => {
-    const params = new URLSearchParams(searchParams.toString())
-    params.set("classe", value)
-    router.push(`?${params.toString()}`)
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("classe", value);
+    router.push(`?${params.toString()}`);
+  };
+
+  const handleAbilityClick = (level: number, abilityId: string) => {
+    const targetId = `ability-${level}-${abilityId}`;
+    const element = document.getElementById(targetId);
+
+    if (!element) return;
+
+    element.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.history.replaceState(null, "", `#${targetId}`);
+  };
+
+  const selectedClass =
+    charClasses.find(
+      (characterClass) =>
+        characterClass.slug === currentClass ||
+        characterClass.id === currentClass,
+    ) ?? charClasses[0];
+
+  if (loading) {
+    return (
+      <div className="mt-4 text-sm text-muted-foreground">
+        Carregando classes...
+      </div>
+    );
   }
-
-  const handleAbilityClick = (level: number, abilityId: number) => {
-    const targetId = `ability-${level}-${abilityId}`
-    const element = document.getElementById(targetId)
-
-    if (!element) return
-
-    element.scrollIntoView({ behavior: "smooth", block: "start" })
-    window.history.replaceState(null, "", `#${targetId}`)
-  }
-
-  const selectedClass = charClasses.find((characterClass) => characterClass.id === currentClass)
 
   return (
     <div className="mt-4 space-y-6">
       <header className="flex gap-4 items-center sticky top-0 z-10 bg-background/80 backdrop-blur-sm">
         <SidebarTrigger />
-        <Select value={currentClass} onValueChange={handleClassChange}>
+        <Select
+          value={selectedClass?.slug ?? ""}
+          onValueChange={handleClassChange}
+        >
           <SelectTrigger className="w-full xl:hidden">
             <SelectValue placeholder="Selecione uma classe" />
           </SelectTrigger>
           <SelectContent>
             {charClasses.map((characterClass) => (
-              <SelectItem key={characterClass.id} value={characterClass.id}>
+              <SelectItem key={characterClass.id} value={characterClass.slug}>
                 {characterClass.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <Tabs value={currentClass} className="hidden xl:block" onValueChange={handleClassChange}>
+        <Tabs
+          value={selectedClass?.slug ?? ""}
+          className="hidden xl:block"
+          onValueChange={handleClassChange}
+        >
           <TabsList variant="default">
             {charClasses.map((characterClass) => (
-              <TabsTrigger key={characterClass.id} value={characterClass.id}>
+              <TabsTrigger key={characterClass.id} value={characterClass.slug}>
                 {characterClass.name}
               </TabsTrigger>
             ))}
@@ -74,7 +108,9 @@ function ClassesContent() {
                 <Table>
                   <TableBody>
                     <TableRow>
-                      <TableCell className="font-semibold w-1/3">Dado de Vida</TableCell>
+                      <TableCell className="font-semibold w-1/3">
+                        Dado de Vida
+                      </TableCell>
                       <TableCell>{selectedClass.hitDice}</TableCell>
                     </TableRow>
                     <TableRow>
@@ -82,7 +118,9 @@ function ClassesContent() {
                       <TableCell>{selectedClass.disposition}</TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell className="font-semibold">Atributo Primário</TableCell>
+                      <TableCell className="font-semibold">
+                        Atributo Primário
+                      </TableCell>
                       <TableCell>{selectedClass.primaryAttribute}</TableCell>
                     </TableRow>
                     <TableRow>
@@ -110,30 +148,43 @@ function ClassesContent() {
                       <TableHead>PV</TableHead>
                       <TableHead>Bônus de Ataque</TableHead>
                       <TableHead>XP</TableHead>
-                      <TableHead className="hidden md:block lg:hidden 2xl:block">Habilidades</TableHead>
+                      <TableHead className="hidden md:block lg:hidden 2xl:block">
+                        Habilidades
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {selectedClass.levels.map((level) => (
                       <TableRow key={level.level}>
-                        <TableCell className="font-semibold">{level.level}</TableCell>
+                        <TableCell className="font-semibold">
+                          {level.level}
+                        </TableCell>
                         <TableCell>{level.hp}</TableCell>
                         <TableCell>{level.attackBonus}</TableCell>
-                        <TableCell>{level.experience.toLocaleString("pt-BR")}</TableCell>
+                        <TableCell>
+                          {level.experience.toLocaleString("pt-BR")}
+                        </TableCell>
                         <TableCell className="hidden md:block lg:hidden 2xl:block">
                           {level.abilities.length > 0
                             ? level.abilities.map((ability, index) => (
-                              <span key={`${level.level}-${ability.id}`}>
-                                <button
-                                  type="button"
-                                  className="text-primary hover:underline underline-offset-4"
-                                  onClick={() => handleAbilityClick(level.level, ability.id)}
-                                >
-                                  {ability.name}
-                                </button>
-                                {index < level.abilities.length - 1 ? ", " : ""}
-                              </span>
-                            ))
+                                <span key={`${level.level}-${ability.id}`}>
+                                  <button
+                                    type="button"
+                                    className="text-primary hover:underline underline-offset-4"
+                                    onClick={() =>
+                                      handleAbilityClick(
+                                        level.level,
+                                        ability.id,
+                                      )
+                                    }
+                                  >
+                                    {ability.name}
+                                  </button>
+                                  {index < level.abilities.length - 1
+                                    ? ", "
+                                    : ""}
+                                </span>
+                              ))
                             : "-"}
                         </TableCell>
                       </TableRow>
@@ -151,7 +202,7 @@ function ClassesContent() {
             <CardContent>
               <div className="space-y-4">
                 {selectedClass.levels.map((level, index) => {
-                  if (level.abilities.length === 0) return null
+                  if (level.abilities.length === 0) return null;
 
                   return (
                     <div key={level.level}>
@@ -161,19 +212,27 @@ function ClassesContent() {
                         </div>
                         <div className="space-y-2 pl-2">
                           {level.abilities.map((ability) => (
-                            <div id={`ability-${level.level}-${ability.id}`} key={`${level.level}-${ability.id}`} className="scroll-mt-24">
+                            <div
+                              id={`ability-${level.level}-${ability.id}`}
+                              key={`${level.level}-${ability.id}`}
+                              className="scroll-mt-24"
+                            >
                               <p className="font-semibold">{ability.name}</p>
                               <p className="text-muted-foreground text-sm">
                                 Teste: {ability.check}
-                                {ability.description ? ` - ${ability.description}` : ""}
+                                {ability.description
+                                  ? ` - ${ability.description}`
+                                  : ""}
                               </p>
                             </div>
                           ))}
                         </div>
                       </div>
-                      {index < selectedClass.levels.length - 1 && <Separator className="mt-4" />}
+                      {index < selectedClass.levels.length - 1 && (
+                        <Separator className="mt-4" />
+                      )}
                     </div>
-                  )
+                  );
                 })}
               </div>
             </CardContent>
@@ -181,7 +240,7 @@ function ClassesContent() {
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function ClassesPage() {
@@ -189,7 +248,7 @@ function ClassesPage() {
     <Suspense fallback={<div className="mt-4">Carregando...</div>}>
       <ClassesContent />
     </Suspense>
-  )
+  );
 }
 
-export default ClassesPage
+export default ClassesPage;

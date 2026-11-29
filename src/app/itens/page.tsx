@@ -1,12 +1,13 @@
-import { items } from "@/modules/itens/items"
-import { MarketContent } from "@/modules/itens/ui/market-content"
+import { MarketContent } from "@/modules/itens/ui/market-content";
+
+export const dynamic = "force-dynamic";
 
 function Mercado() {
   return (
     <div>
-      <MarketContent items={items} />
+      <MarketContent />
     </div>
-  )
+  );
 }
 
-export default Mercado
+export default Mercado;

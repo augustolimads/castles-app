@@ -1,20 +1,36 @@
 "use client";
 
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 import {
   fetchCompendiumApi,
   parseCompendiumResponse,
 } from "../data/client-fetch";
-import { CompendiumForm, type CompendiumFormValue } from "./compendium-form";
+import { useIsAdmin } from "../data/use-compendium-catalog";
+import {
+  type CompendiumCategory,
+  type CompendiumEntity,
+  type CompendiumUpsertInput,
+  isCompendiumCategory,
+} from "../domain/types";
+import { CompendiumForm } from "./compendium-form";
 
-export function CompendiumNewContent() {
+function CompendiumNewInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { isAdmin } = useIsAdmin();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleCreate = async (value: CompendiumFormValue) => {
+  const initialCategoryParam = searchParams.get("category") ?? "";
+  const defaultCategory: CompendiumCategory = isCompendiumCategory(
+    initialCategoryParam,
+  )
+    ? initialCategoryParam
+    : "regras";
+
+  const handleCreate = async (value: CompendiumUpsertInput) => {
     setSaving(true);
     setError(null);
 
@@ -27,7 +43,7 @@ export function CompendiumNewContent() {
         body: JSON.stringify(value),
       });
 
-      const payload = await parseCompendiumResponse<{ id?: string }>(
+      const payload = await parseCompendiumResponse<CompendiumEntity>(
         response,
         "Falha ao criar item",
       );
@@ -49,21 +65,23 @@ export function CompendiumNewContent() {
   return (
     <div className="space-y-4">
       <header className="rounded-lg border bg-secondary p-4">
-              <div className="flex items-start gap-3">
-                  <SidebarTrigger variant="outline" size="lg" className="p-4" />
-                  <div>
-                      <h1 className="text-xl font-semibold">Novo item do compendium</h1>
-                      <p className="text-sm text-muted-foreground">
-                          Preencha os campos e salve para criar um novo registro.
-                      </p>
-                  </div>
-              </div>
+        <div className="flex items-start gap-3">
+          <SidebarTrigger variant="outline" size="lg" className="p-4" />
+          <div>
+            <h1 className="text-xl font-semibold">Novo item do compendium</h1>
+            <p className="text-sm text-muted-foreground">
+              Escolha a categoria, preencha os campos específicos e salve.
+            </p>
+          </div>
+        </div>
       </header>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="rounded-lg border bg-card p-4">
         <CompendiumForm
+          initialCategory={defaultCategory}
+          isAdmin={isAdmin}
           submitLabel={saving ? "Salvando..." : "Salvar"}
           loading={saving}
           onCancel={() => router.push("/compendium")}
@@ -71,5 +89,17 @@ export function CompendiumNewContent() {
         />
       </div>
     </div>
+  );
+}
+
+export function CompendiumNewContent() {
+  return (
+    <Suspense
+      fallback={
+        <div className="text-sm text-muted-foreground">Carregando...</div>
+      }
+    >
+      <CompendiumNewInner />
+    </Suspense>
   );
 }

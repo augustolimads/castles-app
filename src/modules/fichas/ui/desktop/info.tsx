@@ -1,6 +1,6 @@
 'use client';
 
-import { charClasses } from '@/modules/compendium/charClasses';
+import { useCompendiumRacesAndClasses } from '@/modules/compendium-v2/data/use-compendium-catalog';
 import { useEffect, useMemo } from 'react';
 import { handleInputChange } from '../../appChanges';
 import { saveCharacter, useCharacterStore } from '../../stores/character';
@@ -8,18 +8,20 @@ import TextInput from './text-input';
 
 function Info() {
     const character = useCharacterStore();
+    const { classes: charClasses } = useCompendiumRacesAndClasses();
     
     type TInfoKey = keyof typeof character.info;
 
     // Calcular XP necessária para o próximo nível baseado na classe
-    // biome-ignore lint/correctness/useExhaustiveDependencies: Monitorar apenas level e charClass
+    // biome-ignore lint/correctness/useExhaustiveDependencies: Monitorar apenas level, charClass e catalogo
     useEffect(() => {
         const { charClass, level, nextLevel } = character.info;
 
         if (!charClass || !level) return;
 
+        const normalized = charClass.toLowerCase();
         const characterClass = charClasses.find(
-            (c) => c.name.toLowerCase() === charClass.toLowerCase()
+            (c) => c.name.toLowerCase() === normalized || c.slug === normalized
         );
 
         if (!characterClass) return;
@@ -36,7 +38,7 @@ function Info() {
                 },
             });
         }
-    }, [character.info.level, character.info.charClass]);
+    }, [character.info.level, character.info.charClass, charClasses]);
 
     function updateInput(id: string, newValue: string | number) {
         handleInputChange();

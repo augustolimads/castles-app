@@ -2,9 +2,10 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import type { ListEntity } from "@/modules/compendium-v2/domain/types";
 import { CART_KITS_UPDATED_EVENT, getSavedCartKits } from "@/modules/itens/kits";
 import { CartButton } from "@/modules/itens/ui/cart-button";
 import { CartDrawer } from "@/modules/itens/ui/cart-drawer";
@@ -40,16 +41,19 @@ const sortOptions = [
 interface HeaderProps {
     activeView: 'items' | 'kits' | 'trash';
     onSetView: (view: 'items' | 'kits' | 'trash') => void;
+    lists?: ListEntity[];
 }
 
-export function Header({ activeView, onSetView }: HeaderProps) {
+export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
     const searchParams = useSearchParams();
     const router = useRouter();
     const pathname = usePathname();
 
     const currentCategory = searchParams.get('category') || '';
+    const currentListTag = searchParams.get('list') || '';
     const currentSearch = searchParams.get('search') || '';
     const currentSort = searchParams.get('sort') || '';
+    const currentList = lists.find((list) => list.listTag === currentListTag);
     const currentCategoryLabel =
         currentCategory === 'kits'
             ? 'Kits'
@@ -70,7 +74,7 @@ export function Header({ activeView, onSetView }: HeaderProps) {
         setSearchInputValue(currentSearch);
     }, [currentSearch]);
 
-    const updateSearchParams = useCallback((updates: { category?: string; search?: string; sort?: string }) => {
+    const updateSearchParams = useCallback((updates: { category?: string; list?: string; search?: string; sort?: string }) => {
         const params = new URLSearchParams(searchParams.toString());
 
         // Atualizar category
@@ -79,6 +83,15 @@ export function Header({ activeView, onSetView }: HeaderProps) {
                 params.delete('category');
             } else {
                 params.set('category', updates.category);
+            }
+        }
+
+        // Atualizar list (filtro por lista do Compendium)
+        if (updates.list !== undefined) {
+            if (updates.list === '' || updates.list === 'all') {
+                params.delete('list');
+            } else {
+                params.set('list', updates.list);
             }
         }
 
@@ -169,9 +182,16 @@ export function Header({ activeView, onSetView }: HeaderProps) {
         updateSearchParams({ sort: sortId });
     }, [updateSearchParams]);
 
+    const handleListSelect = useCallback((listTag: string) => {
+        updateSearchParams({ list: listTag, category: listTag === 'all' ? undefined : 'all' });
+        if (activeView !== 'items') {
+            onSetView('items');
+        }
+    }, [activeView, onSetView, updateSearchParams]);
+
     const handleClearAllFilters = useCallback(() => {
         setSearchInputValue('');
-        updateSearchParams({ category: 'all', search: '', sort: '' });
+        updateSearchParams({ category: 'all', list: 'all', search: '', sort: '' });
     }, [updateSearchParams]);
 
     const handleToggleKits = useCallback(() => {
@@ -273,6 +293,37 @@ export function Header({ activeView, onSetView }: HeaderProps) {
                                         {category.label}
                                     </DropdownMenuItem>
                                 ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+
+                        <DropdownMenu>
+                            <DropdownMenuTrigger className="cursor-pointer font-semibold">
+                                <span className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 h-9 px-4 py-2 has-[>svg]:px-3">
+                                    {currentList ? `Lista: ${currentList.name}` : 'Listas'}
+                                </span>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent>
+                                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                                    Listas do Compendium
+                                </DropdownMenuLabel>
+                                <DropdownMenuItem onClick={() => handleListSelect('all')}>
+                                    Todas (sem filtro de lista)
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                {lists.length === 0 ? (
+                                    <DropdownMenuItem disabled>
+                                        Nenhuma lista cadastrada
+                                    </DropdownMenuItem>
+                                ) : (
+                                    lists.map((list) => (
+                                        <DropdownMenuItem
+                                            key={list.id}
+                                            onClick={() => handleListSelect(list.listTag)}
+                                        >
+                                            {list.name}
+                                        </DropdownMenuItem>
+                                    ))
+                                )}
                             </DropdownMenuContent>
                         </DropdownMenu>
 

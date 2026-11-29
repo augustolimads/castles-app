@@ -1,16 +1,17 @@
 "use client";
 
+import { Filter, Plus, Search } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Filter, Plus, Search } from "lucide-react";
-import { useEffect, useState } from "react";
 
 interface HeaderProps {
   search: string;
   onSearchChange: (value: string) => void;
   onOpenFilters: () => void;
   onCreate: () => void;
+  canCreate: boolean;
 }
 
 export function Header({
@@ -18,6 +19,7 @@ export function Header({
   onSearchChange,
   onOpenFilters,
   onCreate,
+  canCreate,
 }: HeaderProps) {
   const [localSearch, setLocalSearch] = useState(search);
 
@@ -48,8 +50,8 @@ export function Header({
             />
             <Input
               name="search"
-              className="w-full pl-8 bg-white"
-              placeholder="Buscar por nome"
+              className="w-full pl-8 bg-white dark:bg-background"
+              placeholder="Buscar por nome, subtítulo ou tag"
               value={localSearch}
               onChange={(event) => setLocalSearch(event.target.value)}
             />
@@ -61,10 +63,12 @@ export function Header({
             <Filter className="mr-2 h-4 w-4" />
             Filtros
           </Button>
-          <Button onClick={onCreate}>
-            <Plus className="mr-2 h-4 w-4" />
-            Novo
-          </Button>
+          {canCreate && (
+            <Button onClick={onCreate}>
+              <Plus className="mr-2 h-4 w-4" />
+              Novo
+            </Button>
+          )}
         </div>
       </div>
     </header>

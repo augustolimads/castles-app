@@ -1,55 +1,75 @@
-"use client"
+"use client";
 
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Separator } from "@/components/ui/separator"
-import { SidebarTrigger } from "@/components/ui/sidebar"
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { races } from "@/modules/compendium/races"
-import { useRouter, useSearchParams } from "next/navigation"
-import { Suspense } from "react"
-
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCompendiumRacesAndClasses } from "@/modules/compendium-v2/data/use-compendium-catalog";
 
 function RacesContent() {
-  const searchParams = useSearchParams()
-  const router = useRouter()
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const { races, loading } = useCompendiumRacesAndClasses();
 
-  const currentRace = searchParams.get("raca") || "anao"
+  const currentRace = searchParams.get("raca") || races[0]?.slug || "anao";
 
   const handleRaceChange = (value: string) => {
-    const params = new URLSearchParams(searchParams.toString())
-    params.set("raca", value)
-    router.push(`?${params.toString()}`)
-  }
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("raca", value);
+    router.push(`?${params.toString()}`);
+  };
 
-  const selectedRace = races.find(race => race.id === currentRace)
+  const selectedRace =
+    races.find(
+      (race) => race.slug === currentRace || race.id === currentRace,
+    ) ?? races[0];
+
+  if (loading) {
+    return (
+      <div className="mt-4 text-sm text-muted-foreground">
+        Carregando raças...
+      </div>
+    );
+  }
 
   return (
     <div className="mt-4 space-y-6">
       <header className="flex gap-4 items-center sticky top-0 z-10 bg-background/80 backdrop-blur-sm">
         <SidebarTrigger />
-        <Select value={currentRace} onValueChange={handleRaceChange}>
+        <Select
+          value={selectedRace?.slug ?? ""}
+          onValueChange={handleRaceChange}
+        >
           <SelectTrigger className="w-full lg:hidden">
             <SelectValue placeholder="Selecione uma raça" />
           </SelectTrigger>
           <SelectContent>
             {races.map((race) => (
-              <SelectItem key={race.id} value={race.id}>
+              <SelectItem key={race.id} value={race.slug}>
                 {race.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <Tabs
-          value={currentRace}
+          value={selectedRace?.slug ?? ""}
           className="hidden lg:block"
           onValueChange={handleRaceChange}
         >
           <TabsList variant="default">
             {races.map((race) => (
-              <TabsTrigger key={race.id} value={race.id}>
+              <TabsTrigger key={race.id} value={race.slug}>
                 {race.name}
               </TabsTrigger>
             ))}
@@ -67,7 +87,9 @@ function RacesContent() {
               <Table>
                 <TableBody>
                   <TableRow>
-                    <TableCell className="font-semibold w-1/3">Idiomas</TableCell>
+                    <TableCell className="font-semibold w-1/3">
+                      Idiomas
+                    </TableCell>
                     <TableCell>{selectedRace.languages}</TableCell>
                   </TableRow>
                   <TableRow>
@@ -79,15 +101,21 @@ function RacesContent() {
                     <TableCell>{selectedRace.movement}</TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell className="font-semibold">Classes Típicas</TableCell>
+                    <TableCell className="font-semibold">
+                      Classes Típicas
+                    </TableCell>
                     <TableCell>{selectedRace.typicalClasses}</TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell className="font-semibold">Modificador de Atributo</TableCell>
+                    <TableCell className="font-semibold">
+                      Modificador de Atributo
+                    </TableCell>
                     <TableCell>{selectedRace.attributeMod}</TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell className="font-semibold">Modificador de Classe</TableCell>
+                    <TableCell className="font-semibold">
+                      Modificador de Classe
+                    </TableCell>
                     <TableCell>{selectedRace.classMod}</TableCell>
                   </TableRow>
                   <TableRow>
@@ -129,7 +157,7 @@ function RacesContent() {
         </div>
       )}
     </div>
-  )
+  );
 }
 
 export default function RacesPage() {
@@ -137,5 +165,5 @@ export default function RacesPage() {
     <Suspense fallback={<div className="mt-4">Carregando...</div>}>
       <RacesContent />
     </Suspense>
-  )
+  );
 }

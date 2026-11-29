@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SidebarTrigger } from '@/components/ui/sidebar'
-import { charClasses } from '@/modules/compendium/charClasses'
+import { useCompendiumRacesAndClasses } from '@/modules/compendium-v2/data/use-compendium-catalog'
 import { saveCharacter, useCharacterStore } from '@/modules/fichas/stores/character'
 import { useEffect } from 'react'
 
@@ -51,6 +51,7 @@ const classOptions = [
 function Header() {
     const character = useCharacterStore()
     const updateCharacter = useCharacterStore((state) => state.updateCharacter)
+    const { classes: charClasses } = useCompendiumRacesAndClasses()
 
     useEffect(() => {
         const { charClass, level, nextLevel } = character.info
@@ -59,8 +60,9 @@ function Header() {
             return
         }
 
+        const normalized = charClass.toLowerCase()
         const characterClass = charClasses.find(
-            (data) => data.name.toLowerCase() === charClass.toLowerCase()
+            (data) => data.name.toLowerCase() === normalized || data.slug === normalized
         )
 
         if (!characterClass) {
@@ -77,7 +79,7 @@ function Header() {
                 },
             })
         }
-    }, [character.info, updateCharacter])
+    }, [character.info, updateCharacter, charClasses])
 
     function updateInfoField(id: 'name' | 'portrait' | 'race' | 'charClass' | 'level' | 'xp' | 'nextLevel', value: string | number) {
         if (id === 'name') {

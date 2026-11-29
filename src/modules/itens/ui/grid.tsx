@@ -5,11 +5,11 @@ import { usePagination } from "@/hooks/use-pagination";
 import { useHiddenItems } from "@/modules/itens/use-hidden-items";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
-import type { Item } from "../use-items";
+import type { StoreItem } from "@/modules/compendium-v2/data/adapters";
 import { ItemHorizontalCard } from "./item-horizontal-card";
 
 interface GridProps {
-  items: Item[];
+  items: StoreItem[];
   itemsPerPage?: number;
 }
 
@@ -19,6 +19,7 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
   const pathname = usePathname();
   const initialPage = parseInt(searchParams.get('page') ?? '1', 10);
   const categoryFilter = searchParams.get('category') || '';
+  const listFilter = (searchParams.get('list') || '').trim().toLowerCase();
   const searchFilter = searchParams.get('search') || '';
   const sortFilter = searchParams.get('sort') || '';
 
@@ -30,12 +31,13 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
     let filtered = items.filter(item => {
       if (hiddenIds.includes(item.id)) return false;
       const matchesCategory = !categoryFilter || categoryFilter === 'all' || item.type === categoryFilter;
+      const matchesList = !listFilter || (item.tagList ?? []).includes(listFilter);
       const matchesSearch = !searchFilter ||
         item.name.toLowerCase().includes(searchFilter.toLowerCase()) ||
         item.effect.toLowerCase().includes(searchFilter.toLowerCase()) ||
         item.obs.toLowerCase().includes(searchFilter.toLowerCase());
 
-      return matchesCategory && matchesSearch;
+      return matchesCategory && matchesList && matchesSearch;
     });
 
     // Depois, ordenar os dados filtrados
@@ -61,7 +63,7 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
     }
 
     return filtered;
-  }, [items, categoryFilter, searchFilter, sortFilter, hiddenIds]);
+  }, [items, categoryFilter, listFilter, searchFilter, sortFilter, hiddenIds]);
 
   const {
     currentData,

@@ -8,7 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useConfig } from "@/hooks/use-config";
 import * as CharGen from "@/modules/char-gen/ui";
 import { LabeledCheckbox } from "@/modules/char-gen/ui/labeled-checkbox";
-import { charClasses } from "@/modules/compendium/charClasses";
+import { useCompendiumRacesAndClasses } from "@/modules/compendium-v2/data/use-compendium-catalog";
+import { charClasses as fallbackCharClasses } from "@/modules/data/charClasses";
 import { charRaces } from "@/modules/data/charRaces";
 import {
   type CharacterAttributes,
@@ -211,6 +212,18 @@ export default function AdventurerConstructor() {
   // Hooks de navegação e sheets
   const router = useRouter();
   const { addSheet } = useSheets();
+  const { classes: compendiumClasses } = useCompendiumRacesAndClasses();
+  const charClasses = compendiumClasses.length > 0
+    ? compendiumClasses.map((cls) => ({
+        id: cls.slug,
+        name: cls.name,
+        levels: cls.levels,
+      }))
+    : fallbackCharClasses.map((cls) => ({
+        id: cls.id,
+        name: cls.name,
+        levels: [] as Array<{ level: number; attackBonus: string; experience: number }>,
+      }));
 
   // Estados de controle
   const [canSelectRaceClass, setCanSelectRaceClass] = useState(false);

@@ -3,12 +3,11 @@ import { getServerUser } from "@/lib/firebase/server-auth";
 import {
   type CompendiumListSort,
   createCompendiumEntry,
-  listCompendiumEntriesCached,
+  listCompendiumEntries,
 } from "@/modules/compendium-v2/data/repository";
 import {
-  type CompendiumData,
+  type CompendiumUpsertInput,
   isCompendiumCategory,
-  normalizeTags,
   parseTagsInput,
 } from "@/modules/compendium-v2/domain/types";
 
@@ -17,8 +16,8 @@ export const dynamic = "force-dynamic";
 
 const allowedSorts: CompendiumListSort[] = [
   "updated_desc",
-  "nome_asc",
-  "nome_desc",
+  "name_asc",
+  "name_desc",
   "category_asc",
   "category_desc",
 ];
@@ -37,33 +36,55 @@ export async function GET(request: Request) {
   try {
     const user = await getServerUser(request);
 
-    if (!user) {
-      return Response.json({ error: "Not authenticated" }, { status: 401 });
-    }
-
     const { searchParams } = new URL(request.url);
     const page = toPositiveInt(searchParams.get("page"), 1);
     const perPage = Math.min(
       toPositiveInt(searchParams.get("perPage"), 50),
-      50,
+      500,
     );
     const search = searchParams.get("search") ?? undefined;
-    const category = searchParams.get("category") ?? undefined;
+    const categoryParam = searchParams.get("category") ?? undefined;
     const tagsParam = searchParams.get("tags") ?? "";
-    const rawSort = searchParams.get("sort") ?? "updated_desc";
-    const sort = isCompendiumListSort(rawSort) ? rawSort : "updated_desc";
+    const listTag = searchParams.get("listTag") ?? undefined;
+    const dmScreenParam = searchParams.get("dmScreen");
+    const itemType = searchParams.get("itemType") ?? undefined;
+    const spellType = searchParams.get("spellType") ?? undefined;
+    const abilityType = searchParams.get("abilityType") ?? undefined;
+    const scopeParam = searchParams.get("scope");
+    const rawSort = searchParams.get("sort") ?? "name_asc";
+    const sort = isCompendiumListSort(rawSort) ? rawSort : "name_asc";
     const tags = tagsParam ? parseTagsInput(tagsParam) : [];
 
-    if (category && !isCompendiumCategory(category)) {
+    if (categoryParam && !isCompendiumCategory(categoryParam)) {
       return Response.json({ error: "Invalid category" }, { status: 400 });
     }
 
-    const data = await listCompendiumEntriesCached(user.uid, {
+    const category =
+      categoryParam && isCompendiumCategory(categoryParam)
+        ? categoryParam
+        : undefined;
+
+    const dmScreen =
+      dmScreenParam === "true"
+        ? true
+        : dmScreenParam === "false"
+          ? false
+          : undefined;
+    const scope =
+      scopeParam === "global" || scopeParam === "user" ? scopeParam : undefined;
+
+    const data = await listCompendiumEntries(user?.uid ?? null, {
       page,
       perPage,
       search,
       category,
       tags,
+      listTag,
+      dmScreen,
+      itemType,
+      spellType,
+      abilityType,
+      scope,
       sort,
     });
 
@@ -85,46 +106,36 @@ export async function POST(request: Request) {
       return Response.json({ error: "Not authenticated" }, { status: 401 });
     }
 
-    let body: {
-      nome?: string;
-      thumbnail?: string | null;
-      category?: string;
-      tags?: string[];
-      data?: CompendiumData;
-    };
+    let body: Partial<CompendiumUpsertInput>;
 
     try {
-      body = await request.json();
+      body = (await request.json()) as Partial<CompendiumUpsertInput>;
     } catch {
       return Response.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
-    const nome = body.nome?.trim() ?? "";
-    const category = body.category?.trim() ?? "";
+    const name = body.name?.trim() ?? "";
+    const category = String(body.category ?? "").trim();
 
-    if (!nome) {
-      return Response.json({ error: "Nome is required" }, { status: 400 });
+    if (!name) {
+      return Response.json({ error: "Nome é obrigatório" }, { status: 400 });
     }
 
     if (!isCompendiumCategory(category)) {
-      return Response.json({ error: "Invalid category" }, { status: 400 });
+      return Response.json({ error: "Categoria inválida" }, { status: 400 });
     }
 
-    if (!body.data || typeof body.data !== "object") {
-      return Response.json({ error: "Data is required" }, { status: 400 });
-    }
-
-    const created = await createCompendiumEntry(user.uid, {
-      nome,
-      thumbnail: body.thumbnail?.trim() ? body.thumbnail : null,
+    const created = await createCompendiumEntry(user, {
+      ...body,
+      name,
       category,
-      tags: normalizeTags(body.tags),
-      data: body.data,
-    });
+    } as CompendiumUpsertInput);
 
-    revalidateTag(`compendium-v2:${user.uid}`, "max");
-    revalidateTag(`compendium-v2:${user.uid}:list`, "max");
-    revalidateTag(`compendium-v2:${user.uid}:item:${created.id}`, "max");
+    if (created.scope === "global") {
+      revalidateTag("compendium:global", "max");
+    } else {
+      revalidateTag(`compendium:user:${user.uid}`, "max");
+    }
 
     return Response.json(created, { status: 201 });
   } catch (error) {
