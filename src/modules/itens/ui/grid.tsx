@@ -1,10 +1,9 @@
-'use client';
+"use client";
 
-import { Pagination } from "@/components/ui/pagination";
-import { usePagination } from "@/hooks/use-pagination";
-import { useHiddenItems } from "@/modules/itens/use-hidden-items";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
+import { Pagination } from "@/components/ui/pagination";
+import { usePagination } from "@/hooks/use-pagination";
 import type { StoreItem } from "@/modules/compendium-v2/data/adapters";
 import { ItemHorizontalCard } from "./item-horizontal-card";
 
@@ -17,22 +16,24 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const initialPage = parseInt(searchParams.get('page') ?? '1', 10);
-  const categoryFilter = searchParams.get('category') || '';
-  const listFilter = (searchParams.get('list') || '').trim().toLowerCase();
-  const searchFilter = searchParams.get('search') || '';
-  const sortFilter = searchParams.get('sort') || '';
-
-  const { hiddenIds, hideItem } = useHiddenItems();
+  const initialPage = parseInt(searchParams.get("page") ?? "1", 10);
+  const categoryFilter = searchParams.get("category") || "";
+  const listFilter = (searchParams.get("list") || "").trim().toLowerCase();
+  const searchFilter = searchParams.get("search") || "";
+  const sortFilter = searchParams.get("sort") || "";
 
   // Filtrar e ordenar dados baseado nos searchParams
   const filteredAndSortedData = useMemo(() => {
     // Primeiro, filtrar os dados
-    let filtered = items.filter(item => {
-      if (hiddenIds.includes(item.id)) return false;
-      const matchesCategory = !categoryFilter || categoryFilter === 'all' || item.type === categoryFilter;
-      const matchesList = !listFilter || (item.tagList ?? []).includes(listFilter);
-      const matchesSearch = !searchFilter ||
+    let filtered = items.filter((item) => {
+      const matchesCategory =
+        !categoryFilter ||
+        categoryFilter === "all" ||
+        item.type === categoryFilter;
+      const matchesList =
+        !listFilter || (item.tagList ?? []).includes(listFilter);
+      const matchesSearch =
+        !searchFilter ||
         item.name.toLowerCase().includes(searchFilter.toLowerCase()) ||
         item.effect.toLowerCase().includes(searchFilter.toLowerCase()) ||
         item.obs.toLowerCase().includes(searchFilter.toLowerCase());
@@ -44,17 +45,17 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
     if (sortFilter) {
       filtered = [...filtered].sort((a, b) => {
         switch (sortFilter) {
-          case 'name_asc':
+          case "name_asc":
             return a.name.localeCompare(b.name);
-          case 'name_desc':
+          case "name_desc":
             return b.name.localeCompare(a.name);
-          case 'gold_asc':
+          case "gold_asc":
             return (a.gold || 0) - (b.gold || 0);
-          case 'gold_desc':
+          case "gold_desc":
             return (b.gold || 0) - (a.gold || 0);
-          case 'ev_asc':
+          case "ev_asc":
             return (a.ev || 0) - (b.ev || 0);
-          case 'ev_desc':
+          case "ev_desc":
             return (b.ev || 0) - (a.ev || 0);
           default:
             return 0;
@@ -63,7 +64,7 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
     }
 
     return filtered;
-  }, [items, categoryFilter, listFilter, searchFilter, sortFilter, hiddenIds]);
+  }, [items, categoryFilter, listFilter, searchFilter, sortFilter]);
 
   const {
     currentData,
@@ -83,22 +84,28 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
     initialPage,
   });
 
-  const updateSearchParams = useCallback((page: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (page === 1) {
-      params.delete('page');
-    } else {
-      params.set('page', page.toString());
-    }
-    const query = params.toString();
-    const url = query ? `${pathname}?${query}` : pathname;
-    router.push(url, { scroll: false });
-  }, [searchParams, pathname, router]);
+  const updateSearchParams = useCallback(
+    (page: number) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (page === 1) {
+        params.delete("page");
+      } else {
+        params.set("page", page.toString());
+      }
+      const query = params.toString();
+      const url = query ? `${pathname}?${query}` : pathname;
+      router.push(url, { scroll: false });
+    },
+    [searchParams, pathname, router],
+  );
 
-  const goToPage = useCallback((page: number) => {
-    originalGoToPage(page);
-    updateSearchParams(page);
-  }, [originalGoToPage, updateSearchParams]);
+  const goToPage = useCallback(
+    (page: number) => {
+      originalGoToPage(page);
+      updateSearchParams(page);
+    },
+    [originalGoToPage, updateSearchParams],
+  );
 
   const goToNextPage = useCallback(() => {
     const nextPage = currentPage + 1;
@@ -115,8 +122,8 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
   return (
     <div className="space-y-4 flex-1 flex flex-col">
       <div className="py-4 grid grid-cols lg:grid-cols-2 2xl:grid-cols-2 3xl:grid-cols-3 4xl:grid-cols-4 5xl:grid-cols-5 gap-4">
-        {currentData.map(item => (
-          <ItemHorizontalCard key={item.id} item={item} onHide={() => hideItem(item.id)} />
+        {currentData.map((item) => (
+          <ItemHorizontalCard key={item.id} item={item} />
         ))}
       </div>
 
@@ -141,5 +148,5 @@ export function Grid({ items, itemsPerPage = 20 }: GridProps) {
         />
       )}
     </div>
-  )
+  );
 }

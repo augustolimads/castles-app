@@ -14,7 +14,6 @@ import { KitsGrid } from "@/modules/itens/ui/kits-grid";
 import { CartProvider } from "@/modules/itens/use-cart";
 import { Grid } from "./grid";
 import { Header } from "./header";
-import { TrashGrid } from "./trash-grid";
 
 const SKELETON_KEYS = [
   "skeleton-1",
@@ -58,9 +57,7 @@ function MarketContentInner({ items: initialItems }: MarketContentProps) {
     (state) => state.ensureSyncedForUser,
   );
 
-  const [activeView, setActiveView] = useState<"items" | "kits" | "trash">(
-    "items",
-  );
+  const [activeView, setActiveView] = useState<"items" | "kits">("items");
 
   useEffect(() => {
     if (!initialized) return;
@@ -97,8 +94,6 @@ function MarketContentInner({ items: initialItems }: MarketContentProps) {
             <MarketSkeleton />
           ) : activeView === "kits" ? (
             <KitsGrid />
-          ) : activeView === "trash" ? (
-            <TrashGrid items={storeItems} />
           ) : (
             <Grid items={storeItems} itemsPerPage={20} />
           )}
