@@ -93,9 +93,14 @@ export type CompendiumSyncOp =
     };
 
 interface SyncSnapshotResponse {
-  global: CompendiumEntity[];
-  merged: CompendiumEntity[];
-  syncedAt: string;
+  notModified?: boolean;
+  globalUnchanged?: boolean;
+  global?: CompendiumEntity[];
+  merged?: CompendiumEntity[];
+  userEntries?: CompendiumEntity[];
+  globalVersion: number;
+  userVersion: string;
+  syncedAt: number;
 }
 
 interface CompendiumStoreState {
@@ -108,6 +113,8 @@ interface CompendiumStoreState {
   lastSyncedAt: number | null;
   lastError: string | null;
   cacheUid: string | null;
+  globalVersion: number | null;
+  userVersion: string | null;
   hydrated: boolean;
 
   ensureSyncedForUser: (uid: string | null) => void;
@@ -134,8 +141,8 @@ interface CompendiumStoreState {
 }
 
 const STORAGE_KEY = "compendium-v3-offline-v1";
-const SYNC_DEBOUNCE_MS = 1200;
-const PERIODIC_SYNC_INTERVAL_MS = 120_000;
+const SYNC_DEBOUNCE_MS = 2000;
+const STALE_REFRESH_MS = 30 * 60 * 1000; // 30 minutos (checa versão leve, sem polling agressivo)
 
 const safeLocalStorage: StateStorage = {
   getItem: (name) => {
@@ -344,12 +351,63 @@ function scheduleDebouncedSync(delayMs = SYNC_DEBOUNCE_MS) {
   }, delayMs);
 }
 
+function mergeGlobalAndUserLocal(
+  globalEntries: CompendiumEntity[],
+  userEntries: CompendiumEntity[],
+): CompendiumEntity[] {
+  const overrideByOriginId = new Map<string, CompendiumEntity>();
+  const customUserEntries: CompendiumEntity[] = [];
+
+  for (const entry of userEntries) {
+    if (entry.originId) {
+      overrideByOriginId.set(entry.originId, {
+        ...entry,
+        scope: "user",
+        isModified: true,
+      });
+    } else {
+      customUserEntries.push({
+        ...entry,
+        scope: "user",
+        isModified: false,
+      });
+    }
+  }
+
+  const merged: CompendiumEntity[] = [];
+  for (const globalEntry of globalEntries) {
+    const override = overrideByOriginId.get(globalEntry.id);
+    if (override) {
+      merged.push(override);
+    } else {
+      merged.push({
+        ...globalEntry,
+        scope: "global",
+        isModified: false,
+      });
+    }
+  }
+
+  for (const custom of customUserEntries) {
+    merged.push(custom);
+  }
+
+  return merged;
+}
+
 function attachSyncListeners() {
   if (typeof window === "undefined" || listenersAttached) return;
   listenersAttached = true;
 
   window.addEventListener("online", () => {
-    void useCompendiumStore.getState().syncNow({ forcePull: true });
+    const state = useCompendiumStore.getState();
+    if (state.pendingOps.length > 0) {
+      void state.syncNow();
+    } else if (!state.hasLoadedRemote || state.entities.length === 0) {
+      void state.syncNow({ forcePull: true });
+    } else {
+      useCompendiumStore.setState({ syncStatus: "synced" });
+    }
   });
 
   window.addEventListener("offline", () => {
@@ -359,39 +417,26 @@ function attachSyncListeners() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     const state = useCompendiumStore.getState();
-    const stale =
-      !state.lastSyncedAt ||
-      Date.now() - state.lastSyncedAt > PERIODIC_SYNC_INTERVAL_MS;
-    if (isOnline() && (state.pendingOps.length > 0 || stale)) {
+    // Só envia alterações locais pendentes ao voltar para a aba (evita leituras desnecessárias no Firestore)
+    if (isOnline() && state.pendingOps.length > 0) {
       void state.syncNow();
     }
   });
-
-  window.setInterval(() => {
-    if (document.visibilityState !== "visible" || !isOnline()) return;
-    const state = useCompendiumStore.getState();
-    if (
-      state.pendingOps.length > 0 ||
-      !state.lastSyncedAt ||
-      Date.now() - state.lastSyncedAt >= PERIODIC_SYNC_INTERVAL_MS
-    ) {
-      void state.syncNow();
-    }
-  }, PERIODIC_SYNC_INTERVAL_MS);
 }
 
-async function executeSyncOp(op: CompendiumSyncOp): Promise<void> {
+async function executeSyncOp(
+  op: CompendiumSyncOp,
+): Promise<CompendiumEntity | null> {
   if (op.op === "create") {
     const res = await fetchCompendiumApi("/api/compendium-v2", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(op.payload),
     });
-    await parseCompendiumResponse<CompendiumEntity>(
+    return parseCompendiumResponse<CompendiumEntity>(
       res,
       "Falha ao sincronizar criação",
     );
-    return;
   }
 
   if (op.op === "update") {
@@ -400,11 +445,10 @@ async function executeSyncOp(op: CompendiumSyncOp): Promise<void> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(op.payload),
     });
-    await parseCompendiumResponse<CompendiumEntity>(
+    return parseCompendiumResponse<CompendiumEntity>(
       res,
       "Falha ao sincronizar atualização",
     );
-    return;
   }
 
   if (op.op === "toggleListTag") {
@@ -415,11 +459,10 @@ async function executeSyncOp(op: CompendiumSyncOp): Promise<void> {
         toggleListTag: { tag: op.listTag, include: op.include },
       }),
     });
-    await parseCompendiumResponse<CompendiumEntity>(
+    return parseCompendiumResponse<CompendiumEntity>(
       res,
       "Falha ao sincronizar tag de lista",
     );
-    return;
   }
 
   if (op.op === "delete") {
@@ -427,12 +470,14 @@ async function executeSyncOp(op: CompendiumSyncOp): Promise<void> {
       method: "DELETE",
     });
     // Se já não existe no servidor (404), considerar removido com sucesso
-    if (res.status === 404) return;
+    if (res.status === 404) return null;
     await parseCompendiumResponse<{ success: boolean }>(
       res,
       "Falha ao sincronizar remoção",
     );
   }
+
+  return null;
 }
 
 export const useCompendiumStore = create<CompendiumStoreState>()(
@@ -447,6 +492,8 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
       lastSyncedAt: null,
       lastError: null,
       cacheUid: null,
+      globalVersion: null,
+      userVersion: null,
       hydrated: false,
 
       ensureSyncedForUser: (uid) => {
@@ -460,7 +507,7 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
 
         if (alreadyEnsured && !uidChanged) {
           if (state.pendingOps.length > 0 && isOnline()) {
-            scheduleDebouncedSync(300);
+            scheduleDebouncedSync(400);
           }
           return;
         }
@@ -472,17 +519,18 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
           if (!uid && state.globalEntities.length > 0) {
             set({
               cacheUid: null,
+              userVersion: null,
               entities: state.globalEntities,
             });
           } else {
-            set({ cacheUid: uid });
+            set({ cacheUid: uid, userVersion: null });
           }
           void get().syncNow({ forcePull: true });
           return;
         }
 
         if (uidChanged) {
-          set({ cacheUid: uid });
+          set({ cacheUid: uid, userVersion: null });
         }
 
         if (!state.hasLoadedRemote || state.entities.length === 0) {
@@ -491,9 +539,9 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
           void get().syncNow();
         } else if (
           !state.lastSyncedAt ||
-          Date.now() - state.lastSyncedAt > 60_000
+          Date.now() - state.lastSyncedAt > STALE_REFRESH_MS
         ) {
-          // Atualização silenciosa em segundo plano mantendo o cache visível (0ms)
+          // Checagem condicional leve após 30min mantendo o cache visível (0ms)
           void get().syncNow({ forcePull: true });
         }
       },
@@ -533,25 +581,75 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
                 return;
               }
 
-              await executeSyncOp(nextOp);
+              const savedEntity = await executeSyncOp(nextOp);
 
-              set((state) => ({
-                pendingOps: state.pendingOps.filter(
+              set((state) => {
+                const remainingPending = state.pendingOps.filter(
                   (item) => item.id !== nextOp.id,
-                ),
-              }));
+                );
+                const hasMoreForSameEntity = remainingPending.some(
+                  (item) => item.entityId === nextOp.entityId,
+                );
+
+                // Reconcilia a entidade retornada pelo servidor sem precisar de Pull completo
+                if (savedEntity && !hasMoreForSameEntity) {
+                  const exists = state.entities.some(
+                    (item) => item.id === savedEntity.id,
+                  );
+                  const nextEntities = exists
+                    ? state.entities.map((item) =>
+                        item.id === savedEntity.id ? savedEntity : item,
+                      )
+                    : [savedEntity, ...state.entities];
+
+                  const nextGlobalEntities =
+                    savedEntity.scope === "global"
+                      ? state.globalEntities.some(
+                          (item) => item.id === savedEntity.id,
+                        )
+                        ? state.globalEntities.map((item) =>
+                            item.id === savedEntity.id ? savedEntity : item,
+                          )
+                        : [savedEntity, ...state.globalEntities]
+                      : state.globalEntities;
+
+                  return {
+                    pendingOps: remainingPending,
+                    entities: nextEntities,
+                    globalEntities: nextGlobalEntities,
+                  };
+                }
+
+                return { pendingOps: remainingPending };
+              });
             }
 
-            // 2. Fase de Pull: baixa o snapshot atualizado do servidor
+            // 2. Fase de Pull: APENAS quando explicitamente solicitado (1ª carga, troca de conta, botão manual)
+            // Nunca faz Pull completo após Push de edições comuns!
             const shouldPull =
-              options?.forcePull ||
+              Boolean(options?.forcePull) ||
               !get().hasLoadedRemote ||
-              get().pendingOps.length === 0;
+              get().entities.length === 0;
 
             if (shouldPull && get().pendingOps.length === 0) {
               const versionBeforePull = mutationVersion;
+              const current = get();
+              const params = new URLSearchParams();
+              if (
+                current.globalEntities.length > 0 &&
+                current.globalVersion &&
+                current.globalVersion > 0
+              ) {
+                params.set("globalVersion", String(current.globalVersion));
+              }
+              if (current.userVersion && current.entities.length > 0) {
+                params.set("userVersion", current.userVersion);
+              }
+              const query = params.toString();
               const response = await fetchCompendiumApi(
-                "/api/compendium-v2/sync",
+                query
+                  ? `/api/compendium-v2/sync?${query}`
+                  : "/api/compendium-v2/sync",
                 { cache: "no-store" },
               );
               const snapshot =
@@ -567,15 +665,41 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
                 get().pendingOps.length > 0
               ) {
                 needsFollowUpSync = true;
-              } else {
+              } else if (snapshot.notModified) {
                 set({
-                  globalEntities: snapshot.global,
-                  entities: snapshot.merged,
                   hasLoadedRemote: true,
                   isInitialLoading: false,
                   lastSyncedAt: Date.now(),
                   syncStatus: "synced",
                   lastError: null,
+                  globalVersion: snapshot.globalVersion,
+                  userVersion: snapshot.userVersion,
+                });
+              } else if (snapshot.globalUnchanged && snapshot.userEntries) {
+                set((state) => ({
+                  entities: mergeGlobalAndUserLocal(
+                    state.globalEntities,
+                    snapshot.userEntries ?? [],
+                  ),
+                  hasLoadedRemote: true,
+                  isInitialLoading: false,
+                  lastSyncedAt: Date.now(),
+                  syncStatus: "synced",
+                  lastError: null,
+                  globalVersion: snapshot.globalVersion,
+                  userVersion: snapshot.userVersion,
+                }));
+              } else {
+                set({
+                  globalEntities: snapshot.global ?? [],
+                  entities: snapshot.merged ?? [],
+                  hasLoadedRemote: true,
+                  isInitialLoading: false,
+                  lastSyncedAt: Date.now(),
+                  syncStatus: "synced",
+                  lastError: null,
+                  globalVersion: snapshot.globalVersion,
+                  userVersion: snapshot.userVersion,
                 });
               }
             } else {
@@ -599,8 +723,8 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
             syncInFlight = null;
             if (needsFollowUpSync) {
               needsFollowUpSync = false;
-              if (isOnline()) {
-                scheduleDebouncedSync(250);
+              if (isOnline() && get().pendingOps.length > 0) {
+                scheduleDebouncedSync(400);
               }
             }
           }
@@ -986,6 +1110,8 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
         hasLoadedRemote: state.hasLoadedRemote,
         lastSyncedAt: state.lastSyncedAt,
         cacheUid: state.cacheUid,
+        globalVersion: state.globalVersion,
+        userVersion: state.userVersion,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return;

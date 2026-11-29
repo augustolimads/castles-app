@@ -7,7 +7,20 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const user = await getServerUser(request);
-    const snapshot = await getCompendiumSyncSnapshot(user?.uid ?? null);
+    const { searchParams } = new URL(request.url);
+    const rawGlobalVersion = searchParams.get("globalVersion");
+    const sinceGlobalVersion = rawGlobalVersion
+      ? Number.parseInt(rawGlobalVersion, 10)
+      : null;
+    const sinceUserVersion = searchParams.get("userVersion");
+
+    const snapshot = await getCompendiumSyncSnapshot(user?.uid ?? null, {
+      sinceGlobalVersion:
+        sinceGlobalVersion && !Number.isNaN(sinceGlobalVersion)
+          ? sinceGlobalVersion
+          : null,
+      sinceUserVersion,
+    });
 
     return Response.json({
       ...snapshot,

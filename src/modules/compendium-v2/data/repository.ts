@@ -28,6 +28,11 @@ import {
 
 export const GLOBAL_COLLECTION = "compendiumGlobal";
 export const USER_COMPENDIUM_SUBCOLLECTION = "compendium";
+export const META_COLLECTION = "compendiumMeta";
+const GLOBAL_MANIFEST_DOC = "global-manifest";
+const GLOBAL_CHUNK_PREFIX = "global-chunk-";
+const MAX_SNAPSHOT_CHUNK_BYTES = 550_000;
+const CACHE_TTL_SECONDS = 86_400; // 24 horas (invalidado via revalidateTag nas mutações)
 
 export type CompendiumListSort =
   | "updated_desc"
@@ -53,6 +58,10 @@ export interface ListQuery {
 
 function getGlobalCollection() {
   return getAdminDb().collection(GLOBAL_COLLECTION);
+}
+
+function getMetaCollection() {
+  return getAdminDb().collection(META_COLLECTION);
 }
 
 function getUserCollection(userId: string) {
@@ -207,7 +216,28 @@ export function sanitizeEntityDocument(
   }
 }
 
-async function fetchGlobalEntriesRaw(): Promise<CompendiumEntity[]> {
+interface GlobalSnapshotBundle {
+  entries: CompendiumEntity[];
+  version: number;
+}
+
+interface UserEntriesBundle {
+  entries: CompendiumEntity[];
+  version: string;
+}
+
+function computeUserVersion(entries: CompendiumEntity[]): string {
+  if (entries.length === 0) return "0:empty";
+  let latest = "";
+  for (const entry of entries) {
+    if (entry.updatedAt > latest) {
+      latest = entry.updatedAt;
+    }
+  }
+  return `${entries.length}:${latest}`;
+}
+
+async function fetchGlobalEntriesFromCollection(): Promise<CompendiumEntity[]> {
   if (!isFirebaseAdminConfigured()) return [];
   const snapshot = await getGlobalCollection().get();
   const entries: CompendiumEntity[] = [];
@@ -222,10 +252,173 @@ async function fetchGlobalEntriesRaw(): Promise<CompendiumEntity[]> {
   return entries;
 }
 
-async function fetchUserEntriesRaw(
+function splitEntriesIntoSnapshotChunks(entries: CompendiumEntity[]): string[] {
+  const chunks: string[] = [];
+  let currentBatch: CompendiumEntity[] = [];
+  let currentBytes = 2; // "[]"
+
+  for (const entry of entries) {
+    const serialized = JSON.stringify(entry);
+    const entryBytes = Buffer.byteLength(serialized, "utf8") + 1;
+
+    if (
+      currentBatch.length > 0 &&
+      currentBytes + entryBytes > MAX_SNAPSHOT_CHUNK_BYTES
+    ) {
+      chunks.push(JSON.stringify(currentBatch));
+      currentBatch = [entry];
+      currentBytes = 2 + entryBytes;
+    } else {
+      currentBatch.push(entry);
+      currentBytes += entryBytes;
+    }
+  }
+
+  if (currentBatch.length > 0 || chunks.length === 0) {
+    chunks.push(JSON.stringify(currentBatch));
+  }
+
+  return chunks;
+}
+
+async function writeGlobalSnapshot(
+  entries: CompendiumEntity[],
+  version: number,
+  previousChunkCount = 0,
+): Promise<void> {
+  if (!isFirebaseAdminConfigured()) return;
+  const db = getAdminDb();
+  const metaCol = getMetaCollection();
+  const chunks = splitEntriesIntoSnapshotChunks(entries);
+  const batch = db.batch();
+
+  for (let i = 0; i < chunks.length; i++) {
+    batch.set(metaCol.doc(`${GLOBAL_CHUNK_PREFIX}${i}`), {
+      index: i,
+      version,
+      payload: chunks[i],
+    });
+  }
+
+  for (let i = chunks.length; i < previousChunkCount; i++) {
+    batch.delete(metaCol.doc(`${GLOBAL_CHUNK_PREFIX}${i}`));
+  }
+
+  batch.set(metaCol.doc(GLOBAL_MANIFEST_DOC), {
+    version,
+    chunkCount: chunks.length,
+    totalEntries: entries.length,
+    updatedAt: new Date(version).toISOString(),
+  });
+
+  await batch.commit();
+}
+
+async function readGlobalSnapshotRaw(): Promise<
+  (GlobalSnapshotBundle & { chunkCount: number }) | null
+> {
+  if (!isFirebaseAdminConfigured()) return null;
+  const db = getAdminDb();
+  const metaCol = getMetaCollection();
+  const manifestSnap = await metaCol.doc(GLOBAL_MANIFEST_DOC).get();
+
+  if (!manifestSnap.exists) return null;
+  const manifest = manifestSnap.data() as {
+    version?: number;
+    chunkCount?: number;
+  };
+  const version = Number(manifest?.version ?? 0);
+  const chunkCount = Number(manifest?.chunkCount ?? 0);
+  if (!version || chunkCount <= 0) return null;
+
+  const chunkRefs = Array.from({ length: chunkCount }, (_, i) =>
+    metaCol.doc(`${GLOBAL_CHUNK_PREFIX}${i}`),
+  );
+  const chunkSnaps = await db.getAll(...chunkRefs);
+
+  const entries: CompendiumEntity[] = [];
+  for (const snap of chunkSnaps) {
+    if (!snap.exists) return null;
+    const data = snap.data() as { version?: number; payload?: string };
+    if (Number(data?.version ?? 0) !== version || !data?.payload) {
+      return null;
+    }
+    const parsed = JSON.parse(data.payload) as CompendiumEntity[];
+    for (const item of parsed) {
+      entries.push(item);
+    }
+  }
+
+  return { entries, version, chunkCount };
+}
+
+async function fetchGlobalEntriesWithVersionRaw(): Promise<GlobalSnapshotBundle> {
+  if (!isFirebaseAdminConfigured()) {
+    return { entries: [], version: 0 };
+  }
+
+  try {
+    const cachedSnapshot = await readGlobalSnapshotRaw();
+    if (cachedSnapshot) {
+      return {
+        entries: cachedSnapshot.entries,
+        version: cachedSnapshot.version,
+      };
+    }
+  } catch (error) {
+    console.warn(
+      "[compendium-v2] Falha ao ler snapshot global, usando fallback:",
+      error,
+    );
+  }
+
+  const entries = await fetchGlobalEntriesFromCollection();
+  const version = Date.now();
+
+  try {
+    await writeGlobalSnapshot(entries, version);
+  } catch (error) {
+    console.warn(
+      "[compendium-v2] Falha ao gravar snapshot global (não bloqueante):",
+      error,
+    );
+  }
+
+  return { entries, version };
+}
+
+async function patchGlobalSnapshot(
+  mutator: (entries: CompendiumEntity[]) => CompendiumEntity[],
+): Promise<void> {
+  if (!isFirebaseAdminConfigured()) return;
+
+  try {
+    const existing = await readGlobalSnapshotRaw();
+    const version = Date.now();
+
+    if (existing) {
+      const nextEntries = mutator(existing.entries);
+      await writeGlobalSnapshot(nextEntries, version, existing.chunkCount);
+      return;
+    }
+
+    // Se ainda não havia snapshot, gera agora a partir da coleção completa
+    const fullEntries = await fetchGlobalEntriesFromCollection();
+    await writeGlobalSnapshot(fullEntries, version);
+  } catch (error) {
+    console.warn(
+      "[compendium-v2] Falha ao atualizar snapshot global (não bloqueante):",
+      error,
+    );
+  }
+}
+
+async function fetchUserEntriesWithVersionRaw(
   userId: string,
-): Promise<CompendiumEntity[]> {
-  if (!isFirebaseAdminConfigured()) return [];
+): Promise<UserEntriesBundle> {
+  if (!isFirebaseAdminConfigured()) {
+    return { entries: [], version: "0:empty" };
+  }
   const snapshot = await getUserCollection(userId).get();
   const entries: CompendiumEntity[] = [];
   for (const item of snapshot.docs) {
@@ -236,26 +429,29 @@ async function fetchUserEntriesRaw(
     );
     if (parsed) entries.push(parsed);
   }
-  return entries;
+  return {
+    entries,
+    version: computeUserVersion(entries),
+  };
 }
 
 const getGlobalEntriesCached = unstable_cache(
-  async () => fetchGlobalEntriesRaw(),
-  ["compendium-v3-global-all"],
+  async () => fetchGlobalEntriesWithVersionRaw(),
+  ["compendium-v3-global-snapshot"],
   {
-    revalidate: 60,
+    revalidate: CACHE_TTL_SECONDS,
     tags: ["compendium:global"],
   },
 );
 
 async function getUserEntriesCached(
   userId: string,
-): Promise<CompendiumEntity[]> {
+): Promise<UserEntriesBundle> {
   const cached = unstable_cache(
-    async () => fetchUserEntriesRaw(userId),
-    ["compendium-v3-user-all", userId],
+    async () => fetchUserEntriesWithVersionRaw(userId),
+    ["compendium-v3-user-bundle", userId],
     {
-      revalidate: 60,
+      revalidate: CACHE_TTL_SECONDS,
       tags: [`compendium:user:${userId}`],
     },
   );
@@ -307,21 +503,63 @@ export function mergeGlobalAndUserEntries(
   return merged;
 }
 
+export interface CompendiumSyncSnapshotResult {
+  notModified?: boolean;
+  globalUnchanged?: boolean;
+  global?: CompendiumEntity[];
+  merged?: CompendiumEntity[];
+  userEntries?: CompendiumEntity[];
+  globalVersion: number;
+  userVersion: string;
+}
+
 export async function getCompendiumSyncSnapshot(
   userId?: string | null,
-): Promise<{
-  global: CompendiumEntity[];
-  merged: CompendiumEntity[];
-}> {
-  const globalEntries = await getGlobalEntriesCached();
-  if (!userId) {
-    return { global: globalEntries, merged: globalEntries };
+  options?: {
+    sinceGlobalVersion?: number | null;
+    sinceUserVersion?: string | null;
+  },
+): Promise<CompendiumSyncSnapshotResult> {
+  const globalBundle = await getGlobalEntriesCached();
+  const userBundle: UserEntriesBundle = userId
+    ? await getUserEntriesCached(userId)
+    : { entries: [], version: "0:empty" };
+
+  const globalMatches =
+    typeof options?.sinceGlobalVersion === "number" &&
+    options.sinceGlobalVersion > 0 &&
+    options.sinceGlobalVersion === globalBundle.version;
+  const userMatches =
+    typeof options?.sinceUserVersion === "string" &&
+    options.sinceUserVersion.length > 0 &&
+    options.sinceUserVersion === userBundle.version;
+
+  if (globalMatches && userMatches) {
+    return {
+      notModified: true,
+      globalVersion: globalBundle.version,
+      userVersion: userBundle.version,
+    };
   }
 
-  const userEntries = await getUserEntriesCached(userId);
+  if (globalMatches) {
+    return {
+      globalUnchanged: true,
+      userEntries: userBundle.entries,
+      globalVersion: globalBundle.version,
+      userVersion: userBundle.version,
+    };
+  }
+
+  const merged = userId
+    ? mergeGlobalAndUserEntries(globalBundle.entries, userBundle.entries)
+    : globalBundle.entries;
+
   return {
-    global: globalEntries,
-    merged: mergeGlobalAndUserEntries(globalEntries, userEntries),
+    global: globalBundle.entries,
+    merged,
+    globalVersion: globalBundle.version,
+    userVersion: userBundle.version,
   };
 }
 
@@ -329,7 +567,7 @@ export async function getAllMergedCompendiumEntries(
   userId?: string | null,
 ): Promise<CompendiumEntity[]> {
   const snapshot = await getCompendiumSyncSnapshot(userId);
-  return snapshot.merged;
+  return snapshot.merged ?? [];
 }
 
 export async function listCompendiumEntries(
@@ -566,6 +804,12 @@ export async function createCompendiumEntry(
 
   if (saveAsGlobal) {
     await getGlobalCollection().doc(id).set(entity);
+    await patchGlobalSnapshot((entries) => {
+      const exists = entries.some((item) => item.id === entity.id);
+      return exists
+        ? entries.map((item) => (item.id === entity.id ? entity : item))
+        : [entity, ...entries];
+    });
   } else {
     await getUserCollection(user.uid).doc(id).set(entity);
   }
@@ -644,6 +888,14 @@ export async function updateCompendiumEntry(
     );
 
     await globalCol.doc(currentGlobal.id).set(updatedGlobal);
+    await patchGlobalSnapshot((entries) => {
+      const exists = entries.some((item) => item.id === updatedGlobal.id);
+      return exists
+        ? entries.map((item) =>
+            item.id === updatedGlobal.id ? updatedGlobal : item,
+          )
+        : [updatedGlobal, ...entries];
+    });
     return updatedGlobal;
   }
 
@@ -697,6 +949,9 @@ export async function deleteCompendiumEntry(
   }
 
   await globalCol.doc(id).delete();
+  await patchGlobalSnapshot((entries) =>
+    entries.filter((item) => item.id !== id),
+  );
   return { deleted: true, restoredOriginal: false, scope: "global" };
 }
 
@@ -706,21 +961,76 @@ export async function toggleEntityListTag(
   listTag: string,
   include: boolean,
 ): Promise<CompendiumEntity | null> {
-  const detail = await getCompendiumEntryDetail(user.uid, entityId);
-  if (!detail || detail.entry.category === "listas") return null;
-
   const normalized = normalizeTag(listTag);
-  const currentTags = new Set(detail.entry.tags);
+  if (!normalized) return null;
 
-  if (include) {
-    currentTags.add(normalized);
-  } else {
-    currentTags.delete(normalized);
+  const nowIso = new Date().toISOString();
+  const userCol = getUserCollection(user.uid);
+  const globalCol = getGlobalCollection();
+
+  // Leitura pontual (1 doc do usuário ou 1 doc global) — evita ler os 809+ documentos da coleção
+  const existingUserSnap = await userCol.doc(entityId).get();
+  if (existingUserSnap.exists) {
+    const current = sanitizeEntityDocument(
+      existingUserSnap.id,
+      existingUserSnap.data() as Record<string, unknown>,
+      "user",
+    );
+    if (!current || current.category === "listas") return null;
+
+    const tagSet = new Set(current.tags);
+    if (include) tagSet.add(normalized);
+    else tagSet.delete(normalized);
+
+    const nextEntity: CompendiumEntity = {
+      ...current,
+      tags: Array.from(tagSet),
+      updatedAt: nowIso,
+    };
+
+    await userCol.doc(current.id).set(nextEntity);
+    return nextEntity;
   }
 
-  return updateCompendiumEntry(user, detail.entry.id, {
-    tags: Array.from(currentTags),
-    targetScope:
-      detail.entry.scope === "global" && user.isAdmin ? "global" : "user",
-  });
+  const existingGlobalSnap = await globalCol.doc(entityId).get();
+  if (!existingGlobalSnap.exists) return null;
+
+  const currentGlobal = sanitizeEntityDocument(
+    existingGlobalSnap.id,
+    existingGlobalSnap.data() as Record<string, unknown>,
+    "global",
+  );
+  if (!currentGlobal || currentGlobal.category === "listas") return null;
+
+  const tagSet = new Set(currentGlobal.tags);
+  if (include) tagSet.add(normalized);
+  else tagSet.delete(normalized);
+  const nextTags = Array.from(tagSet);
+
+  if (user.isAdmin) {
+    const updatedGlobal: CompendiumEntity = {
+      ...currentGlobal,
+      tags: nextTags,
+      updatedAt: nowIso,
+    };
+    await globalCol.doc(currentGlobal.id).set(updatedGlobal);
+    await patchGlobalSnapshot((entries) =>
+      entries.map((item) =>
+        item.id === updatedGlobal.id ? updatedGlobal : item,
+      ),
+    );
+    return updatedGlobal;
+  }
+
+  const overrideEntity: CompendiumEntity = {
+    ...currentGlobal,
+    tags: nextTags,
+    scope: "user",
+    originId: currentGlobal.id,
+    isModified: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  await userCol.doc(currentGlobal.id).set(overrideEntity);
+  return overrideEntity;
 }
