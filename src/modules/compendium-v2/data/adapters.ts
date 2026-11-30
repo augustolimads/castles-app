@@ -149,9 +149,11 @@ export function spellEntityToLegacySpell(entity: SpellEntity): LegacySpell {
 export function raceEntitiesToLegacyRaces(
   entities: CompendiumEntity[],
 ): LegacyRace[] {
+  const allAbilities: AbilityEntity[] = [];
   const abilitiesById = new Map<string, AbilityEntity>();
   for (const entity of entities) {
     if (entity.category === "habilidades") {
+      allAbilities.push(entity);
       abilitiesById.set(entity.id, entity);
       if (entity.originId) abilitiesById.set(entity.originId, entity);
     }
@@ -159,36 +161,59 @@ export function raceEntitiesToLegacyRaces(
 
   return entities
     .filter((entity): entity is RaceEntity => entity.category === "raças")
-    .map((race) => ({
-      id: race.id,
-      slug: slugify(race.name),
-      name: race.name,
-      languages: race.languages.join(", "),
-      size: race.size,
-      movement: race.movement,
-      typicalClasses: race.typicalClasses,
-      attributeMod: race.attributes,
-      classMod: race.classMod,
-      vision: race.vision,
-      traits: race.traits
-        .map((traitId) => abilitiesById.get(traitId))
-        .filter((ability): ability is AbilityEntity => Boolean(ability))
-        .map((ability) => ({
+    .map((race) => {
+      const raceSlug = slugify(race.name);
+      const seenIds = new Set<string>();
+      const collected: AbilityEntity[] = [];
+
+      for (const traitId of race.traits) {
+        const ability = abilitiesById.get(traitId);
+        if (ability && !seenIds.has(ability.id)) {
+          seenIds.add(ability.id);
+          collected.push(ability);
+        }
+      }
+
+      // Também inclui habilidades do Compendium cujo type corresponda à raça
+      for (const ability of allAbilities) {
+        if (seenIds.has(ability.id)) continue;
+        const typeSlug = slugify(ability.type);
+        if (typeSlug && typeSlug === raceSlug) {
+          seenIds.add(ability.id);
+          collected.push(ability);
+        }
+      }
+
+      return {
+        id: race.id,
+        slug: raceSlug,
+        name: race.name,
+        languages: race.languages.join(", "),
+        size: race.size,
+        movement: race.movement,
+        typicalClasses: race.typicalClasses,
+        attributeMod: race.attributes,
+        classMod: race.classMod,
+        vision: race.vision,
+        traits: collected.map((ability) => ({
           id: ability.id,
           title: ability.name,
           description:
             ability.completeDescription || ability.shortDescription || "",
         })),
-    }))
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 
 export function classEntitiesToLegacyClasses(
   entities: CompendiumEntity[],
 ): LegacyCharClass[] {
+  const allAbilities: AbilityEntity[] = [];
   const abilitiesById = new Map<string, AbilityEntity>();
   for (const entity of entities) {
     if (entity.category === "habilidades") {
+      allAbilities.push(entity);
       abilitiesById.set(entity.id, entity);
       if (entity.originId) abilitiesById.set(entity.originId, entity);
     }
@@ -197,27 +222,57 @@ export function classEntitiesToLegacyClasses(
   return entities
     .filter((entity): entity is ClassEntity => entity.category === "classes")
     .map((cls) => {
+      const classSlug = slugify(cls.name);
+      const seenIds = new Set<string>();
       const abilitiesByLevel = new Map<number, AbilityEntity[]>();
-      for (const traitId of cls.traits) {
-        const ability = abilitiesById.get(traitId);
-        if (!ability) continue;
+
+      const addAbility = (ability: AbilityEntity) => {
+        if (seenIds.has(ability.id)) return;
+        seenIds.add(ability.id);
         const levelMatch = ability.type.match(/-(\d+)$/);
         const levelNum = levelMatch ? Number.parseInt(levelMatch[1], 10) : 1;
         const list = abilitiesByLevel.get(levelNum) ?? [];
         list.push(ability);
         abilitiesByLevel.set(levelNum, list);
+      };
+
+      for (const traitId of cls.traits) {
+        const ability = abilitiesById.get(traitId);
+        if (ability) addAbility(ability);
       }
+
+      // Também inclui habilidades criadas no Compendium com type "<classe>" ou "<classe>-<nivel>"
+      for (const ability of allAbilities) {
+        if (seenIds.has(ability.id)) continue;
+        const rawTypeBase = ability.type.replace(/-\d+$/, "").trim();
+        const typeSlug = slugify(rawTypeBase);
+        if (typeSlug && typeSlug === classSlug) {
+          addAbility(ability);
+        }
+      }
+
+      const baseLevels =
+        cls.levels.length > 0
+          ? cls.levels
+          : Array.from(abilitiesByLevel.keys())
+              .sort((a, b) => a - b)
+              .map((lvl) => ({
+                level: lvl,
+                newHP: cls.hitDice || "",
+                attackBonus: 0,
+                experience: 0,
+              }));
 
       return {
         id: cls.id,
-        slug: slugify(cls.name),
+        slug: classSlug,
         name: cls.name,
         hitDice: cls.hitDice,
         disposition: cls.disposition,
         primaryAttribute: cls.primaryAttribute,
         armas: cls.weapons,
         armaduras: cls.armor,
-        levels: cls.levels.map((lvl) => ({
+        levels: baseLevels.map((lvl) => ({
           level: lvl.level,
           hp: lvl.newHP,
           attackBonus:
