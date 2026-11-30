@@ -1,128 +1,92 @@
-'use client';
+"use client";
 
-import { GripVertical, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
-import { handleInputChange } from '../../appChanges';
-import { saveCharacter } from '../../stores/character';
-import { useEquipmentsStore, useInventoryStore } from '../../stores/inventory';
-
-interface EquipmentData {
-    id: string;
-    name: string;
-    ac: number;
-    ev: number;
-}
+import { GripVertical, X } from "lucide-react";
+import Image from "next/image";
+import { Badge } from "@/components/ui/badge";
+import { useEquipmentsStore } from "../../stores/inventory";
+import type { IEquipment } from "../../types";
 
 interface EquipmentProps {
-    newEquipment: () => void;
-    deleteEquipment: (id: string) => void;
-    data: EquipmentData;
-    onDragStart: (id: string) => void;
-    onDrop: (id: string) => void;
-    onDragEnd: () => void;
+  data: IEquipment;
+  iconSrc: string;
+  onSelect: (equipment: IEquipment) => void;
+  deleteEquipment: (id: string) => void;
+  onDragStart: (id: string) => void;
+  onDrop: (id: string) => void;
+  onDragEnd: () => void;
 }
 
-function Equipment({ newEquipment, deleteEquipment, data, onDragStart, onDrop, onDragEnd }: EquipmentProps) {
-    const inputRef = useRef<HTMLInputElement>(null);
-    const equipments = useEquipmentsStore();
+function Equipment({
+  data,
+  iconSrc,
+  onSelect,
+  deleteEquipment,
+  onDragStart,
+  onDrop,
+  onDragEnd,
+}: EquipmentProps) {
+  const equipments = useEquipmentsStore();
+  const acNumber = Number(data.ac ?? 0);
+  const formattedAc = Number.isNaN(acNumber)
+    ? String(data.ac ?? 0)
+    : acNumber > 0
+      ? `+${acNumber}`
+      : String(acNumber);
 
-    useEffect(() => {
-        inputRef.current?.focus();
-    }, []);
-
-    function handlePress(event: React.KeyboardEvent) {
-        if (event.code === 'Enter') {
-            newEquipment();
-        }
-        if ((event.target as HTMLInputElement).value === '' && event.code === 'Backspace') {
-            deleteEquipment(data.id);
-        }
-        saveCharacter();
-    }
-
-    function updateEquipment(id: string, keyInput: string, value: string | number) {
-        handleInputChange();
-        const inventory = useInventoryStore.getState();
-        useInventoryStore.getState().updateInventory({
-            equipments: inventory.equipments.map((equipment) =>
-                equipment.id === id ? { ...equipment, [keyInput]: value } : equipment
-            ),
-        });
-        saveCharacter();
-    }
-
-    return (
-        <div
-            id={data.id}
-            className="flex gap-2"
+  return (
+    <div id={data.id} className="flex items-center gap-1.5">
+      {equipments.isDeleteMode ? (
+        <button
+          type="button"
+          aria-label={`Excluir ${data.name || "equipamento"}`}
+          className="w-7 h-7 shrink-0 flex items-center justify-center rounded text-destructive hover:bg-destructive/10 cursor-pointer"
+          onClick={() => deleteEquipment(data.id)}
         >
-            {equipments.isDeleteMode && (
-                <button
-                    type="button"
-                    className="w-12 cursor-pointer"
-                    onClick={() => deleteEquipment(data.id)}
-                >
-                    <X size={12} />
-                </button>
-            )}
-            {!equipments.isDeleteMode && (
-                <button
-                    type="button"
-                    aria-label="Mover equipamento"
-                    draggable
-                    onDragStart={() => onDragStart(data.id)}
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                        event.preventDefault();
-                        onDrop(data.id);
-                    }}
-                    onDragEnd={onDragEnd}
-                    className="w-12 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70"
-                >
-                    <GripVertical size={14} />
-                </button>
-            )}
-            <input
-                id="name"
-                className="input w-full"
-                onKeyDown={handlePress}
-                placeholder="Nome"
-                ref={inputRef}
-                value={data.name}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) => {
-                    const target = e.currentTarget;
-                    updateEquipment(data.id, 'name', target.value);
-                }}
-            />
-            <input
-                id="ac"
-                type="number"
-                className="input w-10"
-                onKeyDown={handlePress}
-                placeholder="CA"
-                value={data.ac}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) => {
-                    const target = e.currentTarget;
-                    updateEquipment(data.id, 'ac', target.value);
-                }}
-            />
-            <input
-                id="ev"
-                type="number"
-                className="input w-10"
-                onKeyDown={handlePress}
-                placeholder="EV"
-                value={data.ev}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) => {
-                    const target = e.currentTarget;
-                    updateEquipment(data.id, 'ev', target.value);
-                }}
-            />
-        </div>
-    );
+          <X size={14} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label="Mover equipamento"
+          draggable
+          onDragStart={() => onDragStart(data.id)}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            onDrop(data.id);
+          }}
+          onDragEnd={onDragEnd}
+          className="w-6 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70 hover:text-foreground"
+        >
+          <GripVertical size={14} />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onSelect(data)}
+        title={data.name || "Clique para ver detalhes"}
+        className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
+      >
+        <Image
+          src={iconSrc}
+          alt={data.name || "Equipamento"}
+          width={28}
+          height={28}
+          className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+        />
+        <span className="flex-1 truncate text-sm font-medium">
+          {data.name || "Sem nome"}
+        </span>
+        <Badge
+          variant="secondary"
+          className="shrink-0 text-xs font-semibold tabular-nums"
+        >
+          {formattedAc}
+        </Badge>
+      </button>
+    </div>
+  );
 }
 
 export default Equipment;

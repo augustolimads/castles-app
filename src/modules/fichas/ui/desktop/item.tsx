@@ -1,150 +1,86 @@
-'use client'
+"use client";
 
-import { GripVertical, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
-import { handleInputChange } from '../../appChanges';
-import { saveCharacter } from '../../stores/character';
-import { useInventoryStore, useItemsStore } from '../../stores/inventory';
-
-interface ItemData {
-    id: string;
-    name: string;
-    qtd: number;
-    description: string;
-    ev: number;
-}
+import { GripVertical, X } from "lucide-react";
+import Image from "next/image";
+import { Badge } from "@/components/ui/badge";
+import { useItemsStore } from "../../stores/inventory";
+import type { IItem } from "../../types";
 
 interface ItemProps {
-    data: ItemData;
-    newItem: () => void;
-    onDragStart: (id: string) => void;
-    onDrop: (id: string) => void;
-    onDragEnd: () => void;
+  data: IItem;
+  iconSrc: string;
+  onSelect: (item: IItem) => void;
+  onDelete: (id: string) => void;
+  onDragStart: (id: string) => void;
+  onDrop: (id: string) => void;
+  onDragEnd: () => void;
 }
 
-function Item({ data, newItem, onDragStart, onDrop, onDragEnd }: ItemProps) {
-    const inputRef = useRef<HTMLInputElement>(null);
-    const inventory = useInventoryStore();
-    const updateInventory = useInventoryStore((state) => state.updateInventory);
-    const itemsStore = useItemsStore();
+function Item({
+  data,
+  iconSrc,
+  onSelect,
+  onDelete,
+  onDragStart,
+  onDrop,
+  onDragEnd,
+}: ItemProps) {
+  const itemsStore = useItemsStore();
 
-    useEffect(() => {
-        inputRef.current?.focus();
-    }, []);
-
-    function deleteItem(id: string) {
-        handleInputChange();
-        const newItems = inventory.items.filter((item) => item.id !== id);
-        updateInventory({
-            ...inventory,
-            items: newItems,
-        });
-        saveCharacter();
-    }
-
-    function handlePress(event: React.KeyboardEvent<HTMLInputElement>) {
-        if (event.code === 'Enter') {
-            newItem();
-        }
-        if (
-            data.name === '' &&
-            event.currentTarget.value === '' &&
-            event.code === 'Backspace'
-        ) {
-            deleteItem(data.id);
-        }
-        saveCharacter();
-    }
-
-    function updateItem(
-        id: string,
-        inputKey: 'name' | 'description' | 'ev' | 'qtd',
-        value: string | number
-    ) {
-        handleInputChange();
-        const numberValue = Number(value);
-        const resultValue = (inputKey === 'qtd' || inputKey === 'ev') ? numberValue : value;
-        updateInventory({
-            ...inventory,
-            items: inventory.items.map((item) =>
-                item.id === id ? { ...item, [inputKey]: resultValue } : item
-            ),
-        });
-        saveCharacter();
-    }
-
-    return (
-        <div
-            id={data.id}
-            className="flex gap-2"
+  return (
+    <div id={data.id} className="flex items-center gap-1.5">
+      {itemsStore.isDeleteMode ? (
+        <button
+          type="button"
+          aria-label={`Excluir ${data.name || "item"}`}
+          className="w-7 h-7 shrink-0 flex items-center justify-center rounded text-destructive hover:bg-destructive/10 cursor-pointer"
+          onClick={() => onDelete(data.id)}
         >
-            {itemsStore.isDeleteMode ? (
-                <button
-                    type="button"
-                    className="w-12 cursor-pointer"
-                    onClick={() => deleteItem(data.id)}
-                >
-                    <X size={12} />
-                </button>
-            ) : (
-                <button
-                    type="button"
-                    aria-label="Mover item"
-                    draggable
-                    onDragStart={() => onDragStart(data.id)}
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                        event.preventDefault();
-                        onDrop(data.id);
-                    }}
-                    onDragEnd={onDragEnd}
-                    className="w-12 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70"
-                >
-                    <GripVertical size={14} />
-                </button>
-            )}
-            <input
-                id="qtd"
-                className="input w-8"
-                onFocus={(e) => e.currentTarget.select()}
-                onKeyDown={handlePress}
-                placeholder="Qtd"
-                value={data.qtd}
-                type="number"
-                min="1"
-                onInput={(e) => {
-                    const target = e.target as HTMLInputElement;
-                    updateItem(data.id, 'qtd', target.value);
-                }}
-            />
-            <input
-                id="name"
-                className="input w-full"
-                onFocus={(e) => e.currentTarget.select()}
-                onKeyDown={handlePress}
-                placeholder="Nome"
-                value={data.name}
-                ref={inputRef}
-                onInput={(e) => {
-                    const target = e.target as HTMLInputElement;
-                    updateItem(data.id, 'name', target.value);
-                }}
-            />
-            <input
-                id="ev"
-                className="input w-10"
-                type="number"
-                onFocus={(e) => e.currentTarget.select()}
-                onKeyDown={handlePress}
-                placeholder="EV"
-                value={data.ev}
-                onInput={(e) => {
-                    const target = e.target as HTMLInputElement;
-                    updateItem(data.id, 'ev', target.value);
-                }}
-            />
-        </div>
-    );
+          <X size={14} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label="Mover item"
+          draggable
+          onDragStart={() => onDragStart(data.id)}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            onDrop(data.id);
+          }}
+          onDragEnd={onDragEnd}
+          className="w-6 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70 hover:text-foreground"
+        >
+          <GripVertical size={14} />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onSelect(data)}
+        title={data.name || "Clique para ver detalhes"}
+        className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
+      >
+        <Image
+          src={iconSrc}
+          alt={data.name || "Item"}
+          width={28}
+          height={28}
+          className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+        />
+        <Badge
+          variant="secondary"
+          className="shrink-0 text-xs font-semibold tabular-nums min-w-8 justify-center"
+        >
+          {data.qtd}x
+        </Badge>
+        <span className="flex-1 truncate text-sm font-medium">
+          {data.name || "Sem nome"}
+        </span>
+      </button>
+    </div>
+  );
 }
 
 export default Item;

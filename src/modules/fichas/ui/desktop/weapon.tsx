@@ -1,140 +1,101 @@
-'use client';
+"use client";
 
-import { GripVertical, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
-import { handleInputChange } from '../../appChanges';
-import { saveCharacter } from '../../stores/character';
-import { useInventoryStore, useWeaponsStore } from '../../stores/inventory';
-
-interface WeaponData {
-    id: string;
-    name: string;
-    bth: string;
-    dmg: string;
-    ev: number;
-}
+import { GripVertical, X } from "lucide-react";
+import Image from "next/image";
+import { Badge } from "@/components/ui/badge";
+import { useWeaponsStore } from "../../stores/inventory";
+import type { IWeapon } from "../../types";
 
 interface WeaponProps {
-    newWeapon: () => void;
-    deleteWeapon: (id: string) => void;
-    data: WeaponData;
-    onDragStart: (id: string) => void;
-    onDrop: (id: string) => void;
-    onDragEnd: () => void;
+  data: IWeapon;
+  iconSrc: string;
+  onSelect: (weapon: IWeapon) => void;
+  deleteWeapon: (id: string) => void;
+  onDragStart: (id: string) => void;
+  onDrop: (id: string) => void;
+  onDragEnd: () => void;
 }
 
-function Weapon({ newWeapon, deleteWeapon, data, onDragStart, onDrop, onDragEnd }: WeaponProps) {
-    const inputRef = useRef<HTMLInputElement>(null);
-    const weapons = useWeaponsStore();
+function formatBth(raw: string | number | undefined): string {
+  const str = String(raw ?? "").trim();
+  if (!str) return "-";
+  if (str.startsWith("+") || str.startsWith("-")) return str;
+  const num = Number(str);
+  if (!Number.isNaN(num) && num > 0) return `+${num}`;
+  return str;
+}
 
-    useEffect(() => {
-        inputRef.current?.focus();
-    }, []);
+function Weapon({
+  data,
+  iconSrc,
+  onSelect,
+  deleteWeapon,
+  onDragStart,
+  onDrop,
+  onDragEnd,
+}: WeaponProps) {
+  const weapons = useWeaponsStore();
 
-    function handlePress(event: React.KeyboardEvent) {
-        if (event.code === 'Enter') {
-            newWeapon();
-        }
-        if ((event.target as HTMLInputElement).value === '' && event.code === 'Backspace') {
-            deleteWeapon(data.id);
-        }
-        saveCharacter();
-    }
-
-    function updateWeapon(id: string, keyInput: string, value: string | number) {
-        handleInputChange();
-        const inventory = useInventoryStore.getState();
-        useInventoryStore.getState().updateInventory({
-            weapons: inventory.weapons.map((weapon) =>
-                weapon.id === id ? { ...weapon, [keyInput]: value } : weapon
-            ),
-        });
-        saveCharacter();
-    }
-
-    return (
-        <div
-            id={data.id}
-            className="flex gap-2"
+  return (
+    <div id={data.id} className="flex items-center gap-1.5">
+      {weapons.isDeleteMode ? (
+        <button
+          type="button"
+          aria-label={`Excluir ${data.name || "arma"}`}
+          className="w-7 h-7 shrink-0 flex items-center justify-center rounded text-destructive hover:bg-destructive/10 cursor-pointer"
+          onClick={() => deleteWeapon(data.id)}
         >
-            {weapons.isDeleteMode ? (
-                <button
-                    type="button"
-                    className="w-8 cursor-pointer"
-                    onClick={() => deleteWeapon(data.id)}
-                >
-                    <X size={12} />
-                </button>
-            ) : (
-                    <button
-                        type="button"
-                        aria-label="Mover arma"
-                        draggable
-                        onDragStart={() => onDragStart(data.id)}
-                        onDragOver={(event) => event.preventDefault()}
-                        onDrop={(event) => {
-                            event.preventDefault();
-                            onDrop(data.id);
-                        }}
-                        onDragEnd={onDragEnd}
-                        className="w-8 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70"
-                    >
-                        <GripVertical size={14} />
-                </button>
-            )}
-            <input
-                id="name"
-                className="input w-full"
-                onKeyDown={handlePress}
-                placeholder="Nome"
-                ref={inputRef}
-                value={data.name}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) => {
-                    const target = e.currentTarget;
-                    updateWeapon(data.id, 'name', target.value);
-                }}
-            />
-            <input
-                id="bth"
-                type="number"
-                className="input w-5 text-sm"
-                onKeyDown={handlePress}
-                placeholder="BA"
-                value={data.bth}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) => {
-                    const target = e.currentTarget;
-                    updateWeapon(data.id, 'bth', target.value);
-                }}
-            />
-            <input
-                id="dmg"
-                className="input w-14 text-sm"
-                onKeyDown={handlePress}
-                placeholder="Dano"
-                value={data.dmg}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) => {
-                    const target = e.currentTarget;
-                    updateWeapon(data.id, 'dmg', target.value);
-                }}
-            />
-            <input
-                id="ev"
-                type="number"
-                className="input w-5 text-sm"
-                onKeyDown={handlePress}
-                placeholder="EV"
-                value={data.ev}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) => {
-                    const target = e.currentTarget;
-                    updateWeapon(data.id, 'ev', target.value);
-                }}
-            />
-        </div>
-    );
+          <X size={14} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label="Mover arma"
+          draggable
+          onDragStart={() => onDragStart(data.id)}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            onDrop(data.id);
+          }}
+          onDragEnd={onDragEnd}
+          className="w-6 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70 hover:text-foreground"
+        >
+          <GripVertical size={14} />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onSelect(data)}
+        title={data.name || "Clique para ver detalhes"}
+        className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
+      >
+        <Image
+          src={iconSrc}
+          alt={data.name || "Arma"}
+          width={28}
+          height={28}
+          className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+        />
+        <span className="flex-1 truncate text-sm font-medium">
+          {data.name || "Sem nome"}
+        </span>
+        <Badge
+          variant="outline"
+          className="shrink-0 text-xs tabular-nums min-w-9 justify-center"
+        >
+          {formatBth(data.bth)}
+        </Badge>
+        <Badge
+          variant="secondary"
+          className="shrink-0 text-xs font-semibold tabular-nums whitespace-nowrap min-w-11 justify-center"
+        >
+          {data.dmg?.trim() || "-"}
+        </Badge>
+      </button>
+    </div>
+  );
 }
 
 export default Weapon;

@@ -1,14 +1,14 @@
 "use client";
 
-import {
-    loadCharacterData,
-    saveCharacterToStorage,
-} from "@/modules/fichas/stores/character";
-import type { IEquipment, IItem, IWeapon } from "@/modules/fichas/types";
-import type { CartItem } from "@/modules/itens/use-cart";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import {
+  loadCharacterData,
+  saveCharacterToStorage,
+} from "@/modules/fichas/stores/character";
+import type { IEquipment, IItem, IWeapon } from "@/modules/fichas/types";
+import type { CartItem } from "@/modules/itens/use-cart";
 
 type LinkedCharacter = {
   id: string;
@@ -43,6 +43,8 @@ function asEquipment(item: CartItem): IEquipment[] {
     name: item.name,
     ac: extractAC(item.effect || ""),
     ev: item.ev ?? 0,
+    icon: item.image || item.icon || "",
+    description: item.obs || item.effect || "",
   }));
 }
 
@@ -53,17 +55,24 @@ function asWeapon(item: CartItem): IWeapon[] {
     bth: "",
     dmg: extractDamage(item.effect || ""),
     ev: item.ev ?? 0,
+    icon: item.image || item.icon || "",
+    description: item.obs || item.effect || "",
   }));
 }
 
 function asInventoryItem(item: CartItem): IItem {
+  const parsedAc = extractAC(item.effect || "");
+  const parsedDmg = extractDamage(item.effect || "");
   return {
     id: buildEntryId(),
     qtd: item.quantity,
     name: item.name,
     description: item.effect || item.obs || "",
     ev: item.ev ?? 0,
+    icon: item.image || item.icon || "",
     itemType: item.type,
+    ...(parsedDmg ? { customDamage: parsedDmg } : {}),
+    ...(parsedAc ? { customArmorClass: parsedAc } : {}),
   };
 }
 

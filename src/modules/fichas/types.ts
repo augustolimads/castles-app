@@ -1,4 +1,4 @@
-export type SheetType = 'personagem' | 'npc' | 'monstro';
+export type SheetType = "personagem" | "npc" | "monstro";
 
 export interface CharacterSheet {
   id: string;
@@ -44,6 +44,8 @@ export interface IWeapon {
   bth: string;
   dmg: string;
   ev: number;
+  icon?: string;
+  description?: string;
 }
 
 export interface IEquipment {
@@ -51,9 +53,15 @@ export interface IEquipment {
   name: string;
   ac: number;
   ev: number;
+  icon?: string;
+  description?: string;
 }
 
-export type ItemClassification = 'expert' | 'greater expert' | 'magica' | 'prateada';
+export type ItemClassification =
+  | "expert"
+  | "greater expert"
+  | "magica"
+  | "prateada";
 
 export interface IItem {
   id: string;
@@ -61,6 +69,8 @@ export interface IItem {
   name: string;
   description: string;
   ev: number;
+  icon?: string;
+  slot?: number;
   itemType?: string;
   attackBonus?: number;
   customDamage?: string;
