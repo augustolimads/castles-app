@@ -3,6 +3,7 @@
 import { Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { IconPickerButton } from "@/components/icon-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -365,12 +366,19 @@ export function SheetEntryDetailModal({
           {/* Imagem */}
           <div className="space-y-1.5">
             <Label htmlFor="detail-icon">Imagem (ícone ou URL)</Label>
-            <Input
-              id="detail-icon"
-              value={icon}
-              onChange={(e) => setIcon(e.target.value)}
-              placeholder="/new-icons/weapons/daggers/dagger-black.webp ou https://..."
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                id="detail-icon"
+                value={icon}
+                onChange={(e) => setIcon(e.target.value)}
+                placeholder="/new-icons/weapons/daggers/dagger-black.webp ou https://..."
+              />
+              <IconPickerButton
+                value={icon}
+                onSelect={(iconPath) => setIcon(iconPath)}
+                modalTitle="Escolher ícone"
+              />
+            </div>
           </div>
 
           {/* Descrição */}

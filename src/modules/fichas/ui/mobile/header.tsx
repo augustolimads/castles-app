@@ -1,5 +1,6 @@
 'use client'
 
+import { IconPickerButton } from '@/components/icon-picker'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -151,14 +152,21 @@ function Header() {
 
                         <div className="space-y-2">
                             <Label htmlFor="character-portrait">URL da imagem do avatar</Label>
-                            <Input
-                                id="character-portrait"
-                                type="url"
-                                value={character.portrait}
-                                placeholder="https://..."
-                                onFocus={(event) => event.target.select()}
-                                onChange={(event) => updateInfoField('portrait', event.target.value)}
-                            />
+                            <div className="flex items-center gap-2">
+                                <Input
+                                    id="character-portrait"
+                                    type="text"
+                                    value={character.portrait}
+                                    placeholder="https://... ou /new-icons/..."
+                                    onFocus={(event) => event.target.select()}
+                                    onChange={(event) => updateInfoField('portrait', event.target.value)}
+                                />
+                                <IconPickerButton
+                                    value={character.portrait}
+                                    onSelect={(iconPath) => updateInfoField('portrait', iconPath)}
+                                    modalTitle="Escolher avatar"
+                                />
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">

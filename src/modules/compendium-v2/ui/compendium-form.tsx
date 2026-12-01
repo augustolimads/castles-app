@@ -2,6 +2,7 @@
 
 import { Info, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { IconPickerButton } from "@/components/icon-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,6 +35,7 @@ import {
   normalizeTag,
   parseListInput,
   parseTagsInput,
+  resolveThumbnailSrc,
   SAVING_THROWS,
   type SavingThrowType,
   SPELL_TYPE_LABELS,
@@ -524,12 +526,27 @@ export function CompendiumForm({
           <Label htmlFor="compendium-thumbnail">
             Thumbnail (URL ou ícone em /new-icons/)
           </Label>
-          <Input
-            id="compendium-thumbnail"
-            value={thumbnail}
-            onChange={(event) => setThumbnail(event.target.value)}
-            placeholder="/new-icons/weapons/daggers/dagger-black.webp ou https://..."
-          />
+          <div className="flex items-center gap-2">
+            {resolveThumbnailSrc(thumbnail) && (
+              // biome-ignore lint/performance/noImgElement: Pré-visualização de URL ou ícone local
+              <img
+                src={resolveThumbnailSrc(thumbnail) ?? ""}
+                alt="Pré-visualização da thumbnail"
+                className="h-9 w-9 shrink-0 rounded-md border bg-muted/40 object-contain p-0.5"
+              />
+            )}
+            <Input
+              id="compendium-thumbnail"
+              value={thumbnail}
+              onChange={(event) => setThumbnail(event.target.value)}
+              placeholder="/new-icons/weapons/daggers/dagger-black.webp ou https://..."
+            />
+            <IconPickerButton
+              value={thumbnail}
+              onSelect={(iconPath) => setThumbnail(iconPath)}
+              modalTitle="Escolher thumbnail"
+            />
+          </div>
         </div>
 
         <div className="space-y-2 md:col-span-2">

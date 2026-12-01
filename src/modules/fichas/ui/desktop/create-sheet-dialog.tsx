@@ -1,5 +1,6 @@
 'use client';
 
+import { IconPickerButton } from "@/components/icon-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -189,12 +190,29 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
 
             <div className="grid gap-2">
               <Label htmlFor="portrait">URL do Retrato</Label>
-              <Input
-                id="portrait"
-                value={formData.portrait}
-                onChange={(e) => setFormData({ ...formData, portrait: e.target.value })}
-                placeholder="https://exemplo.com/imagem.jpg"
-              />
+              <div className="flex items-center gap-2">
+                {formData.portrait.trim() && (
+                  // biome-ignore lint/performance/noImgElement: Pré-visualização do retrato selecionado
+                  <img
+                    src={formData.portrait.trim()}
+                    alt="Pré-visualização do retrato"
+                    className="h-9 w-9 shrink-0 rounded-md border bg-muted/40 object-cover"
+                  />
+                )}
+                <Input
+                  id="portrait"
+                  value={formData.portrait}
+                  onChange={(e) => setFormData({ ...formData, portrait: e.target.value })}
+                  placeholder="https://exemplo.com/imagem.jpg ou /new-icons/..."
+                />
+                <IconPickerButton
+                  value={formData.portrait}
+                  onSelect={(iconPath) =>
+                    setFormData((prev) => ({ ...prev, portrait: iconPath }))
+                  }
+                  modalTitle="Escolher retrato"
+                />
+              </div>
             </div>
           </div>
 
