@@ -89,6 +89,7 @@ export interface CharacterAbility {
   title: string;
   description: string;
   origin: string;
+  icon?: string;
 }
 
 export interface Attribute {

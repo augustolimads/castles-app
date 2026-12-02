@@ -1,4 +1,8 @@
-import { resolveThumbnailSrc } from "@/modules/compendium-v2/domain/types";
+import {
+  type AbilityEntity,
+  resolveThumbnailSrc,
+  slugify,
+} from "@/modules/compendium-v2/domain/types";
 import type { Item as CatalogItem } from "@/modules/itens/use-items";
 
 export type SheetEntryKind = "equipment" | "weapon" | "item";
@@ -8,6 +12,8 @@ const FALLBACK_ICONS: Record<SheetEntryKind, string> = {
   weapon: "/icons/weapon.svg",
   item: "/icons/torch.webp",
 };
+
+const FALLBACK_ABILITY_ICON = "/new-icons/magic/symbols/runes-star-orange.webp";
 
 /**
  * Resolve a imagem de um equipamento, arma ou item da ficha:
@@ -33,6 +39,31 @@ export function resolveSheetEntryIcon(
   }
 
   return FALLBACK_ICONS[kind];
+}
+
+/**
+ * Resolve a imagem de uma habilidade da ficha:
+ * 1. Usa `ability.icon` se definido.
+ * 2. Caso contrário (fichas antigas sem ícone salvo), busca pelo título no catálogo de habilidades do Compendium.
+ * 3. Fallback temático de habilidade.
+ */
+export function resolveAbilityIcon(
+  ability: { title?: string; icon?: string },
+  catalogAbilities: Pick<AbilityEntity, "name" | "thumbnail">[],
+): string {
+  const direct = resolveThumbnailSrc(ability.icon);
+  if (direct) return direct;
+
+  const normalizedTitle = slugify(ability.title?.trim() ?? "");
+  if (normalizedTitle) {
+    const match = catalogAbilities.find(
+      (item) => slugify(item.name.trim()) === normalizedTitle,
+    );
+    const fromCatalog = resolveThumbnailSrc(match?.thumbnail);
+    if (fromCatalog) return fromCatalog;
+  }
+
+  return FALLBACK_ABILITY_ICON;
 }
 
 export function extractACFromEffect(effect?: string): number {

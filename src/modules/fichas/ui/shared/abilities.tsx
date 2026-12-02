@@ -1,25 +1,58 @@
 "use client";
 
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { Plus, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { v4 } from "uuid";
-import { useCompendiumRacesAndClasses } from "@/modules/compendium-v2/data/use-compendium-catalog";
+import {
+  useCompendiumAbilities,
+  useCompendiumRacesAndClasses,
+} from "@/modules/compendium-v2/data/use-compendium-catalog";
 import { slugify } from "@/modules/compendium-v2/domain/types";
 import { handleInputChange } from "../../appChanges";
+import { resolveAbilityIcon } from "../../item-icon";
 import { saveCharacter, useCharacterStore } from "../../stores/character";
-
-type AbilityField = "title" | "description" | "origin";
+import type { CharacterAbility } from "../../types";
+import {
+  AbilityDetailModal,
+  type AbilityDetailTarget,
+} from "./ability-detail-modal";
+import { AbilityItem } from "./ability-item";
 
 function normalizeKey(value: string): string {
   return slugify(value || "");
+}
+
+function reorderById<T extends { id: string }>(
+  list: T[],
+  sourceId: string,
+  targetId: string,
+): T[] {
+  const sourceIndex = list.findIndex((item) => item.id === sourceId);
+  const targetIndex = list.findIndex((item) => item.id === targetId);
+
+  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) {
+    return list;
+  }
+
+  const nextList = [...list];
+  const [movedItem] = nextList.splice(sourceIndex, 1);
+  nextList.splice(targetIndex, 0, movedItem);
+  return nextList;
 }
 
 function Abilities() {
   const character = useCharacterStore();
   const updateCharacter = useCharacterStore((state) => state.updateCharacter);
   const { races, classes: charClasses } = useCompendiumRacesAndClasses();
+  const { abilities: catalogAbilities } = useCompendiumAbilities();
   const userDeletedAnyInSessionRef = useRef(false);
   const userDeletedClassInSessionRef = useRef(false);
+
+  const [detailTarget, setDetailTarget] = useState<AbilityDetailTarget | null>(
+    null,
+  );
+  const [isDeleteMode, setIsDeleteMode] = useState(false);
+  const [draggedAbilityId, setDraggedAbilityId] = useState<string | null>(null);
 
   const raceInfo = useMemo(() => {
     const raw = character.info.race?.trim() || "";
@@ -54,7 +87,7 @@ function Abilities() {
     const currentLevel = Math.max(1, Number(character.info.level) || 1);
     const byKey = new Map<
       string,
-      { title: string; description: string; origin: string }
+      { title: string; description: string; origin: string; icon?: string }
     >();
 
     const eligibleLevels = [...classInfo.levels]
@@ -68,10 +101,12 @@ function Abilities() {
         const existing = byKey.get(key);
         const nextDescription =
           ability.description || existing?.description || "";
+        const nextIcon = ability.thumbnail || existing?.icon || "";
         byKey.set(key, {
           title: ability.name,
           description: nextDescription,
           origin: "classe",
+          icon: nextIcon,
         });
       }
     }
@@ -84,6 +119,7 @@ function Abilities() {
       title: trait.title,
       description: trait.description || "",
       origin: "raça",
+      icon: trait.thumbnail || "",
     }));
 
     return [...fromRace, ...classAbilitiesUpToLevel];
@@ -172,51 +208,77 @@ function Abilities() {
     saveCharacter();
   }
 
-  function addAbility() {
-    const nextAbilities = [
-      ...character.abilities,
-      {
+  function openNewAbilityModal() {
+    setDetailTarget({
+      isNew: true,
+      entry: {
         id: v4(),
         title: "",
         description: "",
         origin: "",
+        icon: "",
       },
-    ];
+    });
+  }
 
+  function handleSaveAbility(updated: CharacterAbility, isNew?: boolean) {
     handleInputChange();
+    const current = useCharacterStore.getState().abilities;
+    const nextAbilities = isNew
+      ? [...current, updated]
+      : current.map((ability) =>
+          ability.id === updated.id ? updated : ability,
+        );
     updateCharacter({ abilities: nextAbilities });
     saveCharacter();
   }
 
   function deleteAbility(id: string) {
     userDeletedAnyInSessionRef.current = true;
-    const target = character.abilities.find((ab) => ab.id === id);
+    const current = useCharacterStore.getState().abilities;
+    const target = current.find((ab) => ab.id === id);
     if (target && normalizeKey(target.origin) === "classe") {
       userDeletedClassInSessionRef.current = true;
     }
 
-    const nextAbilities = character.abilities.filter(
-      (ability) => ability.id !== id,
-    );
+    const nextAbilities = current.filter((ability) => ability.id !== id);
     handleInputChange();
     updateCharacter({ abilities: nextAbilities });
     saveCharacter();
   }
 
-  function updateAbility(id: string, field: AbilityField, value: string) {
-    const nextAbilities = character.abilities.map((ability) =>
-      ability.id === id ? { ...ability, [field]: value } : ability,
+  function handleAbilityDragStart(id: string) {
+    setDraggedAbilityId(id);
+  }
+
+  function handleAbilityDrop(targetId: string) {
+    if (!draggedAbilityId || draggedAbilityId === targetId) {
+      return;
+    }
+
+    const nextAbilities = reorderById(
+      character.abilities,
+      draggedAbilityId,
+      targetId,
     );
+    if (nextAbilities === character.abilities) {
+      return;
+    }
 
     handleInputChange();
     updateCharacter({ abilities: nextAbilities });
     saveCharacter();
+    setDraggedAbilityId(null);
+  }
+
+  function handleAbilityDragEnd() {
+    setDraggedAbilityId(null);
   }
 
   return (
-    <div className="flex flex-col gap-2 md:h-[65vh] md:overflow-y-auto">
+    <div className="flex flex-col gap-2 md:h-[65vh] md:overflow-y-auto px-1">
       <div className="flex items-center justify-between">
-        <h2 className="font-bold text-2xl text-left">Habilidades</h2>
+        <h2 className="font-bold text-xl text-left pb-1">Habilidades</h2>
         <div className="flex items-center gap-2">
           {defaultAbilities.length > 0 && (
             <button
@@ -231,74 +293,62 @@ function Abilities() {
           )}
           <button
             type="button"
+            className="btn-xs cursor-pointer flex justify-center"
+            onClick={() => setIsDeleteMode((prev) => !prev)}
+            title={isDeleteMode ? "Sair do modo excluir" : "Excluir habilidade"}
+          >
+            {isDeleteMode ? "voltar" : "deletar"}
+          </button>
+          <button
+            type="button"
             className="cursor-pointer flex items-center justify-center"
-            onClick={addAbility}
-            title="Adicionar habilidade"
-            aria-label="Adicionar habilidade"
+            onClick={openNewAbilityModal}
+            title="Nova habilidade"
+            aria-label="Nova habilidade"
           >
             <Plus />
           </button>
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 pb-6">
-        {character.abilities.map((ability) => (
-          <article
-            key={ability.id}
-            className="rounded-md border bg-card p-2 flex gap-2"
-          >
-            <button
-              type="button"
-              className="w-8 h-8 shrink-0 flex items-center justify-center rounded cursor-pointer text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition"
-              onClick={() => deleteAbility(ability.id)}
-              title="Excluir habilidade"
-              aria-label={`Excluir habilidade ${ability.title || ""}`}
-            >
-              <Trash2 size={14} />
-            </button>
+      <div className="flex flex-col gap-1.5 pb-6 pt-1">
+        {character.abilities.length > 0 && (
+          <div className="flex items-center gap-2 text-left pl-16 pr-3 text-xs text-muted-foreground">
+            <span className="flex-1">Habilidade</span>
+            <span>Origem</span>
+          </div>
+        )}
 
-            <div className="flex-1 grid gap-2">
-              <input
-                className="input w-full"
-                placeholder="Título"
-                value={ability.title}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) =>
-                  updateAbility(ability.id, "title", e.currentTarget.value)
-                }
-              />
-              <textarea
-                className="input min-h-20 w-full py-2 font-normal!"
-                placeholder="Descrição"
-                value={ability.description}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) =>
-                  updateAbility(
-                    ability.id,
-                    "description",
-                    e.currentTarget.value,
-                  )
-                }
-              />
-              <input
-                className="input w-full font-normal!"
-                placeholder="Origem (ex: raça, classe, manual)"
-                value={ability.origin}
-                onFocus={(e) => e.currentTarget.select()}
-                onInput={(e) =>
-                  updateAbility(ability.id, "origin", e.currentTarget.value)
-                }
-              />
-            </div>
-          </article>
+        {character.abilities.map((ability) => (
+          <AbilityItem
+            key={ability.id}
+            data={ability}
+            iconSrc={resolveAbilityIcon(ability, catalogAbilities)}
+            isDeleteMode={isDeleteMode}
+            onSelect={(entry) => setDetailTarget({ entry })}
+            onDelete={deleteAbility}
+            onDragStart={handleAbilityDragStart}
+            onDrop={handleAbilityDrop}
+            onDragEnd={handleAbilityDragEnd}
+          />
         ))}
 
         {character.abilities.length === 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs text-muted-foreground text-center py-6">
             Nenhuma habilidade cadastrada.
           </p>
         )}
       </div>
+
+      <AbilityDetailModal
+        target={detailTarget}
+        catalogAbilities={catalogAbilities}
+        onOpenChange={(open) => {
+          if (!open) setDetailTarget(null);
+        }}
+        onSave={handleSaveAbility}
+        onDelete={deleteAbility}
+      />
     </div>
   );
 }

@@ -44,6 +44,7 @@ export interface LegacyRace {
     id: string;
     title: string;
     description: string;
+    thumbnail?: string;
   }[];
 }
 
@@ -66,6 +67,7 @@ export interface LegacyCharClass {
       name: string;
       description: string;
       check: string;
+      thumbnail?: string;
     }[];
   }[];
 }
@@ -200,6 +202,7 @@ export function raceEntitiesToLegacyRaces(
           title: ability.name,
           description:
             ability.completeDescription || ability.shortDescription || "",
+          thumbnail: ability.thumbnail || "",
         })),
       };
     })
@@ -285,6 +288,7 @@ export function classEntitiesToLegacyClasses(
             name: ab.name,
             description: ab.completeDescription || ab.shortDescription || "",
             check: ab.shortDescription || "-",
+            thumbnail: ab.thumbnail || "",
           })),
         })),
       };
