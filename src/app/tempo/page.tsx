@@ -4,6 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { syncedLocalStorage } from "@/lib/sync";
+import { useCalendar } from "@/modules/tempo/data/use-calendar";
+import { CalendarConfigModal } from "@/modules/tempo/ui/calendar-config-modal";
+import { CalendarModal } from "@/modules/tempo/ui/calendar-modal";
+import { CalendarSummaryBar } from "@/modules/tempo/ui/calendar-summary-bar";
 import { Bed, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Flame, Lightbulb, Moon, Plus, Sun, Swords, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -21,9 +25,14 @@ function Tempo() {
     const [newEventLabel, setNewEventLabel] = useState('');
     const [newEventTurn, setNewEventTurn] = useState('');
     const [isClient, setIsClient] = useState(false);
+    const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+    const [calendarFocusNewNote, setCalendarFocusNewNote] = useState(false);
+    const [isConfigOpen, setIsConfigOpen] = useState(false);
     const hoursInputRef = useRef<HTMLInputElement>(null);
     const minutesInputRef = useRef<HTMLInputElement>(null);
     const explorationInputRef = useRef<HTMLInputElement>(null);
+
+    const calendar = useCalendar();
 
     // Carregar dados do localStorage após montagem do componente
     useEffect(() => {
@@ -39,35 +48,39 @@ function Tempo() {
         if (savedEvents) setCustomEvents(JSON.parse(savedEvents));
     }, []);
 
+    const shiftTimeByMinutes = useCallback(
+        (deltaMinutes: number) => {
+            const currentTotal = hours * 60 + minutes;
+            const nextTotal = currentTotal + deltaMinutes;
+            const dayDelta = Math.floor(nextTotal / 1440);
+            const wrappedMinutes = ((nextTotal % 1440) + 1440) % 1440;
+            const nextHours = Math.floor(wrappedMinutes / 60);
+            const nextMinutes = wrappedMinutes % 60;
+
+            setHours(nextHours);
+            setMinutes(nextMinutes);
+            if (dayDelta !== 0) {
+                calendar.advanceDays(dayDelta);
+            }
+        },
+        [hours, minutes, calendar.advanceDays],
+    );
+
     const addHour = useCallback(() => {
-        setHours((prev) => (prev + 1) % 24);
-    }, []);
+        shiftTimeByMinutes(60);
+    }, [shiftTimeByMinutes]);
 
     const subtractHour = useCallback(() => {
-        setHours((prev) => (prev - 1 + 24) % 24);
-    }, []);
+        shiftTimeByMinutes(-60);
+    }, [shiftTimeByMinutes]);
 
     const add10Minutes = useCallback(() => {
-        setMinutes((prevMinutes) => {
-            const newMinutes = prevMinutes + 10;
-            if (newMinutes >= 60) {
-                setHours((prevHours) => (prevHours + 1) % 24);
-                return newMinutes % 60;
-            }
-            return newMinutes;
-        });
-    }, []);
+        shiftTimeByMinutes(10);
+    }, [shiftTimeByMinutes]);
 
     const subtract10Minutes = useCallback(() => {
-        setMinutes((prevMinutes) => {
-            const newMinutes = prevMinutes - 10;
-            if (newMinutes < 0) {
-                setHours((prevHours) => (prevHours - 1 + 24) % 24);
-                return 60 + newMinutes;
-            }
-            return newMinutes;
-        });
-    }, []);
+        shiftTimeByMinutes(-10);
+    }, [shiftTimeByMinutes]);
 
     const handleHoursChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const value = e.target.value;
@@ -121,14 +134,11 @@ function Tempo() {
     }, [add10Minutes]);
 
     const decrementExploration = useCallback(() => {
-        setExplorationCounter((prev) => {
-            if (prev > 0) {
-                subtract10Minutes();
-                return prev - 1;
-            }
-            return prev;
-        });
-    }, [subtract10Minutes]);
+        if (explorationCounter > 0) {
+            setExplorationCounter((prev) => Math.max(0, prev - 1));
+            subtract10Minutes();
+        }
+    }, [explorationCounter, subtract10Minutes]);
 
     const handleExplorationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const value = e.target.value;
@@ -204,13 +214,17 @@ function Tempo() {
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            // Prevenir ação se estiver digitando em um input
+            if (isCalendarOpen || isConfigOpen) {
+                return;
+            }
+
+            // Prevenir ação se estiver digitando em qualquer campo
             const activeElement = document.activeElement;
             if (
-                activeElement instanceof HTMLInputElement &&
-                (activeElement === hoursInputRef.current ||
-                    activeElement === minutesInputRef.current ||
-                    activeElement === explorationInputRef.current)
+                activeElement instanceof HTMLInputElement ||
+                activeElement instanceof HTMLTextAreaElement ||
+                activeElement instanceof HTMLSelectElement ||
+                (activeElement instanceof HTMLElement && activeElement.isContentEditable)
             ) {
                 return;
             }
@@ -232,7 +246,7 @@ function Tempo() {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [incrementExploration, decrementExploration, addHour, subtractHour]);
+    }, [incrementExploration, decrementExploration, addHour, subtractHour, isCalendarOpen, isConfigOpen]);
 
 
     const getDayPeriod = (hour: number) => {
@@ -457,6 +471,18 @@ function Tempo() {
                                 <ChevronsRight className="size-5" />
                             </Button>
                         </div>
+
+                        <CalendarSummaryBar
+                            config={calendar.config}
+                            currentDate={calendar.currentDate}
+                            notesByDate={calendar.notesByDate}
+                            onAdvanceDays={calendar.advanceDays}
+                            onOpenCalendar={(options) => {
+                                setCalendarFocusNewNote(Boolean(options?.focusNewNote));
+                                setIsCalendarOpen(true);
+                            }}
+                            onOpenConfig={() => setIsConfigOpen(true)}
+                        />
                     </CardContent>
                 </Card>
 
@@ -592,6 +618,44 @@ function Tempo() {
                     )}
                 </CardContent>
             </Card>
+
+            <CalendarModal
+                open={isCalendarOpen}
+                onOpenChange={(open) => {
+                    setIsCalendarOpen(open);
+                    if (!open) setCalendarFocusNewNote(false);
+                }}
+                calendars={calendar.calendars}
+                activeCalendarId={calendar.activeCalendar.id}
+                config={calendar.config}
+                currentDate={calendar.currentDate}
+                notesByDate={calendar.notesByDate}
+                hours={hours}
+                minutes={minutes}
+                initialFocusNewNote={calendarFocusNewNote}
+                onSelectCalendar={calendar.selectCalendar}
+                onSetCurrentDate={calendar.setCurrentDate}
+                onAddNote={calendar.addNote}
+                onUpdateNote={calendar.updateNote}
+                onDeleteNote={calendar.deleteNote}
+                onOpenConfig={() => setIsConfigOpen(true)}
+            />
+
+            <CalendarConfigModal
+                open={isConfigOpen}
+                onOpenChange={setIsConfigOpen}
+                calendars={calendar.calendars}
+                activeCalendarId={calendar.activeCalendar.id}
+                config={calendar.config}
+                currentDate={calendar.currentDate}
+                onSaveConfig={calendar.updateConfig}
+                onSelectCalendar={calendar.selectCalendar}
+                onCreateCalendar={calendar.createCalendar}
+                onDuplicateCalendar={calendar.duplicateCalendar}
+                onDeleteCalendar={calendar.deleteCalendar}
+                onImportCalendarJson={calendar.importCalendarJson}
+                onExportActiveCalendarJson={calendar.exportActiveCalendarJson}
+            />
         </div>
     );
 }
