@@ -1,11 +1,14 @@
 "use client";
 
 import {
+  Castle,
   Check,
   Coins,
+  Compass,
   Copy,
   Crown,
   Dices,
+  Flame,
   FlaskConical,
   Gem,
   Palette,
@@ -33,51 +36,42 @@ import {
 } from "@/components/ui/card";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import * as treasureData from "./treasure-data";
 import {
-  antiqueMaterialValues,
-  antiquesTable,
-  armorCategoriesTable,
-  artifactsTable,
-  cursedItemsTable,
-  expertWeaponsTable,
-  extraordinaryItemsReference,
-  extraordinaryItemsTable,
-  gemsTable,
-  goldTable,
-  handcraftedItemsTable,
-  handcraftedMaterialValues,
-  jewelryMaterialValues,
-  jewelryTable,
-  magicItemsReference,
-  magicItemsTable,
-  miscellaneousMagicTable,
-  potionsTable,
-  ringsTable,
-  rodsStavesWandsTable,
-  scrollsTable,
-  specificGemsTable,
-  weaponCategoriesTable,
-  wornCeremonialMaterialValues,
-  wornCeremonialTable,
+  ANTIQUES_TABLE,
+  ARMOR_BONUS_TABLE,
+  ARMOR_CATEGORIES_TABLE,
+  ARMOR_TABLE,
+  ARTIFACTS_TABLE,
+  CURSED_ITEMS_TABLE,
+  EXTRAORDINARY_REFERENCE_TABLE,
+  type ExtraordinaryItemEntry,
+  GEMS_TABLE,
+  HANDCRAFTED_ITEMS_TABLE,
+  JEWELRY_TABLE,
+  lookupRange,
+  MAGIC_REFERENCE_TABLE,
+  MASTERWORK_WEAPONS_TABLE,
+  MATERIAL_USED_TABLE,
+  MISC_MAGIC_REFERENCE_TABLE,
+  MISC_MAGIC_SUBTABLES,
+  MISC_WEAPONS_TABLE,
+  POTIONS_TABLE,
+  RINGS_TABLE,
+  RODS_STAVES_WANDS_TABLE,
+  SCROLLS_TABLE,
+  SHIELD_ENCHANTMENTS_TABLE,
+  SHIELDS_TABLE,
+  SPECIAL_ARMOR_TABLE,
+  SPECIAL_MISC_WEAPONS_TABLE,
+  SPECIAL_SWORDS_TABLE,
+  SWORDS_TABLE,
+  TREASURE_TYPES,
+  WEAPON_BONUS_TABLE,
+  WEAPON_CATEGORIES_TABLE,
+  WORN_CEREMONIAL_TABLE,
 } from "./treasure-data";
 
-type NumberMap<T> = Record<number, T>;
-
-type GoldConfig = {
-  chance: number;
-  dice: number;
-  sides: number;
-  multiplier: number;
-};
-type GemsConfig = {
-  chance: number;
-  diceSides: number;
-  bonus: number;
-  valueReduction: number | null;
-};
-type ItemConfig = { chance: number; diceSides: number; bonus: number };
-type MagicConfig = ItemConfig & { maxXP: number | null };
+type TreasureMode = "normal" | "lair" | "hoard";
 
 type ItemKind =
   | "weapon"
@@ -95,48 +89,90 @@ type ItemKind =
   | "misc";
 
 type GemItem = {
-  roll: number;
+  rawRoll: number;
+  adjustedRoll: number;
+  penalty: number;
   name: string;
-  baseValue: number;
-  finalValue: number;
-};
-type DetailedItem = { name: string; detail: string; kind: ItemKind };
-type NamedRollItem = {
-  name: string;
-  value?: number | string;
-  xp?: number | string;
+  value: number;
 };
 
-type GoldResult = { value: number; roll: string; multiplier: number };
+type DetailedItem = {
+  name: string;
+  detail: string;
+  kind: ItemKind;
+  valuePo?: number;
+  xpValue?: number | null;
+  note?: string;
+};
+
+type GoldResult = {
+  value: number;
+  roll: string;
+  lairMultiplier: number;
+  appliedMultiplier: number;
+  chance: number;
+  chanceRoll: number;
+};
+
 type GemsResult = {
   numGems: number;
   gems: GemItem[];
   totalValue: number;
-  roll: string;
-  bonus: number;
-  valueReduction: number | null;
+  rollSummary: string;
+  rollPenalty: number;
 };
+
 type SectionResult = {
   numItems: number;
   items: DetailedItem[];
-  roll: string;
-  bonus: number;
+  rollSummary: string;
 };
+
 type MagicResult = SectionResult & {
   chance: number;
-  chanceRoll: number;
   maxXP: number | null;
+  rerollsForMaxXP: number;
 };
 
 type TreasureResult = {
   treasureType: number;
+  mode: TreasureMode;
   gold: GoldResult | null;
   gems: GemsResult | null;
   extraordinaryItems: SectionResult | null;
   magicItems: MagicResult | null;
 };
 
-const listButtons = [...Array(18).keys()].map((item) => item + 1);
+const TREASURE_TYPE_NUMBERS = Array.from({ length: 18 }, (_, i) => i + 1);
+
+const MODE_OPTIONS: {
+  id: TreasureMode;
+  label: string;
+  shortLabel: string;
+  description: string;
+}[] = [
+  {
+    id: "normal",
+    label: "Normal",
+    shortLabel: "Fora do covil",
+    description:
+      "Criatura fora do covil: ouro rola apenas os dados base (sem multiplicador de covil).",
+  },
+  {
+    id: "lair",
+    label: "Covil",
+    shortLabel: "Em seu covil",
+    description:
+      "Criatura no covil: aplica o multiplicador de ouro da Tabela 1.0 (×10 a ×400).",
+  },
+  {
+    id: "hoard",
+    label: "Covil — Coleção",
+    shortLabel: "Acumuladora",
+    description:
+      "Criatura acumuladora no covil (ex.: dragões): ouro do covil ×100 e o dobro de jogadas e quantidades nas demais tabelas.",
+  },
+];
 
 function rollDie(sides: number) {
   return Math.floor(Math.random() * sides) + 1;
@@ -148,468 +184,582 @@ function rollDice(count: number, sides: number) {
   return { total, output: `${count}d${sides} (${rolls.join("+")})` };
 }
 
-function formatName(text: string) {
-  if (!text) return text;
-  return text.charAt(0).toUpperCase() + text.slice(1);
+function pickRandom<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
 }
 
-function generateGold(treasureType: number): GoldResult | null {
-  const config = (goldTable as NumberMap<GoldConfig>)[treasureType];
+function formatPo(value: number | string): string {
+  if (typeof value === "number") {
+    return `${value.toLocaleString("pt-BR")} PO`;
+  }
+  return value;
+}
+
+function formatXp(xp: number | string): string {
+  if (typeof xp === "number") {
+    return `${xp.toLocaleString("pt-BR")} XP`;
+  }
+  return xp;
+}
+
+function generateGold(
+  treasureType: number,
+  mode: TreasureMode,
+): GoldResult | null {
+  const config = TREASURE_TYPES[treasureType]?.gold;
   if (!config) return null;
 
   const chanceRoll = rollDie(100);
   if (chanceRoll > config.chance) return null;
 
   const diceRoll = rollDice(config.dice, config.sides);
+  const appliedMultiplier =
+    mode === "normal"
+      ? 1
+      : mode === "lair"
+        ? config.lairMultiplier
+        : config.lairMultiplier * 100;
+
   return {
-    value: diceRoll.total * config.multiplier,
+    value: diceRoll.total * appliedMultiplier,
     roll: diceRoll.output,
-    multiplier: config.multiplier,
+    lairMultiplier: config.lairMultiplier,
+    appliedMultiplier,
+    chance: config.chance,
+    chanceRoll,
   };
 }
 
-function generateGems(treasureType: number): GemsResult | null {
-  const config = (gemsTable as NumberMap<GemsConfig>)[treasureType];
+function generateGems(
+  treasureType: number,
+  mode: TreasureMode,
+): GemsResult | null {
+  const config = TREASURE_TYPES[treasureType]?.gems;
   if (!config) return null;
 
-  const chanceRoll = rollDie(100);
-  if (chanceRoll > config.chance) return null;
-
-  const diceRoll = rollDice(1, config.diceSides);
-  const numGems = diceRoll.total + config.bonus;
+  const rollAttempts = mode === "hoard" ? 2 : 1;
+  const qtyMultiplier = mode === "hoard" ? 2 : 1;
   const gems: GemItem[] = [];
+  const rollNotes: string[] = [];
   let totalValue = 0;
 
-  for (let i = 0; i < numGems; i++) {
-    const gemRoll = rollDie(100);
-    const gemData = (
-      specificGemsTable as NumberMap<{ name: string; value: number }>
-    )[gemRoll];
-    const reductionPercent = config.valueReduction ?? 0;
-    const finalValue = Math.floor(
-      (gemData.value * (100 - reductionPercent)) / 100,
-    );
+  for (let attempt = 0; attempt < rollAttempts; attempt++) {
+    const chanceRoll = rollDie(100);
+    if (chanceRoll > config.chance) continue;
 
-    gems.push({
-      roll: gemRoll,
-      name: gemData.name,
-      baseValue: gemData.value,
-      finalValue,
-    });
-    totalValue += finalValue;
+    const diceRoll = rollDice(1, config.diceSides);
+    const baseCount = diceRoll.total + config.bonus;
+    const count = baseCount * qtyMultiplier;
+
+    const baseExpr =
+      config.bonus > 0
+        ? `${diceRoll.output} + ${config.bonus}`
+        : diceRoll.output;
+    rollNotes.push(qtyMultiplier > 1 ? `(${baseExpr}) × 2` : baseExpr);
+
+    for (let i = 0; i < count; i++) {
+      const rawRoll = rollDie(100);
+      const adjustedRoll = Math.max(1, rawRoll - config.rollPenalty);
+      const tier = lookupRange(GEMS_TABLE, adjustedRoll);
+      const name = pickRandom(tier.gems);
+
+      gems.push({
+        rawRoll,
+        adjustedRoll,
+        penalty: config.rollPenalty,
+        name,
+        value: tier.value,
+      });
+      totalValue += tier.value;
+    }
   }
 
+  if (gems.length === 0) return null;
+
   return {
-    numGems,
+    numGems: gems.length,
     gems,
     totalValue,
-    roll: diceRoll.output,
-    bonus: config.bonus,
-    valueReduction: config.valueReduction,
+    rollSummary: rollNotes.join(" + "),
+    rollPenalty: config.rollPenalty,
   };
 }
 
-function generateExpertWeapon(): DetailedItem {
-  const roll = rollDie(100);
-  const weapon = (
-    expertWeaponsTable as NumberMap<{ name: string; value: number }>
-  )[roll];
-  const valueText =
-    weapon.value < 1
-      ? `${Math.round(weapon.value * 100)} prata`
-      : `${weapon.value} ouro`;
-  return {
-    name: weapon.name,
-    detail: `d100: ${roll} · ${valueText}`,
-    kind: "weapon",
-  };
-}
-
-function generateJewelry(): DetailedItem {
-  const itemRoll = rollDie(100);
-  const jewelry = (
-    jewelryTable as NumberMap<{
-      name: string;
-      material: string;
-      special?: string;
-    }>
-  )[itemRoll];
-
-  const valueRoll = rollDie(100);
-  const valueIndex = Math.ceil(valueRoll / 10) - 1;
-  const materialValues = (jewelryMaterialValues as Record<string, number[]>)[
-    jewelry.material
-  ];
-  const value = materialValues[valueIndex];
-  const quantity = jewelry.special ? `${rollDie(3) + 1} ` : "";
-  return {
-    name: `${quantity}${jewelry.name} (${jewelry.material})`,
-    detail: `Item: ${itemRoll} · Valor: ${valueRoll} · ${value} ouro`,
-    kind: "jewelry",
-  };
-}
-
-function generateMaterialBasedItem(
-  table: NumberMap<{ name: string; material?: string; value?: number }>,
-  valuesByMaterial: Record<string, number[]>,
+function resolveExtraordinaryEntry(
+  entry: ExtraordinaryItemEntry,
+  itemRoll: number,
+  tableLabel: string,
   kind: ItemKind,
 ): DetailedItem {
-  const itemRoll = rollDie(100);
-  const item = table[itemRoll];
+  const isButtons = kind === "jewelry" && entry.name === "Botões";
+  const buttonCount = isButtons ? rollDie(3) + 1 : null;
+  const baseName = buttonCount ? `${buttonCount} ${entry.name}` : entry.name;
 
-  if (!item.material) {
+  const spec = entry.valueSpec;
+
+  if (spec.kind === "fixed") {
+    const unit = spec.currency === "pp" ? "PP" : "PO";
     return {
-      name: item.name,
-      detail: `Item: ${itemRoll} · ${item.value} ouro`,
+      name: baseName,
+      detail: `${tableLabel} · d100: ${itemRoll} · ${spec.value.toLocaleString("pt-BR")} ${unit}`,
       kind,
+      valuePo: spec.currency === "pp" ? undefined : spec.value,
+      note: entry.note,
     };
   }
 
-  const valueRoll = rollDie(100);
-  const valueIndex = Math.ceil(valueRoll / 10) - 1;
-  const value = valuesByMaterial[item.material][valueIndex];
+  if (spec.kind === "variable") {
+    return {
+      name: baseName,
+      detail: `${tableLabel} · d100: ${itemRoll} · Valor variável`,
+      kind,
+      note: spec.note ?? entry.note,
+    };
+  }
 
+  if (spec.kind === "dice") {
+    const diceRoll = rollDice(spec.dice, spec.sides);
+    const mult = spec.multiplier ?? 1;
+    const total = diceRoll.total * mult;
+    const formula = mult > 1 ? `${diceRoll.output} × ${mult}` : diceRoll.output;
+    const extraPieces =
+      entry.name === "Louça Fina" ? ` (${rollDie(12)} peças)` : "";
+
+    return {
+      name: `${baseName}${extraPieces}`,
+      detail: `${tableLabel} · d100: ${itemRoll} · ${total.toLocaleString("pt-BR")} PO [${formula}]`,
+      kind,
+      valuePo: total,
+      note: spec.note ?? entry.note,
+    };
+  }
+
+  // spec.kind === "material" -> Tabela 3.6: Material Utilizado
+  const matRoll = rollDie(100);
+  const mat = lookupRange(MATERIAL_USED_TABLE, matRoll);
   return {
-    name: `${item.name} (${item.material})`,
-    detail: `Item: ${itemRoll} · Valor: ${valueRoll} · ${value} ouro`,
+    name: `${baseName} (${mat.material})`,
+    detail: `${tableLabel} · d100: ${itemRoll} · Tab. 3.6 d100: ${matRoll} · ${mat.value.toLocaleString("pt-BR")} PO`,
     kind,
+    valuePo: mat.value,
+    note: entry.note,
   };
 }
 
 function generateExtraordinaryItems(
   treasureType: number,
+  mode: TreasureMode,
 ): SectionResult | null {
-  const config = (extraordinaryItemsTable as NumberMap<ItemConfig>)[
-    treasureType
-  ];
+  const config = TREASURE_TYPES[treasureType]?.extraordinary;
   if (!config) return null;
 
-  const chanceRoll = rollDie(100);
-  if (chanceRoll > config.chance) return null;
-
-  const diceRoll = rollDice(1, config.diceSides);
-  const numItems = diceRoll.total + config.bonus;
+  const rollAttempts = mode === "hoard" ? 2 : 1;
+  const qtyMultiplier = mode === "hoard" ? 2 : 1;
   const details: DetailedItem[] = [];
+  const rollNotes: string[] = [];
 
-  for (let i = 0; i < numItems; i++) {
-    const tableRoll = rollDie(20);
-    const tableName = (extraordinaryItemsReference as NumberMap<string>)[
-      tableRoll
-    ];
+  for (let attempt = 0; attempt < rollAttempts; attempt++) {
+    const chanceRoll = rollDie(100);
+    if (chanceRoll > config.chance) continue;
 
-    if (tableName === "Tabela 3.1 Expert Armas") {
-      details.push(generateExpertWeapon());
-      continue;
-    }
-    if (tableName === "Tabela 3.2 Joias") {
-      details.push(generateJewelry());
-      continue;
-    }
-    if (tableName === "Tabela 3.3 Worn & Ceremonial Itens") {
-      details.push(
-        generateMaterialBasedItem(
-          wornCeremonialTable as NumberMap<{
-            name: string;
-            material?: string;
-            value?: number;
-          }>,
-          wornCeremonialMaterialValues as Record<string, number[]>,
-          "ceremonial",
-        ),
-      );
-      continue;
-    }
-    if (tableName === "Tabela 3.4 Handcrafted Itens") {
-      details.push(
-        generateMaterialBasedItem(
-          handcraftedItemsTable as NumberMap<{
-            name: string;
-            material?: string;
-            value?: number;
-          }>,
-          handcraftedMaterialValues as Record<string, number[]>,
-          "handcrafted",
-        ),
-      );
-      continue;
-    }
-    if (tableName === "Tabela 3.5 Antiguidades") {
-      details.push(
-        generateMaterialBasedItem(
-          antiquesTable as NumberMap<{
-            name: string;
-            material?: string;
-            value?: number;
-          }>,
-          antiqueMaterialValues as Record<string, number[]>,
-          "antique",
-        ),
-      );
-      continue;
-    }
+    const diceRoll = rollDice(1, config.diceSides);
+    const baseCount = diceRoll.total + config.bonus;
+    const count = baseCount * qtyMultiplier;
 
-    details.push({
-      name: tableName,
-      detail: `d20: ${tableRoll}`,
-      kind: "misc",
-    });
+    const baseExpr =
+      config.bonus > 0
+        ? `${diceRoll.output} + ${config.bonus}`
+        : diceRoll.output;
+    rollNotes.push(qtyMultiplier > 1 ? `(${baseExpr}) × 2` : baseExpr);
+
+    for (let i = 0; i < count; i++) {
+      const tableRoll = rollDie(20);
+      const ref = lookupRange(EXTRAORDINARY_REFERENCE_TABLE, tableRoll);
+      const itemRoll = rollDie(100);
+
+      if (ref.subtable === "3.1") {
+        const entry = lookupRange(MASTERWORK_WEAPONS_TABLE, itemRoll);
+        details.push(
+          resolveExtraordinaryEntry(entry, itemRoll, "Tab. 3.1", "weapon"),
+        );
+      } else if (ref.subtable === "3.2") {
+        const entry = lookupRange(JEWELRY_TABLE, itemRoll);
+        details.push(
+          resolveExtraordinaryEntry(entry, itemRoll, "Tab. 3.2", "jewelry"),
+        );
+      } else if (ref.subtable === "3.3") {
+        const entry = lookupRange(WORN_CEREMONIAL_TABLE, itemRoll);
+        details.push(
+          resolveExtraordinaryEntry(entry, itemRoll, "Tab. 3.3", "ceremonial"),
+        );
+      } else if (ref.subtable === "3.4") {
+        const entry = lookupRange(HANDCRAFTED_ITEMS_TABLE, itemRoll);
+        details.push(
+          resolveExtraordinaryEntry(entry, itemRoll, "Tab. 3.4", "handcrafted"),
+        );
+      } else {
+        const entry = lookupRange(ANTIQUES_TABLE, itemRoll);
+        details.push(
+          resolveExtraordinaryEntry(entry, itemRoll, "Tab. 3.5", "antique"),
+        );
+      }
+    }
   }
 
+  if (details.length === 0) return null;
+
   return {
-    numItems,
+    numItems: details.length,
     items: details,
-    roll: diceRoll.output,
-    bonus: config.bonus,
+    rollSummary: rollNotes.join(" + "),
   };
 }
 
-function generateMagicFromTable(tableName: string): DetailedItem {
-  if (tableName === "Tabela 4.1 Pocoes") {
-    const roll = rollDie(100);
-    const item = (
-      potionsTable as NumberMap<{
-        name: string;
-        value: number | string;
-        xp: number | string;
-      }>
-    )[roll];
-    return {
-      name: item.name,
-      detail: `d100: ${roll} · ${item.value} PO · ${item.xp} XP`,
-      kind: "potion",
-    };
-  }
-
-  if (tableName === "Tabela 4.2 Pergaminhos") {
-    const roll = rollDie(100);
-    const item = (
-      scrollsTable as NumberMap<{
-        name: string;
-        value: number | string;
-        xp: number | string;
-      }>
-    )[roll];
-    return {
-      name: item.name,
-      detail: `d100: ${roll} · ${item.value} PO · ${item.xp} XP`,
-      kind: "scroll",
-    };
-  }
-
-  if (tableName === "Tabela 4.3 Armas") {
-    const categoryRoll = rollDie(100);
-    const category = (weaponCategoriesTable as NumberMap<string>)[categoryRoll];
-    const categoryCode = category.match(/4\.3[A-E]/)?.[0];
-
-    const subtableHintsByCode: Record<string, string[]> = {
-      "4.3A": ["4.3a", "43a", "sword", "espad"],
-      "4.3C": ["4.3c", "43c", "special", "especial", "sword", "espad"],
-      "4.3D": ["4.3d", "43d", "misc", "divers", "weapon", "arma"],
-      "4.3E": ["4.3e", "43e", "special", "especial", "weapon", "arma"],
-    };
-
-    const hints = categoryCode ? subtableHintsByCode[categoryCode] : undefined;
-    const subtableEntry = hints
-      ? Object.entries(treasureData).find(([key, value]) => {
-          if (!hints.some((hint) => key.toLowerCase().includes(hint))) {
-            return false;
-          }
-          if (!value || typeof value !== "object" || Array.isArray(value)) {
-            return false;
-          }
-
-          const table = value as Record<string, unknown>;
-          const numericKeys = Object.keys(table).filter((tableKey) =>
-            /^\d+$/.test(tableKey),
-          );
-          if (numericKeys.length === 0) return false;
-
-          const sample = table[numericKeys[0]];
-          return (
-            typeof sample === "object" &&
-            sample !== null &&
-            "name" in (sample as Record<string, unknown>)
-          );
-        })
-      : undefined;
-
-    if (subtableEntry) {
-      const [subtableName, subtable] = subtableEntry;
-      const typedSubtable = subtable as NumberMap<NamedRollItem>;
-      const maxRoll = Math.max(
-        ...Object.keys(typedSubtable).map((key) => Number(key)),
-      );
-      const itemRoll = rollDie(maxRoll);
-      const item = typedSubtable[itemRoll];
-
-      return {
-        name: item.name,
-        detail: `Categoria d100: ${categoryRoll} (${category}) · Item d${maxRoll}: ${itemRoll} [${subtableName}]`,
-        kind: "weapon",
-      };
-    }
-
-    return {
-      name: `Arma Mágica: ${category}`,
-      detail: `Categoria d100: ${categoryRoll} · Resultado por categoria (sem subtabela dedicada no dataset)`,
-      kind: "weapon",
-    };
-  }
-
-  if (tableName === "Tabela 4.4 Armadura & Escudos") {
-    const categoryRoll = rollDie(100);
-    const category = (armorCategoriesTable as NumberMap<string>)[categoryRoll];
-    const categoryCode = category.match(/4\.4[A-C]/)?.[0];
-
-    const subtableHintsByCode: Record<string, string[]> = {
-      "4.4A": ["4.4a", "44a", "shield", "escud"],
-      "4.4C": ["4.4c", "44c", "armor", "armadur"],
-    };
-
-    const hints = categoryCode ? subtableHintsByCode[categoryCode] : undefined;
-    const subtableEntry = hints
-      ? Object.entries(treasureData).find(([key, value]) => {
-          if (!hints.some((hint) => key.toLowerCase().includes(hint))) {
-            return false;
-          }
-          if (!value || typeof value !== "object" || Array.isArray(value)) {
-            return false;
-          }
-
-          const table = value as Record<string, unknown>;
-          const numericKeys = Object.keys(table).filter((tableKey) =>
-            /^\d+$/.test(tableKey),
-          );
-          if (numericKeys.length === 0) return false;
-
-          const sample = table[numericKeys[0]];
-          return (
-            typeof sample === "object" &&
-            sample !== null &&
-            "name" in (sample as Record<string, unknown>)
-          );
-        })
-      : undefined;
-
-    if (subtableEntry) {
-      const [subtableName, subtable] = subtableEntry;
-      const typedSubtable = subtable as NumberMap<NamedRollItem>;
-      const maxRoll = Math.max(
-        ...Object.keys(typedSubtable).map((key) => Number(key)),
-      );
-      const itemRoll = rollDie(maxRoll);
-      const item = typedSubtable[itemRoll];
-
-      return {
-        name: item.name,
-        detail: `Categoria d100: ${categoryRoll} (${category}) · Item d${maxRoll}: ${itemRoll} [${subtableName}]`,
-        kind: "armor",
-      };
-    }
-
-    return {
-      name: category,
-      detail: `Categoria d100: ${categoryRoll} · Resultado por categoria (sem subtabela dedicada no dataset)`,
-      kind: "armor",
-    };
-  }
-
-  if (tableName === "Tabela 4.5 Diversos Magia Completa") {
-    const roll = Math.floor(Math.random() * 125) + 1;
-    const item = (
-      miscellaneousMagicTable as NumberMap<{
-        name: string;
-        value: number | string;
-        xp: number | string;
-      }>
-    )[roll];
-    return {
-      name: item.name,
-      detail: `d125: ${roll} · ${item.value} PO · ${item.xp} XP`,
-      kind: "misc",
-    };
-  }
-
-  if (tableName === "Tabela 4.6 Aneis") {
-    const roll = rollDie(100);
-    const item = (
-      ringsTable as NumberMap<{
-        name: string;
-        value: number | string;
-        xp: number | string;
-      }>
-    )[roll];
-    return {
-      name: item.name,
-      detail: `d100: ${roll} · ${item.value} PO · ${item.xp} XP`,
-      kind: "ring",
-    };
-  }
-
-  if (tableName === "Tabela 4.7 Bastoes, Cajados, Varinhas") {
-    const roll = rollDie(100);
-    const item = (
-      rodsStavesWandsTable as NumberMap<{
-        name: string;
-        value: number | string;
-        xp: number | string;
-      }>
-    )[roll];
-    return {
-      name: item.name,
-      detail: `d100: ${roll} · ${item.value} PO · ${item.xp} XP`,
-      kind: "wand",
-    };
-  }
-
-  if (tableName === "Tabela 4.8 Amaldicoado Itens") {
-    const roll = rollDie(100);
-    const item = (cursedItemsTable as NumberMap<{ name: string }>)[roll];
-    return {
-      name: item.name,
-      detail: `d100: ${roll} · Item amaldiçoado`,
-      kind: "cursed",
-    };
-  }
-
-  if (tableName === "Tabela 4.9 Artefatos") {
-    const roll = rollDie(100);
-    const item = (artifactsTable as NumberMap<{ name: string }>)[roll];
-    return {
-      name: item.name,
-      detail: `d100: ${roll} · Artefato lendário`,
-      kind: "artifact",
-    };
-  }
-
-  return { name: tableName, detail: "Tabela não mapeada", kind: "misc" };
+interface RolledMagicCandidate {
+  item: DetailedItem;
+  effectiveMinXP: number | null; // null = artefato (acima de qualquer limite)
 }
 
-function generateMagicItems(treasureType: number): MagicResult | null {
-  const config = (magicItemsTable as NumberMap<MagicConfig>)[treasureType];
-  if (!config) return null;
+function rollSingleMagicCandidate(): RolledMagicCandidate {
+  const tableRoll = rollDie(100);
+  const ref = lookupRange(MAGIC_REFERENCE_TABLE, tableRoll);
 
-  const chanceRoll = rollDie(100);
-  if (chanceRoll > config.chance) return null;
-
-  const diceRoll = rollDice(1, config.diceSides);
-  const numItems = diceRoll.total + config.bonus;
-  const details: DetailedItem[] = [];
-
-  for (let i = 0; i < numItems; i++) {
-    const tableRoll = rollDie(100);
-    const tableName = (magicItemsReference as NumberMap<string>)[tableRoll];
-    details.push(generateMagicFromTable(tableName));
+  if (ref.subtable === "4.1") {
+    const roll = rollDie(100);
+    const entry = lookupRange(POTIONS_TABLE, roll);
+    const xpNum = typeof entry.xp === "number" ? entry.xp : 0;
+    return {
+      item: {
+        name: entry.name,
+        detail: `Tab. 4.1 · d100: ${roll} · ${formatPo(entry.value)} · ${formatXp(entry.xp)}`,
+        kind: "potion",
+        valuePo: typeof entry.value === "number" ? entry.value : undefined,
+        xpValue: xpNum,
+      },
+      effectiveMinXP: xpNum,
+    };
   }
 
+  if (ref.subtable === "4.2") {
+    const roll = rollDie(100);
+    const entry = lookupRange(SCROLLS_TABLE, roll);
+    const xpNum = typeof entry.xp === "number" ? entry.xp : 0;
+    return {
+      item: {
+        name: entry.name,
+        detail: `Tab. 4.2 · d100: ${roll} · ${formatPo(entry.value)} · ${formatXp(entry.xp)}`,
+        kind: "scroll",
+        valuePo: typeof entry.value === "number" ? entry.value : undefined,
+        xpValue: xpNum,
+      },
+      effectiveMinXP: xpNum,
+    };
+  }
+
+  if (ref.subtable === "4.3") {
+    const catRoll = rollDie(100);
+    const cat = lookupRange(WEAPON_CATEGORIES_TABLE, catRoll);
+
+    if (cat.subtable === "4.3A") {
+      const swordRoll = rollDie(100);
+      const sword = lookupRange(SWORDS_TABLE, swordRoll);
+      const bonusRoll = rollDie(100);
+      const bonus = lookupRange(WEAPON_BONUS_TABLE, bonusRoll);
+      return {
+        item: {
+          name: `${sword.name} ${bonus.bonus}`,
+          detail: `Tab. 4.3A d100: ${swordRoll} · Bônus 4.3B d100: ${bonusRoll} · ${formatPo(bonus.value)} · ${formatXp(bonus.xp)}`,
+          kind: "weapon",
+          valuePo: bonus.value,
+          xpValue: bonus.xp,
+        },
+        effectiveMinXP: bonus.xp,
+      };
+    }
+
+    if (cat.subtable === "4.3C") {
+      const specialRoll = rollDie(100);
+      const special = lookupRange(SPECIAL_SWORDS_TABLE, specialRoll);
+      const swordRoll = rollDie(100);
+      const sword = lookupRange(SWORDS_TABLE, swordRoll);
+      const xpNum = typeof special.xp === "number" ? special.xp : 0;
+      return {
+        item: {
+          name: `${special.name} (${sword.name})`,
+          detail: `Tab. 4.3C d100: ${specialRoll} · Tipo 4.3A d100: ${swordRoll} · ${formatPo(special.value)} · ${formatXp(special.xp)}`,
+          kind: "weapon",
+          valuePo:
+            typeof special.value === "number" ? special.value : undefined,
+          xpValue: xpNum,
+        },
+        effectiveMinXP: xpNum,
+      };
+    }
+
+    if (cat.subtable === "4.3D") {
+      const weaponRoll = rollDie(100);
+      const weapon = lookupRange(MISC_WEAPONS_TABLE, weaponRoll);
+      const bonusRoll = rollDie(100);
+      const bonus = lookupRange(WEAPON_BONUS_TABLE, bonusRoll);
+      return {
+        item: {
+          name: `${weapon.name} ${bonus.bonus}`,
+          detail: `Tab. 4.3D d100: ${weaponRoll} · Bônus 4.3B d100: ${bonusRoll} · ${formatPo(bonus.value)} · ${formatXp(bonus.xp)}`,
+          kind: "weapon",
+          valuePo: bonus.value,
+          xpValue: bonus.xp,
+        },
+        effectiveMinXP: bonus.xp,
+      };
+    }
+
+    // 4.3E: Armas Diversas Especiais
+    const specialRoll = rollDie(100);
+    const special = lookupRange(SPECIAL_MISC_WEAPONS_TABLE, specialRoll);
+    const bonusRoll = rollDie(100);
+    const bonus = lookupRange(WEAPON_BONUS_TABLE, bonusRoll);
+    const xpNum = typeof special.xp === "number" ? special.xp : 0;
+    return {
+      item: {
+        name: `${special.name} (${bonus.bonus} se aplicável)`,
+        detail: `Tab. 4.3E d100: ${specialRoll} · Bônus 4.3B d100: ${bonusRoll} · ${formatPo(special.value)} · ${formatXp(special.xp)}`,
+        kind: "weapon",
+        valuePo: typeof special.value === "number" ? special.value : undefined,
+        xpValue: xpNum,
+      },
+      effectiveMinXP: xpNum,
+    };
+  }
+
+  if (ref.subtable === "4.4") {
+    const catRoll = rollDie(100);
+    const cat = lookupRange(ARMOR_CATEGORIES_TABLE, catRoll);
+
+    if (cat.subtable === "4.4A") {
+      const shieldRoll = rollDie(100);
+      const shield = lookupRange(SHIELDS_TABLE, shieldRoll);
+      const bonusRoll = rollDie(100);
+      const bonus = lookupRange(ARMOR_BONUS_TABLE, bonusRoll);
+
+      if (shield.isSpecialEnchantment) {
+        const enchRoll = rollDie(100);
+        const ench = lookupRange(SHIELD_ENCHANTMENTS_TABLE, enchRoll);
+        let baseRoll = rollDie(99);
+        let baseShield = lookupRange(SHIELDS_TABLE, baseRoll);
+        while (ench.disallowPavis && baseShield.name === "Pavis") {
+          baseRoll = rollDie(99);
+          baseShield = lookupRange(SHIELDS_TABLE, baseRoll);
+        }
+        return {
+          item: {
+            name: `${ench.name} (${baseShield.name}) ${bonus.bonus}`,
+            detail: `Tab. 4.4A: 100 · Tab. 4.4B d100: ${enchRoll} · Base d99: ${baseRoll} · Bônus 4.4E d100: ${bonusRoll} · ${formatPo(bonus.value)} · ${formatXp(bonus.xp)}`,
+            kind: "armor",
+            valuePo: bonus.value,
+            xpValue: bonus.xp,
+          },
+          effectiveMinXP: bonus.xp,
+        };
+      }
+
+      return {
+        item: {
+          name: `${shield.name} ${bonus.bonus}`,
+          detail: `Tab. 4.4A d100: ${shieldRoll} · Bônus 4.4E d100: ${bonusRoll} · ${formatPo(bonus.value)} · ${formatXp(bonus.xp)}`,
+          kind: "armor",
+          valuePo: bonus.value,
+          xpValue: bonus.xp,
+        },
+        effectiveMinXP: bonus.xp,
+      };
+    }
+
+    // 4.4C: Armadura
+    const armorRoll = rollDie(100);
+    const armor = lookupRange(ARMOR_TABLE, armorRoll);
+
+    if (armor.isSpecialArmor) {
+      const specialRoll = rollDie(100);
+      const special = lookupRange(SPECIAL_ARMOR_TABLE, specialRoll);
+      let baseName = special.name;
+      let baseNote = "";
+      if (special.rollBaseArmor) {
+        const baseRoll = rollDie(99);
+        const baseArmor = lookupRange(ARMOR_TABLE, baseRoll);
+        baseName = `${baseArmor.name} de ${special.name}`;
+        baseNote = ` · Base 4.4C d99: ${baseRoll}`;
+      }
+      const minXP =
+        typeof special.xp === "number" ? special.xp : (special.minXP ?? 1000);
+      return {
+        item: {
+          name: baseName,
+          detail: `Tab. 4.4C: 100 · Tab. 4.4D d100: ${specialRoll}${baseNote} · ${formatPo(special.value)} · ${formatXp(special.xp)}`,
+          kind: "armor",
+          valuePo:
+            typeof special.value === "number" ? special.value : undefined,
+          xpValue: typeof special.xp === "number" ? special.xp : null,
+        },
+        effectiveMinXP: minXP,
+      };
+    }
+
+    const bonusRoll = rollDie(100);
+    const bonus = lookupRange(ARMOR_BONUS_TABLE, bonusRoll);
+    return {
+      item: {
+        name: `${armor.name} ${bonus.bonus}`,
+        detail: `Tab. 4.4C d100: ${armorRoll} · Bônus 4.4E d100: ${bonusRoll} · ${formatPo(bonus.value)} · ${formatXp(bonus.xp)}`,
+        kind: "armor",
+        valuePo: bonus.value,
+        xpValue: bonus.xp,
+      },
+      effectiveMinXP: bonus.xp,
+    };
+  }
+
+  if (ref.subtable === "4.5") {
+    const subRefRoll = rollDie(100);
+    const subRef = lookupRange(MISC_MAGIC_REFERENCE_TABLE, subRefRoll);
+    const itemRoll = rollDie(100);
+    const entry = lookupRange(MISC_MAGIC_SUBTABLES[subRef.subtable], itemRoll);
+    const minXP =
+      typeof entry.xp === "number" ? entry.xp : (entry.minXP ?? 1000);
+    return {
+      item: {
+        name: entry.name,
+        detail: `Tab. ${subRef.subtable} · d100: ${itemRoll} · ${formatPo(entry.value)} · ${formatXp(entry.xp)}`,
+        kind: "misc",
+        valuePo: typeof entry.value === "number" ? entry.value : undefined,
+        xpValue: typeof entry.xp === "number" ? entry.xp : null,
+        note: entry.note,
+      },
+      effectiveMinXP: minXP,
+    };
+  }
+
+  if (ref.subtable === "4.6") {
+    const roll = rollDie(100);
+    const entry = lookupRange(RINGS_TABLE, roll);
+    const minXP =
+      typeof entry.xp === "number" ? entry.xp : (entry.minXP ?? 1000);
+    return {
+      item: {
+        name: entry.name,
+        detail: `Tab. 4.6 · d100: ${roll} · ${formatPo(entry.value)} · ${formatXp(entry.xp)}`,
+        kind: "ring",
+        valuePo: typeof entry.value === "number" ? entry.value : undefined,
+        xpValue: typeof entry.xp === "number" ? entry.xp : null,
+        note: entry.note,
+      },
+      effectiveMinXP: minXP,
+    };
+  }
+
+  if (ref.subtable === "4.7") {
+    const roll = rollDie(100);
+    const entry = lookupRange(RODS_STAVES_WANDS_TABLE, roll);
+    const xpNum = typeof entry.xp === "number" ? entry.xp : 0;
+    return {
+      item: {
+        name: entry.name,
+        detail: `Tab. 4.7 · d100: ${roll} · ${formatPo(entry.value)} · ${formatXp(entry.xp)}`,
+        kind: "wand",
+        valuePo: typeof entry.value === "number" ? entry.value : undefined,
+        xpValue: xpNum,
+      },
+      effectiveMinXP: xpNum,
+    };
+  }
+
+  if (ref.subtable === "4.8") {
+    const roll = rollDie(100);
+    const entry = lookupRange(CURSED_ITEMS_TABLE, roll);
+    return {
+      item: {
+        name: entry.name,
+        detail: `Tab. 4.8 · d100: ${roll} · Item amaldiçoado (sem valor / 0 XP)`,
+        kind: "cursed",
+        xpValue: 0,
+      },
+      effectiveMinXP: 0,
+    };
+  }
+
+  // 4.9 Artefatos
+  const roll = rollDie(100);
+  const entry = lookupRange(ARTIFACTS_TABLE, roll);
   return {
-    numItems,
+    item: {
+      name: entry.name,
+      detail: `Tab. 4.9 · d100: ${roll} · Artefato lendário (inestimável / sem XP)`,
+      kind: "artifact",
+      xpValue: null,
+    },
+    effectiveMinXP: null,
+  };
+}
+
+function generateMagicItems(
+  treasureType: number,
+  mode: TreasureMode,
+): MagicResult | null {
+  const config = TREASURE_TYPES[treasureType]?.magic;
+  if (!config) return null;
+
+  const rollAttempts = mode === "hoard" ? 2 : 1;
+  const qtyMultiplier = mode === "hoard" ? 2 : 1;
+  const details: DetailedItem[] = [];
+  const rollNotes: string[] = [];
+  let rerollsForMaxXP = 0;
+
+  for (let attempt = 0; attempt < rollAttempts; attempt++) {
+    const chanceRoll = rollDie(100);
+    if (chanceRoll > config.chance) continue;
+
+    let baseCount = 1;
+    let baseExpr = "1";
+    if (config.diceSides > 1) {
+      const diceRoll = rollDice(1, config.diceSides);
+      baseCount = diceRoll.total + config.bonus;
+      baseExpr =
+        config.bonus > 0
+          ? `${diceRoll.output} + ${config.bonus}`
+          : diceRoll.output;
+    }
+
+    const count = baseCount * qtyMultiplier;
+    rollNotes.push(qtyMultiplier > 1 ? `(${baseExpr}) × 2` : baseExpr);
+
+    for (let i = 0; i < count; i++) {
+      let chosen = rollSingleMagicCandidate();
+
+      if (config.maxXP !== null) {
+        let tries = 0;
+        while (
+          tries < 250 &&
+          (chosen.effectiveMinXP === null ||
+            chosen.effectiveMinXP > config.maxXP)
+        ) {
+          chosen = rollSingleMagicCandidate();
+          tries++;
+          rerollsForMaxXP++;
+        }
+      }
+
+      details.push(chosen.item);
+    }
+  }
+
+  if (details.length === 0) return null;
+
+  return {
+    numItems: details.length,
     items: details,
-    roll: diceRoll.output,
-    bonus: config.bonus,
+    rollSummary: rollNotes.join(" + "),
     chance: config.chance,
-    chanceRoll,
     maxXP: config.maxXP,
+    rerollsForMaxXP,
   };
 }
 
@@ -642,13 +792,23 @@ function renderItemIcon(kind: ItemKind) {
   }
 }
 
+function getModeLabel(mode: TreasureMode): string {
+  return MODE_OPTIONS.find((opt) => opt.id === mode)?.label ?? "Normal";
+}
+
 function buildCopySummary(result: TreasureResult): string {
-  const lines: string[] = [`Tesouro — Tipo ${result.treasureType}`];
+  const lines: string[] = [
+    `Tesouro — Tipo ${result.treasureType} (${getModeLabel(result.mode)})`,
+  ];
 
   lines.push("");
   if (result.gold) {
+    const multText =
+      result.gold.appliedMultiplier > 1
+        ? ` × ${result.gold.appliedMultiplier.toLocaleString("pt-BR")}`
+        : "";
     lines.push(
-      `Ouro: ${result.gold.value.toLocaleString("pt-BR")} PO (${result.gold.roll} x ${result.gold.multiplier})`,
+      `Ouro: ${result.gold.value.toLocaleString("pt-BR")} PO (${result.gold.roll}${multText})`,
     );
   } else {
     lines.push("Ouro: nenhum");
@@ -659,12 +819,12 @@ function buildCopySummary(result: TreasureResult): string {
       `Gemas (${result.gems.numGems} · ${result.gems.totalValue.toLocaleString("pt-BR")} PO):`,
     );
     for (const gem of result.gems.gems) {
-      const valueText =
-        gem.baseValue !== gem.finalValue
-          ? `${gem.baseValue} -> ${gem.finalValue}`
-          : `${gem.finalValue}`;
+      const rollText =
+        gem.penalty > 0
+          ? `d100: ${gem.rawRoll} - ${gem.penalty} = ${gem.adjustedRoll}`
+          : `d100: ${gem.rawRoll}`;
       lines.push(
-        `- ${formatName(gem.name)} (d100: ${gem.roll}) — ${valueText} PO`,
+        `- ${gem.name} (${rollText}) — ${gem.value.toLocaleString("pt-BR")} PO`,
       );
     }
   } else {
@@ -695,18 +855,30 @@ function buildCopySummary(result: TreasureResult): string {
 }
 
 function Tesouro() {
+  const [mode, setMode] = useState<TreasureMode>("normal");
   const [result, setResult] = useState<TreasureResult | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const handleGenerate = (treasureType: number) => {
+  const handleGenerate = (
+    treasureType: number,
+    targetMode: TreasureMode = mode,
+  ) => {
     setCopied(false);
     setResult({
       treasureType,
-      gold: generateGold(treasureType),
-      gems: generateGems(treasureType),
-      extraordinaryItems: generateExtraordinaryItems(treasureType),
-      magicItems: generateMagicItems(treasureType),
+      mode: targetMode,
+      gold: generateGold(treasureType, targetMode),
+      gems: generateGems(treasureType, targetMode),
+      extraordinaryItems: generateExtraordinaryItems(treasureType, targetMode),
+      magicItems: generateMagicItems(treasureType, targetMode),
     });
+  };
+
+  const handleModeChange = (nextMode: TreasureMode) => {
+    setMode(nextMode);
+    if (result) {
+      handleGenerate(result.treasureType, nextMode);
+    }
   };
 
   const handleCopy = async () => {
@@ -721,8 +893,17 @@ function Tesouro() {
     }
   };
 
+  const activeModeMeta =
+    MODE_OPTIONS.find((opt) => opt.id === mode) ?? MODE_OPTIONS[0];
+  const extraordinaryGoldSum =
+    result?.extraordinaryItems?.items.reduce(
+      (sum, item) => sum + (item.valuePo ?? 0),
+      0,
+    ) ?? 0;
   const totalGoldEstimate =
-    (result?.gold?.value ?? 0) + (result?.gems?.totalValue ?? 0);
+    (result?.gold?.value ?? 0) +
+    (result?.gems?.totalValue ?? 0) +
+    extraordinaryGoldSum;
   const hasAnything = Boolean(
     result &&
       (result.gold ||
@@ -768,8 +949,8 @@ function Tesouro() {
                 Gerador de Tesouros
               </h1>
               <p className="text-sm text-white/80">
-                Gere moedas, gemas, itens extraordinários e mágicos por Tipo de
-                Tesouro (1 a 18).
+                Tabelas oficiais de Monstros & Tesouros (Tipos 1 a 18), com
+                suporte a encontro normal, covil e coleção.
               </p>
             </div>
           </div>
@@ -797,45 +978,105 @@ function Tesouro() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
                 <CardTitle className="text-base sm:text-lg">
-                  Tipo de Tesouro
+                  Configuração da Rolagem
                 </CardTitle>
                 <CardDescription>
-                  Escolha um nível de 1 a 18 para rolar nas tabelas oficiais de
-                  tesouro.
+                  Defina se o tesouro é de encontro normal, covil ou criatura
+                  acumuladora e selecione o Tipo de Tesouro (1 a 18).
                 </CardDescription>
               </div>
               {result && (
                 <Badge variant="secondary" className="text-xs">
-                  Selecionado: Tipo {result.treasureType}
+                  Tipo {result.treasureType} · {getModeLabel(result.mode)}
                 </Badge>
               )}
             </div>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-9">
-              {listButtons.map((value) => {
-                const isSelected = result?.treasureType === value;
-                return (
-                  <Button
-                    key={value}
-                    type="button"
-                    aria-label={`Gerar Tesouro Tipo ${value}`}
-                    onClick={() => handleGenerate(value)}
-                    variant={isSelected ? "default" : "outline"}
-                    className={cn(
-                      "h-10 cursor-pointer font-semibold transition-all",
-                      isSelected
-                        ? "ring-2 ring-primary/30 shadow-xs"
-                        : "hover:border-primary/50 hover:bg-accent/70",
-                    )}
-                  >
-                    <span className="text-[11px] font-normal opacity-70 mr-1">
-                      T
-                    </span>
-                    {value}
-                  </Button>
-                );
-              })}
+          <CardContent className="space-y-5">
+            {/* Modificador: Normal vs Covil vs Covil (Coleção) */}
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {MODE_OPTIONS.map((option) => {
+                  const active = mode === option.id;
+                  const Icon =
+                    option.id === "normal"
+                      ? Compass
+                      : option.id === "lair"
+                        ? Castle
+                        : Flame;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => handleModeChange(option.id)}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all",
+                        active
+                          ? "border-primary bg-primary/10 text-foreground ring-2 ring-primary/25"
+                          : "border-border/70 bg-muted/20 text-muted-foreground hover:border-primary/40 hover:bg-accent/50 hover:text-foreground",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "flex size-8 shrink-0 items-center justify-center rounded-lg border",
+                          active
+                            ? "border-primary/30 bg-primary text-primary-foreground"
+                            : "border-border bg-background text-muted-foreground",
+                        )}
+                      >
+                        <Icon className="size-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold leading-tight text-foreground">
+                          {option.label}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {option.shortLabel}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                <strong className="text-foreground">Regra ativa:</strong>{" "}
+                {activeModeMeta.description}
+              </p>
+            </div>
+
+            {/* Grade de Tipos de Tesouro 1-18 */}
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Tipo de Tesouro (1 a 18)
+              </p>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-9">
+                {TREASURE_TYPE_NUMBERS.map((value) => {
+                  const isSelected = result?.treasureType === value;
+                  const cfg = TREASURE_TYPES[value];
+                  return (
+                    <Button
+                      key={value}
+                      type="button"
+                      aria-label={`Gerar Tesouro Tipo ${value}`}
+                      title={`Tipo ${value} — Ouro: ${cfg.gold.dice}d${cfg.gold.sides}${mode === "normal" ? "" : mode === "lair" ? ` ×${cfg.gold.lairMultiplier}` : ` ×${(cfg.gold.lairMultiplier * 100).toLocaleString("pt-BR")}`}`}
+                      onClick={() => handleGenerate(value)}
+                      variant={isSelected ? "default" : "outline"}
+                      className={cn(
+                        "h-10 cursor-pointer font-semibold transition-all",
+                        isSelected
+                          ? "ring-2 ring-primary/30 shadow-xs"
+                          : "hover:border-primary/50 hover:bg-accent/70",
+                      )}
+                    >
+                      <span className="mr-1 text-[11px] font-normal opacity-70">
+                        T
+                      </span>
+                      {value}
+                    </Button>
+                  );
+                })}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -851,8 +1092,9 @@ function Tesouro() {
                   Nenhum tesouro gerado ainda
                 </h2>
                 <p className="max-w-md text-sm text-muted-foreground">
-                  Selecione um Tipo de Tesouro acima (de 1 a 18) para rolar
-                  ouro, gemas, itens extraordinários e itens mágicos.
+                  Escolha o modificador ({activeModeMeta.label}) e clique em um
+                  Tipo de Tesouro de 1 a 18 acima para rolar nas tabelas do
+                  livro.
                 </p>
               </div>
             </CardContent>
@@ -860,23 +1102,28 @@ function Tesouro() {
         ) : (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-3 shadow-xs">
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-semibold">
                   Tesouro Tipo {result.treasureType}
                 </h2>
+                <Badge
+                  variant={result.mode === "normal" ? "secondary" : "default"}
+                  className="text-xs"
+                >
+                  {getModeLabel(result.mode)}
+                </Badge>
                 {totalGoldEstimate > 0 && (
                   <Badge
                     variant="outline"
                     className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                   >
                     <Coins className="mr-1 size-3.5" />
-                    {totalGoldEstimate.toLocaleString("pt-BR")} PO (ouro +
-                    gemas)
+                    {totalGoldEstimate.toLocaleString("pt-BR")} PO (estimado)
                   </Badge>
                 )}
                 {!hasAnything && (
                   <Badge variant="secondary" className="text-xs">
-                    Baú vazio nesta rolagem
+                    Nenhum tesouro nesta rolagem
                   </Badge>
                 )}
               </div>
@@ -928,15 +1175,19 @@ function Tesouro() {
               {/* Ouro */}
               <Card className="border-border/70">
                 <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <div className="flex size-9 items-center justify-center rounded-lg border border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400">
                         <Coins className="size-4.5" />
                       </div>
                       <div>
-                        <CardTitle className="text-base">Ouro</CardTitle>
+                        <CardTitle className="text-base">Dinheiro</CardTitle>
                         <CardDescription className="text-xs">
-                          Moedas encontradas
+                          {result.mode === "normal"
+                            ? "Sem multiplicador de covil"
+                            : result.mode === "lair"
+                              ? `Multiplicador de covil (×${result.gold?.lairMultiplier ?? TREASURE_TYPES[result.treasureType].gold.lairMultiplier})`
+                              : `Covil ×${TREASURE_TYPES[result.treasureType].gold.lairMultiplier} · Coleção ×100`}
                         </CardDescription>
                       </div>
                     </div>
@@ -945,7 +1196,10 @@ function Tesouro() {
                         variant="outline"
                         className="font-mono text-xs border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                       >
-                        {result.gold.roll} × {result.gold.multiplier}
+                        {result.gold.roll}
+                        {result.gold.appliedMultiplier > 1
+                          ? ` × ${result.gold.appliedMultiplier.toLocaleString("pt-BR")}`
+                          : ""}
                       </Badge>
                     ) : (
                       <Badge variant="secondary" className="text-xs">
@@ -956,17 +1210,17 @@ function Tesouro() {
                 </CardHeader>
                 <CardContent>
                   {result.gold ? (
-                    <div className="flex items-baseline justify-between rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3">
                       <span className="text-2xl font-bold tracking-tight text-amber-700 dark:text-amber-300">
                         {result.gold.value.toLocaleString("pt-BR")} PO
                       </span>
-                      <span className="text-xs text-muted-foreground">
-                        moedas de ouro
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Chance {result.gold.chanceRoll}/{result.gold.chance}%
                       </span>
                     </div>
                   ) : (
                     <p className="rounded-lg border border-dashed bg-muted/20 px-3 py-3 text-sm text-muted-foreground">
-                      Nenhum ouro encontrado nesta rolagem.
+                      Nenhuma moeda encontrada nesta rolagem.
                     </p>
                   )}
                 </CardContent>
@@ -975,7 +1229,7 @@ function Tesouro() {
               {/* Gemas */}
               <Card className="border-border/70">
                 <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <div className="flex size-9 items-center justify-center rounded-lg border border-sky-500/25 bg-sky-500/10 text-sky-600 dark:text-sky-400">
                         <Gem className="size-4.5" />
@@ -985,17 +1239,27 @@ function Tesouro() {
                         <CardDescription className="text-xs">
                           {result.gems
                             ? `${result.gems.numGems} ${result.gems.numGems === 1 ? "gema" : "gemas"} · ${result.gems.totalValue.toLocaleString("pt-BR")} PO`
-                            : "Pedras preciosas"}
+                            : "Pedras preciosas (Tabela 2.0)"}
                         </CardDescription>
                       </div>
                     </div>
                     {result.gems ? (
-                      <Badge
-                        variant="outline"
-                        className="font-mono text-xs border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                      >
-                        {result.gems.roll} + {result.gems.bonus}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-xs border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                        >
+                          {result.gems.rollSummary}
+                        </Badge>
+                        {result.gems.rollPenalty > 0 && (
+                          <Badge
+                            variant="secondary"
+                            className="font-mono text-xs"
+                          >
+                            Ajuste -{result.gems.rollPenalty} no d%
+                          </Badge>
+                        )}
+                      </div>
                     ) : (
                       <Badge variant="secondary" className="text-xs">
                         0
@@ -1008,25 +1272,23 @@ function Tesouro() {
                     <ul className="space-y-2">
                       {result.gems.gems.map((gem, index) => (
                         <li
-                          key={`${gem.name}-${gem.roll}-${index}`}
+                          key={`${gem.name}-${gem.rawRoll}-${index}`}
                           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-sm"
                         >
-                          <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <Gem className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                            <span className="font-medium truncate">
-                              {formatName(gem.name)}
-                            </span>
+                            <span className="font-medium">{gem.name}</span>
                             <span className="font-mono text-xs text-muted-foreground">
-                              d100: {gem.roll}
+                              {gem.penalty > 0
+                                ? `d100: ${gem.rawRoll} - ${gem.penalty} = ${gem.adjustedRoll}`
+                                : `d100: ${gem.rawRoll}`}
                             </span>
                           </div>
                           <Badge
                             variant="secondary"
                             className="font-mono text-xs"
                           >
-                            {gem.baseValue !== gem.finalValue
-                              ? `${gem.baseValue} → ${gem.finalValue} PO`
-                              : `${gem.finalValue} PO`}
+                            {gem.value.toLocaleString("pt-BR")} PO
                           </Badge>
                         </li>
                       ))}
@@ -1042,7 +1304,7 @@ function Tesouro() {
               {/* Itens Extraordinários */}
               <Card className="border-border/70">
                 <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <div className="flex size-9 items-center justify-center rounded-lg border border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                         <Crown className="size-4.5" />
@@ -1054,7 +1316,7 @@ function Tesouro() {
                         <CardDescription className="text-xs">
                           {result.extraordinaryItems
                             ? `${result.extraordinaryItems.numItems} ${result.extraordinaryItems.numItems === 1 ? "item encontrado" : "itens encontrados"}`
-                            : "Obras de arte, joias e armas especiais"}
+                            : "Armas obra-prima, joias, artesanato e antiguidades"}
                         </CardDescription>
                       </div>
                     </div>
@@ -1063,8 +1325,7 @@ function Tesouro() {
                         variant="outline"
                         className="font-mono text-xs border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                       >
-                        {result.extraordinaryItems.roll} +{" "}
-                        {result.extraordinaryItems.bonus}
+                        {result.extraordinaryItems.rollSummary}
                       </Badge>
                     ) : (
                       <Badge variant="secondary" className="text-xs">
@@ -1086,11 +1347,16 @@ function Tesouro() {
                           </span>
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <p className="text-sm font-medium leading-snug">
-                              {formatName(item.name)}
+                              {item.name}
                             </p>
                             <p className="font-mono text-xs text-muted-foreground">
                               {item.detail}
                             </p>
+                            {item.note && (
+                              <p className="text-xs text-muted-foreground">
+                                {item.note}
+                              </p>
+                            )}
                           </div>
                         </li>
                       ))}
@@ -1118,7 +1384,7 @@ function Tesouro() {
                         <CardDescription className="text-xs">
                           {result.magicItems
                             ? `${result.magicItems.numItems} ${result.magicItems.numItems === 1 ? "item encontrado" : "itens encontrados"}`
-                            : "Poções, pergaminhos, armas e relíquias"}
+                            : "Poções, pergaminhos, armas, armaduras e relíquias"}
                         </CardDescription>
                       </div>
                     </div>
@@ -1128,21 +1394,15 @@ function Tesouro() {
                           variant="outline"
                           className="font-mono text-xs border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300"
                         >
-                          {result.magicItems.roll} + {result.magicItems.bonus}
+                          {result.magicItems.rollSummary}
                         </Badge>
-                        <Badge
-                          variant="secondary"
-                          className="font-mono text-xs"
-                        >
-                          Chance {result.magicItems.chanceRoll}/
-                          {result.magicItems.chance}%
-                        </Badge>
-                        {result.magicItems.maxXP && (
+                        {result.magicItems.maxXP !== null && (
                           <Badge
-                            variant="outline"
+                            variant="secondary"
                             className="font-mono text-xs"
                           >
-                            Máx. {result.magicItems.maxXP} XP
+                            Máx.{" "}
+                            {result.magicItems.maxXP.toLocaleString("pt-BR")} XP
                           </Badge>
                         )}
                       </div>
@@ -1182,11 +1442,16 @@ function Tesouro() {
                           </span>
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <p className="text-sm font-medium leading-snug">
-                              {formatName(item.name)}
+                              {item.name}
                             </p>
                             <p className="font-mono text-xs text-muted-foreground">
                               {item.detail}
                             </p>
+                            {item.note && (
+                              <p className="text-xs text-muted-foreground">
+                                {item.note}
+                              </p>
+                            )}
                           </div>
                         </li>
                       ))}
