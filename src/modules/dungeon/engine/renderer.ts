@@ -648,28 +648,46 @@ export function renderDungeonMap(
     ctx.restore();
   }
 
-  // 4. Grade tática
+  // 4. Grade tática (5ft por quadrado + destaque mais escuro a cada 10ft)
   const shouldDrawGrid = map.showGrid && !theme.hideGridByDefault;
   if (shouldDrawGrid) {
+    const majorStep = map.gridSizeFt === 5 ? 2 : 5;
     ctx.save();
+
+    // 4a. Linhas secundárias (5ft) primeiro
+    ctx.strokeStyle = theme.gridLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
     for (let col = 0; col <= map.width; col++) {
+      if (col % majorStep === 0) continue;
       const x = Math.round(col * cellSize) + 0.5;
-      ctx.strokeStyle = col % 5 === 0 ? theme.gridMajorLine : theme.gridLine;
-      ctx.lineWidth = col % 5 === 0 ? 1.2 : 1;
-      ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, totalHeight);
-      ctx.stroke();
     }
     for (let row = 0; row <= map.height; row++) {
+      if (row % majorStep === 0) continue;
       const y = Math.round(row * cellSize) + 0.5;
-      ctx.strokeStyle = row % 5 === 0 ? theme.gridMajorLine : theme.gridLine;
-      ctx.lineWidth = row % 5 === 0 ? 1.2 : 1;
-      ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(totalWidth, y);
-      ctx.stroke();
     }
+    ctx.stroke();
+
+    // 4b. Linhas principais (10ft na escala padrão de 5ft) por cima
+    ctx.strokeStyle = theme.gridMajorLine;
+    ctx.lineWidth = cellSize >= 18 ? 1.5 : 1.2;
+    ctx.beginPath();
+    for (let col = 0; col <= map.width; col += majorStep) {
+      const x = Math.round(col * cellSize) + 0.5;
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, totalHeight);
+    }
+    for (let row = 0; row <= map.height; row += majorStep) {
+      const y = Math.round(row * cellSize) + 0.5;
+      ctx.moveTo(0, y);
+      ctx.lineTo(totalWidth, y);
+    }
+    ctx.stroke();
+
     ctx.restore();
   }
 
@@ -897,7 +915,13 @@ export function exportDungeonToPngDataUrl(
   map: DungeonMap,
   options?: { cellSize?: number; viewMode?: "gm" | "player" },
 ): string {
-  const cellSize = options?.cellSize ?? 48;
+  const requestedCellSize = options?.cellSize ?? 48;
+  const maxExportPx = 6144;
+  const safeMaxCell = Math.max(
+    12,
+    Math.floor(maxExportPx / Math.max(1, map.width, map.height)),
+  );
+  const cellSize = Math.min(requestedCellSize, safeMaxCell);
   const viewMode = options?.viewMode ?? "gm";
   const canvas = document.createElement("canvas");
   canvas.width = map.width * cellSize;

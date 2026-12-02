@@ -6,10 +6,14 @@ import {
   type DungeonMap,
   type FloorPattern,
   type GridCoord,
+  type GridExpansionDelta,
   isCellEmpty,
   isCornerCell,
   isDividerCell,
   isPrimaryCell,
+  MAX_DUNGEON_AREA,
+  MAX_DUNGEON_DIM,
+  MIN_DUNGEON_DIM,
   parseCellKey,
   type RectSelection,
 } from "./types";
@@ -609,6 +613,28 @@ export function deleteSelectionCells(
   return computeErasePrimaryPatch(map, primaryCoords);
 }
 
+export function clampDungeonDimensions(
+  width: number,
+  height: number,
+): { width: number; height: number } {
+  let w = Math.max(
+    MIN_DUNGEON_DIM,
+    Math.min(MAX_DUNGEON_DIM, Math.round(width)),
+  );
+  let h = Math.max(
+    MIN_DUNGEON_DIM,
+    Math.min(MAX_DUNGEON_DIM, Math.round(height)),
+  );
+
+  if (w * h > MAX_DUNGEON_AREA) {
+    const scale = Math.sqrt(MAX_DUNGEON_AREA / (w * h));
+    w = Math.max(MIN_DUNGEON_DIM, Math.floor(w * scale));
+    h = Math.max(MIN_DUNGEON_DIM, Math.floor(h * scale));
+  }
+
+  return { width: w, height: h };
+}
+
 export function resizeMapCells(
   cells: Record<string, CellData>,
   newWidth: number,
@@ -625,4 +651,193 @@ export function resizeMapCells(
     }
   }
   return next;
+}
+
+/**
+ * Calcula o resultado clamped de uma expansão/recorte direcional sem iterar células.
+ */
+export function previewGridExpansion(
+  currentWidth: number,
+  currentHeight: number,
+  delta: GridExpansionDelta,
+): {
+  width: number;
+  height: number;
+  applied: { north: number; south: number; east: number; west: number };
+  clamped: boolean;
+} {
+  const reqNorth = Math.trunc(delta.north ?? 0);
+  const reqSouth = Math.trunc(delta.south ?? 0);
+  const reqEast = Math.trunc(delta.east ?? 0);
+  const reqWest = Math.trunc(delta.west ?? 0);
+
+  let north = reqNorth;
+  let south = reqSouth;
+  let east = reqEast;
+  let west = reqWest;
+
+  // Limita a largura dentro de [MIN_DUNGEON_DIM, MAX_DUNGEON_DIM]
+  const rawWidth = currentWidth + west + east;
+  if (rawWidth > MAX_DUNGEON_DIM) {
+    let overflow = rawWidth - MAX_DUNGEON_DIM;
+    if (east > 0) {
+      const cut = Math.min(east, overflow);
+      east -= cut;
+      overflow -= cut;
+    }
+    if (overflow > 0 && west > 0) {
+      west -= Math.min(west, overflow);
+    }
+  } else if (rawWidth < MIN_DUNGEON_DIM) {
+    let deficit = MIN_DUNGEON_DIM - rawWidth;
+    if (east < 0) {
+      const add = Math.min(-east, deficit);
+      east += add;
+      deficit -= add;
+    }
+    if (deficit > 0 && west < 0) {
+      west += Math.min(-west, deficit);
+    }
+  }
+
+  // Limita a altura dentro de [MIN_DUNGEON_DIM, MAX_DUNGEON_DIM]
+  const rawHeight = currentHeight + north + south;
+  if (rawHeight > MAX_DUNGEON_DIM) {
+    let overflow = rawHeight - MAX_DUNGEON_DIM;
+    if (south > 0) {
+      const cut = Math.min(south, overflow);
+      south -= cut;
+      overflow -= cut;
+    }
+    if (overflow > 0 && north > 0) {
+      north -= Math.min(north, overflow);
+    }
+  } else if (rawHeight < MIN_DUNGEON_DIM) {
+    let deficit = MIN_DUNGEON_DIM - rawHeight;
+    if (south < 0) {
+      const add = Math.min(-south, deficit);
+      south += add;
+      deficit -= add;
+    }
+    if (deficit > 0 && north < 0) {
+      north += Math.min(-north, deficit);
+    }
+  }
+
+  let newWidth = currentWidth + west + east;
+  let newHeight = currentHeight + north + south;
+
+  // Garante limite máximo de área total (proteção de performance e Firestore)
+  if (newWidth * newHeight > MAX_DUNGEON_AREA) {
+    const horizontalGrow = west + east > 0;
+    const verticalGrow = north + south > 0;
+
+    if (horizontalGrow && !verticalGrow) {
+      const maxW = Math.max(
+        MIN_DUNGEON_DIM,
+        Math.floor(MAX_DUNGEON_AREA / Math.max(1, newHeight)),
+      );
+      let excess = Math.max(0, newWidth - maxW);
+      if (east > 0) {
+        const cut = Math.min(east, excess);
+        east -= cut;
+        excess -= cut;
+      }
+      if (excess > 0 && west > 0) {
+        west -= Math.min(west, excess);
+      }
+    } else if (verticalGrow && !horizontalGrow) {
+      const maxH = Math.max(
+        MIN_DUNGEON_DIM,
+        Math.floor(MAX_DUNGEON_AREA / Math.max(1, newWidth)),
+      );
+      let excess = Math.max(0, newHeight - maxH);
+      if (south > 0) {
+        const cut = Math.min(south, excess);
+        south -= cut;
+        excess -= cut;
+      }
+      if (excess > 0 && north > 0) {
+        north -= Math.min(north, excess);
+      }
+    } else {
+      const clamped = clampDungeonDimensions(newWidth, newHeight);
+      let excessW = Math.max(0, newWidth - clamped.width);
+      if (east > 0) {
+        const cut = Math.min(east, excessW);
+        east -= cut;
+        excessW -= cut;
+      }
+      if (excessW > 0 && west > 0) {
+        west -= Math.min(west, excessW);
+      }
+
+      let excessH = Math.max(0, newHeight - clamped.height);
+      if (south > 0) {
+        const cut = Math.min(south, excessH);
+        south -= cut;
+        excessH -= cut;
+      }
+      if (excessH > 0 && north > 0) {
+        north -= Math.min(north, excessH);
+      }
+    }
+
+    newWidth = currentWidth + west + east;
+    newHeight = currentHeight + north + south;
+  }
+
+  return {
+    width: newWidth,
+    height: newHeight,
+    applied: { north, south, east, west },
+    clamped:
+      north !== reqNorth ||
+      south !== reqSouth ||
+      east !== reqEast ||
+      west !== reqWest,
+  };
+}
+
+/**
+ * Expande ou encolhe o mapa em qualquer combinação de direções (Norte, Sul, Leste, Oeste),
+ * deslocando todas as células existentes quando há alteração em Norte ou Oeste e respeitando
+ * os limites seguros de dimensão e área máxima.
+ */
+export function expandMapGrid(
+  cells: Record<string, CellData>,
+  currentWidth: number,
+  currentHeight: number,
+  delta: GridExpansionDelta,
+): {
+  width: number;
+  height: number;
+  cells: Record<string, CellData>;
+  applied: { north: number; south: number; east: number; west: number };
+} {
+  const preview = previewGridExpansion(currentWidth, currentHeight, delta);
+  const { width: newWidth, height: newHeight, applied } = preview;
+
+  const shiftR = applied.north * 2;
+  const shiftC = applied.west * 2;
+  const maxR = newHeight * 2;
+  const maxC = newWidth * 2;
+  const nextCells: Record<string, CellData> = {};
+
+  for (const [key, val] of Object.entries(cells)) {
+    if (isCellEmpty(val)) continue;
+    const { r, c } = parseCellKey(key);
+    const nr = r + shiftR;
+    const nc = c + shiftC;
+    if (nr >= 0 && nr <= maxR && nc >= 0 && nc <= maxC) {
+      nextCells[cellKey(nr, nc)] = val;
+    }
+  }
+
+  return {
+    width: newWidth,
+    height: newHeight,
+    cells: nextCells,
+    applied,
+  };
 }

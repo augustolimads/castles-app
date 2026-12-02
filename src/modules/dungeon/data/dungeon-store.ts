@@ -12,8 +12,10 @@ import {
 } from "@/modules/compendium-v2/data/client-fetch";
 import {
   applyPatchToCells,
+  clampDungeonDimensions,
   computeAutoWallPatch,
   computeDividerPatch,
+  expandMapGrid,
   resizeMapCells,
 } from "../domain/grid-ops";
 import { DUNGEON_THEMES } from "../domain/themes";
@@ -22,6 +24,7 @@ import {
   cellKey,
   type DungeonMap,
   type DungeonThemeId,
+  type GridExpansionDelta,
   generateDungeonId,
 } from "../domain/types";
 import { generateDungeonThumbnail } from "../engine/renderer";
@@ -82,6 +85,10 @@ interface DungeonStoreState {
     >,
   ) => void;
   resizeMap: (id: string, width: number, height: number) => void;
+  expandMap: (
+    id: string,
+    delta: GridExpansionDelta,
+  ) => { north: number; south: number; east: number; west: number } | null;
   clearMap: (id: string) => void;
   applyPatch: (id: string, patch: CellPatch) => void;
   undo: (id: string) => string[];
@@ -557,14 +564,15 @@ export const useDungeonStore = create<DungeonStoreState>()(
         const id = generateDungeonId();
         const themeDef = DUNGEON_THEMES[theme] ?? DUNGEON_THEMES.crosshatch;
 
+        const dims = clampDungeonDimensions(width, height);
         let map: DungeonMap = {
           id,
           name: name.trim() || "Nova Masmorra",
           description: description.trim(),
           ownerId,
           ownerName,
-          width: Math.max(8, Math.min(80, Math.round(width))),
-          height: Math.max(8, Math.min(80, Math.round(height))),
+          width: dims.width,
+          height: dims.height,
           theme,
           showGrid: !themeDef.hideGridByDefault,
           gridSizeFt: 5,
@@ -634,14 +642,18 @@ export const useDungeonStore = create<DungeonStoreState>()(
         const id = generateDungeonId();
         const theme: DungeonThemeId =
           raw.theme && raw.theme in DUNGEON_THEMES ? raw.theme : "crosshatch";
+        const dims = clampDungeonDimensions(
+          Number(raw.width) || 32,
+          Number(raw.height) || 24,
+        );
         const imported: DungeonMap = {
           id,
           name: String(raw.name || "Mapa Importado").trim(),
           description: String(raw.description || ""),
           ownerId,
           ownerName,
-          width: Math.max(8, Math.min(80, Number(raw.width) || 32)),
-          height: Math.max(8, Math.min(80, Number(raw.height) || 24)),
+          width: dims.width,
+          height: dims.height,
           theme,
           showGrid: raw.showGrid !== false,
           gridSizeFt: Math.max(1, Math.min(100, Number(raw.gridSizeFt) || 5)),
@@ -701,8 +713,10 @@ export const useDungeonStore = create<DungeonStoreState>()(
         const existing = get().maps[id];
         if (!existing) return;
 
-        const clampedW = Math.max(8, Math.min(80, Math.round(width)));
-        const clampedH = Math.max(8, Math.min(80, Math.round(height)));
+        const { width: clampedW, height: clampedH } = clampDungeonDimensions(
+          width,
+          height,
+        );
         const nextCells = resizeMapCells(existing.cells, clampedW, clampedH);
         const updated: DungeonMap = {
           ...existing,
@@ -727,6 +741,52 @@ export const useDungeonStore = create<DungeonStoreState>()(
         }));
 
         scheduleSync();
+      },
+
+      expandMap: (id, delta) => {
+        const existing = get().maps[id];
+        if (!existing) return null;
+
+        const result = expandMapGrid(
+          existing.cells,
+          existing.width,
+          existing.height,
+          delta,
+        );
+        const { applied } = result;
+        if (
+          applied.north === 0 &&
+          applied.south === 0 &&
+          applied.east === 0 &&
+          applied.west === 0
+        ) {
+          return applied;
+        }
+
+        const updated: DungeonMap = {
+          ...existing,
+          width: result.width,
+          height: result.height,
+          cells: result.cells,
+          updatedAt: new Date().toISOString(),
+        };
+        updated.thumbnail = generateDungeonThumbnail(updated);
+        historyByMap.delete(id);
+
+        set((state) => ({
+          maps: { ...state.maps, [id]: updated },
+          pendingUpsertIds: state.cacheUid
+            ? Array.from(new Set([...state.pendingUpsertIds, id]))
+            : state.pendingUpsertIds,
+          syncStatus: state.cacheUid
+            ? isOnline()
+              ? "pending"
+              : "offline"
+            : state.syncStatus,
+        }));
+
+        scheduleSync();
+        return applied;
       },
 
       clearMap: (id) => {

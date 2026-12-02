@@ -2,7 +2,10 @@
 
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Check,
   CloudOff,
   CloudUpload,
@@ -59,14 +62,19 @@ import {
   copySelectionCells,
   deleteSelectionCells,
   pasteSelectionCells,
+  previewGridExpansion,
 } from "../domain/grid-ops";
 import { DUNGEON_THEME_LIST, DUNGEON_THEMES } from "../domain/themes";
-import type {
-  CellData,
-  DungeonMap,
-  DungeonThemeId,
-  RectSelection,
-  Rotation,
+import {
+  type CellData,
+  type DungeonMap,
+  type DungeonThemeId,
+  type GridExpansionDelta,
+  MAX_DUNGEON_AREA,
+  MAX_DUNGEON_DIM,
+  MIN_DUNGEON_DIM,
+  type RectSelection,
+  type Rotation,
 } from "../domain/types";
 import { exportDungeonToPngDataUrl } from "../engine/renderer";
 import { DungeonCanvas } from "./dungeon-canvas";
@@ -109,7 +117,7 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
   const applyPatch = useDungeonStore((state) => state.applyPatch);
   const undo = useDungeonStore((state) => state.undo);
   const redo = useDungeonStore((state) => state.redo);
-  const resizeMap = useDungeonStore((state) => state.resizeMap);
+  const expandMap = useDungeonStore((state) => state.expandMap);
   const clearMap = useDungeonStore((state) => state.clearMap);
   const deleteMap = useDungeonStore((state) => state.deleteMap);
   const refreshThumbnail = useDungeonStore((state) => state.refreshThumbnail);
@@ -135,8 +143,12 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
   } | null>(null);
 
   const [isResizeOpen, setIsResizeOpen] = useState(false);
-  const [resizeW, setResizeW] = useState("32");
-  const [resizeH, setResizeH] = useState("24");
+  const [expandDelta, setExpandDelta] = useState({
+    north: 0,
+    south: 0,
+    east: 0,
+    west: 0,
+  });
 
   useEffect(() => {
     if (!initialized) return;
@@ -567,10 +579,24 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
                 onClick={() =>
                   updateMapMeta(activeMap.id, { showGrid: !activeMap.showGrid })
                 }
-                title="Mostrar / ocultar grade"
+                title="Mostrar / ocultar grade (5ft e destaque 10ft)"
                 className="h-8 w-8 cursor-pointer"
               >
                 <Grid3x3 className="h-4 w-4" />
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => {
+                  setExpandDelta({ north: 0, south: 0, east: 0, west: 0 });
+                  setIsResizeOpen(true);
+                }}
+                title="Expandir ou redimensionar o grid (N/S/L/O)"
+                className="h-8 w-8 cursor-pointer"
+              >
+                <Maximize2 className="h-4 w-4" />
               </Button>
 
               <Button
@@ -704,14 +730,14 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => {
-                      setResizeW(String(activeMap.width));
-                      setResizeH(String(activeMap.height));
+                      setExpandDelta({ north: 0, south: 0, east: 0, west: 0 });
                       setIsResizeOpen(true);
                     }}
                     className="cursor-pointer"
                   >
                     <Maximize2 className="h-4 w-4 mr-2" />
-                    Redimensionar ({activeMap.width}×{activeMap.height})
+                    Expandir / Redimensionar ({activeMap.width}×
+                    {activeMap.height})
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => {
@@ -778,16 +804,72 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
         onZoomChange={setZoom}
         onSelectionChange={setSelection}
         onApplyPatch={(patch) => applyPatch(activeMap.id, patch)}
+        onExpandMap={
+          isOwner
+            ? (delta: GridExpansionDelta) => {
+                const preview = previewGridExpansion(
+                  activeMap.width,
+                  activeMap.height,
+                  delta,
+                );
+                const applied = expandMap(activeMap.id, delta);
+                if (!applied) return null;
+                if (
+                  applied.north === 0 &&
+                  applied.south === 0 &&
+                  applied.east === 0 &&
+                  applied.west === 0
+                ) {
+                  toast.info(
+                    `Limite máximo do grid atingido (${MAX_DUNGEON_DIM} por lado / ${MAX_DUNGEON_AREA.toLocaleString("pt-BR")} quadrados).`,
+                  );
+                  return applied;
+                }
+                setSelection(null);
+                if (preview.clamped) {
+                  toast.info(
+                    `Grid expandido para ${preview.width}×${preview.height} (limite máximo seguro atingido).`,
+                  );
+                } else {
+                  toast.success(
+                    `Grid atualizado para ${preview.width}×${preview.height} quadrados!`,
+                  );
+                }
+                return applied;
+              }
+            : undefined
+        }
         onHoverCoordChange={setHoverCoord}
       />
 
       {/* Barra de status inferior */}
       <footer className="flex items-center justify-between border-t bg-card px-3 py-1 text-[11px] text-muted-foreground">
         <div className="flex items-center gap-3">
-          <span>
-            Tamanho: {activeMap.width} × {activeMap.height} quadrados (
-            {activeMap.gridSizeFt}ft)
-          </span>
+          {isOwner ? (
+            <button
+              type="button"
+              onClick={() => {
+                setExpandDelta({ north: 0, south: 0, east: 0, west: 0 });
+                setIsResizeOpen(true);
+              }}
+              className="hover:text-foreground underline-offset-2 hover:underline cursor-pointer"
+              title="Clique para expandir ou redimensionar o grid"
+            >
+              Tamanho: {activeMap.width} × {activeMap.height} quadrados (
+              {activeMap.gridSizeFt === 5
+                ? "5ft • destaque 10ft"
+                : `${activeMap.gridSizeFt}ft`}
+              )
+            </button>
+          ) : (
+            <span>
+              Tamanho: {activeMap.width} × {activeMap.height} quadrados (
+              {activeMap.gridSizeFt === 5
+                ? "5ft • destaque 10ft"
+                : `${activeMap.gridSizeFt}ft`}
+              )
+            </span>
+          )}
           {hoverCoord && (
             <span className="tabular-nums">
               Cursor: ({hoverCoord.col}, {hoverCoord.row})
@@ -802,64 +884,218 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
         </div>
       </footer>
 
-      {/* Modal de redimensionamento */}
-      <Dialog open={isResizeOpen} onOpenChange={setIsResizeOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Redimensionar Mapa</DialogTitle>
-            <DialogDescription>
-              Defina a largura e altura em quadrados táticos (mín. 8, máx. 80).
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid grid-cols-2 gap-3 py-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="resize-width">Largura</Label>
-              <Input
-                id="resize-width"
-                type="number"
-                min={8}
-                max={80}
-                value={resizeW}
-                onChange={(e) => setResizeW(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="resize-height">Altura</Label>
-              <Input
-                id="resize-height"
-                type="number"
-                min={8}
-                max={80}
-                value={resizeH}
-                onChange={(e) => setResizeH(e.target.value)}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsResizeOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                resizeMap(
-                  activeMap.id,
-                  Number(resizeW) || activeMap.width,
-                  Number(resizeH) || activeMap.height,
-                );
-                setIsResizeOpen(false);
-                toast.success("Dimensões atualizadas!");
-              }}
-            >
-              Aplicar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Modal de expansão e redimensionamento direcional */}
+      {(() => {
+        const preview = previewGridExpansion(
+          activeMap.width,
+          activeMap.height,
+          expandDelta,
+        );
+        const nextArea = preview.width * preview.height;
+        const areaPct = Math.min(
+          100,
+          Math.round((nextArea / MAX_DUNGEON_AREA) * 100),
+        );
+        const hasEffectiveChange =
+          preview.applied.north !== 0 ||
+          preview.applied.south !== 0 ||
+          preview.applied.east !== 0 ||
+          preview.applied.west !== 0;
+        const hasRequestedTrim =
+          expandDelta.north < 0 ||
+          expandDelta.south < 0 ||
+          expandDelta.east < 0 ||
+          expandDelta.west < 0;
+        const hasAnyInput =
+          expandDelta.north !== 0 ||
+          expandDelta.south !== 0 ||
+          expandDelta.east !== 0 ||
+          expandDelta.west !== 0;
+
+        const directionConfig = [
+          {
+            key: "north" as const,
+            label: "Norte",
+            icon: ArrowUp,
+          },
+          {
+            key: "south" as const,
+            label: "Sul",
+            icon: ArrowDown,
+          },
+          {
+            key: "west" as const,
+            label: "Oeste",
+            icon: ArrowLeft,
+          },
+          {
+            key: "east" as const,
+            label: "Leste",
+            icon: ArrowRight,
+          },
+        ];
+
+        const bumpDir = (
+          key: "north" | "south" | "east" | "west",
+          amount: number,
+        ) => {
+          setExpandDelta((prev) => ({
+            ...prev,
+            [key]: prev[key] + amount,
+          }));
+        };
+
+        return (
+          <Dialog open={isResizeOpen} onOpenChange={setIsResizeOpen}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Expandir / Redimensionar Grid</DialogTitle>
+                <DialogDescription>
+                  Adicione ou remova quadrados em qualquer direção sem perder o
+                  desenho existente. Limite seguro: {MIN_DUNGEON_DIM} a{" "}
+                  {MAX_DUNGEON_DIM} por lado (máx.{" "}
+                  {MAX_DUNGEON_AREA.toLocaleString("pt-BR")} quadrados).
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="grid grid-cols-2 gap-2.5 py-1">
+                {directionConfig.map(({ key, label, icon: Icon }) => {
+                  const val = expandDelta[key];
+                  return (
+                    <div
+                      key={key}
+                      className="rounded-lg border bg-muted/30 p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Label
+                          htmlFor={`expand-${key}`}
+                          className="flex items-center gap-1.5 text-xs font-semibold"
+                        >
+                          <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+                          {label}
+                        </Label>
+                        <span className="text-[11px] tabular-nums text-muted-foreground">
+                          {val > 0 ? `+${val}` : val} qd
+                        </span>
+                      </div>
+                      <Input
+                        id={`expand-${key}`}
+                        type="number"
+                        step={2}
+                        value={val}
+                        onChange={(e) => {
+                          const parsed = Number.parseInt(e.target.value, 10);
+                          setExpandDelta((prev) => ({
+                            ...prev,
+                            [key]: Number.isNaN(parsed) ? 0 : parsed,
+                          }));
+                        }}
+                        className="h-8 text-xs tabular-nums bg-background"
+                      />
+                      <div className="flex items-center gap-1">
+                        {[-2, 2, 4, 10].map((step) => (
+                          <Button
+                            key={step}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => bumpDir(key, step)}
+                            className="h-6 flex-1 px-1 text-[11px] tabular-nums cursor-pointer"
+                          >
+                            {step > 0 ? `+${step}` : step}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-lg border bg-card p-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Novo tamanho</span>
+                  <span className="font-semibold tabular-nums">
+                    {preview.width} × {preview.height} qd (
+                    {preview.width * activeMap.gridSizeFt}ft ×{" "}
+                    {preview.height * activeMap.gridSizeFt}ft)
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>Uso do limite de área</span>
+                    <span className="tabular-nums">
+                      {nextArea.toLocaleString("pt-BR")} /{" "}
+                      {MAX_DUNGEON_AREA.toLocaleString("pt-BR")} ({areaPct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={`h-full transition-all ${
+                        areaPct >= 95
+                          ? "bg-destructive"
+                          : areaPct >= 75
+                            ? "bg-amber-500"
+                            : "bg-primary"
+                      }`}
+                      style={{ width: `${areaPct}%` }}
+                    />
+                  </div>
+                </div>
+                {preview.clamped && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                    Ajustado automaticamente para respeitar o limite seguro de{" "}
+                    {MAX_DUNGEON_DIM} por lado e{" "}
+                    {MAX_DUNGEON_AREA.toLocaleString("pt-BR")} quadrados.
+                  </p>
+                )}
+                {hasRequestedTrim && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Valores negativos recortam células fora das novas bordas.
+                  </p>
+                )}
+              </div>
+
+              <DialogFooter className="gap-2 sm:gap-0">
+                {hasAnyInput && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setExpandDelta({ north: 0, south: 0, east: 0, west: 0 })
+                    }
+                    className="sm:mr-auto cursor-pointer"
+                  >
+                    Zerar
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsResizeOpen(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!hasEffectiveChange}
+                  onClick={() => {
+                    const applied = expandMap(activeMap.id, expandDelta);
+                    setIsResizeOpen(false);
+                    if (!applied) return;
+                    setSelection(null);
+                    toast.success(
+                      `Grid atualizado para ${preview.width} × ${preview.height} quadrados!`,
+                    );
+                  }}
+                >
+                  Aplicar
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
     </div>
   );
 }

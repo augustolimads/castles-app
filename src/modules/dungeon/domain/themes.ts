@@ -8,9 +8,9 @@ export interface DungeonTheme {
   background: string;
   /** Cor padrão do piso ao criar salas com Parede Automática */
   defaultFloor: string;
-  /** Cor da grade tática */
+  /** Cor da grade tática (5ft) */
   gridLine: string;
-  /** Cor da grade a cada 5 quadrados (opcional) */
+  /** Cor destacada da grade a cada 10ft (2 quadrados) */
   gridMajorLine: string;
   /** Cor das paredes */
   wallColor: string;
@@ -39,8 +39,8 @@ export const DUNGEON_THEMES: Record<DungeonThemeId, DungeonTheme> = {
     description: "Estilo OSR / Dyson clássico com hachura cruzada nas bordas",
     background: "#f8f7f3",
     defaultFloor: "#ffffff",
-    gridLine: "rgba(100, 116, 139, 0.25)",
-    gridMajorLine: "rgba(71, 85, 105, 0.35)",
+    gridLine: "rgba(100, 116, 139, 0.22)",
+    gridMajorLine: "rgba(30, 41, 59, 0.52)",
     wallColor: "#1c1917",
     doorFill: "#ffffff",
     doorStroke: "#1c1917",
@@ -58,8 +58,8 @@ export const DUNGEON_THEMES: Record<DungeonThemeId, DungeonTheme> = {
     description: "Papel milimetrado azul clássico de RPG",
     background: "#f0f7ff",
     defaultFloor: "#ffffff",
-    gridLine: "rgba(59, 130, 246, 0.28)",
-    gridMajorLine: "rgba(37, 99, 235, 0.45)",
+    gridLine: "rgba(59, 130, 246, 0.24)",
+    gridMajorLine: "rgba(29, 78, 216, 0.58)",
     wallColor: "#1e3a8a",
     doorFill: "#ffffff",
     doorStroke: "#1e3a8a",
@@ -77,8 +77,8 @@ export const DUNGEON_THEMES: Record<DungeonThemeId, DungeonTheme> = {
     description: "Azul clássico de módulos antigos com traços brancos",
     background: "#1c4d82",
     defaultFloor: "#2765a6",
-    gridLine: "rgba(255, 255, 255, 0.22)",
-    gridMajorLine: "rgba(255, 255, 255, 0.38)",
+    gridLine: "rgba(255, 255, 255, 0.2)",
+    gridMajorLine: "rgba(255, 255, 255, 0.5)",
     wallColor: "#f8fafc",
     doorFill: "#1c4d82",
     doorStroke: "#f8fafc",
@@ -96,8 +96,8 @@ export const DUNGEON_THEMES: Record<DungeonThemeId, DungeonTheme> = {
     description: "Papel envelhecido com tinta sépia",
     background: "#e7d8be",
     defaultFloor: "#f5ebd6",
-    gridLine: "rgba(120, 82, 48, 0.22)",
-    gridMajorLine: "rgba(120, 82, 48, 0.38)",
+    gridLine: "rgba(120, 82, 48, 0.2)",
+    gridMajorLine: "rgba(68, 40, 21, 0.52)",
     wallColor: "#442815",
     doorFill: "#f5ebd6",
     doorStroke: "#442815",
@@ -115,8 +115,8 @@ export const DUNGEON_THEMES: Record<DungeonThemeId, DungeonTheme> = {
     description: "Tema noturno confortável para sessões longas",
     background: "#12151c",
     defaultFloor: "#1e2430",
-    gridLine: "rgba(148, 163, 184, 0.16)",
-    gridMajorLine: "rgba(148, 163, 184, 0.3)",
+    gridLine: "rgba(148, 163, 184, 0.14)",
+    gridMajorLine: "rgba(203, 213, 225, 0.38)",
     wallColor: "#e2e8f0",
     doorFill: "#1e2430",
     doorStroke: "#e2e8f0",
@@ -135,7 +135,7 @@ export const DUNGEON_THEMES: Record<DungeonThemeId, DungeonTheme> = {
     background: "#f4f4f5",
     defaultFloor: "#ffffff",
     gridLine: "rgba(0, 0, 0, 0.08)",
-    gridMajorLine: "rgba(0, 0, 0, 0.14)",
+    gridMajorLine: "rgba(0, 0, 0, 0.22)",
     wallColor: "#18181b",
     doorFill: "#ffffff",
     doorStroke: "#18181b",

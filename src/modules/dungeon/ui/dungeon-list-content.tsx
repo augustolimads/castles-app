@@ -43,7 +43,13 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/modules/auth/use-auth";
 import { useDungeonStore } from "../data/dungeon-store";
 import { DUNGEON_THEME_LIST, DUNGEON_THEMES } from "../domain/themes";
-import type { DungeonMap, DungeonThemeId } from "../domain/types";
+import {
+  type DungeonMap,
+  type DungeonThemeId,
+  MAX_DUNGEON_AREA,
+  MAX_DUNGEON_DIM,
+  MIN_DUNGEON_DIM,
+} from "../domain/types";
 import { exportDungeonToPngDataUrl } from "../engine/renderer";
 
 const SIZE_PRESETS = [
@@ -481,8 +487,8 @@ export function DungeonListContent() {
                   <Input
                     id="dungeon-width"
                     type="number"
-                    min={8}
-                    max={80}
+                    min={MIN_DUNGEON_DIM}
+                    max={MAX_DUNGEON_DIM}
                     value={newWidth}
                     onChange={(e) => setNewWidth(Number(e.target.value) || 32)}
                   />
@@ -494,13 +500,18 @@ export function DungeonListContent() {
                   <Input
                     id="dungeon-height"
                     type="number"
-                    min={8}
-                    max={80}
+                    min={MIN_DUNGEON_DIM}
+                    max={MAX_DUNGEON_DIM}
                     value={newHeight}
                     onChange={(e) => setNewHeight(Number(e.target.value) || 24)}
                   />
                 </div>
               </div>
+              <p className="text-[11px] text-muted-foreground">
+                Até {MAX_DUNGEON_DIM} por lado (máx.{" "}
+                {MAX_DUNGEON_AREA.toLocaleString("pt-BR")} quadrados). Você
+                também pode expandir para N/S/L/O depois no editor.
+              </p>
             </div>
 
             <div className="space-y-2">

@@ -1,3 +1,14 @@
+export const MIN_DUNGEON_DIM = 8;
+export const MAX_DUNGEON_DIM = 120;
+export const MAX_DUNGEON_AREA = 10_000;
+
+export interface GridExpansionDelta {
+  north?: number;
+  south?: number;
+  east?: number;
+  west?: number;
+}
+
 export type DungeonThemeId =
   | "crosshatch"
   | "graph-paper"

@@ -1,5 +1,6 @@
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import type { ServerAuthUser } from "@/lib/firebase/server-auth";
+import { clampDungeonDimensions } from "../domain/grid-ops";
 import { DUNGEON_THEMES } from "../domain/themes";
 import {
   type CellData,
@@ -19,10 +20,10 @@ function isValidTheme(value: unknown): value is DungeonThemeId {
   return typeof value === "string" && value in DUNGEON_THEMES;
 }
 
-function clampDim(value: unknown, fallback: number): number {
+function parseDim(value: unknown, fallback: number): number {
   const num = Number(value);
-  if (Number.isNaN(num)) return fallback;
-  return Math.max(8, Math.min(80, Math.round(num)));
+  if (!Number.isFinite(num)) return fallback;
+  return Math.round(num);
 }
 
 function sanitizeCells(raw: unknown): Record<string, CellData> {
@@ -44,14 +45,18 @@ export function sanitizeDungeonDoc(
   raw: Record<string, unknown>,
 ): DungeonMap {
   const nowIso = new Date().toISOString();
+  const { width, height } = clampDungeonDimensions(
+    parseDim(raw.width, 32),
+    parseDim(raw.height, 24),
+  );
   return {
     id,
     name: String(raw.name ?? "Mapa sem nome").trim() || "Mapa sem nome",
     description: String(raw.description ?? ""),
     ownerId: typeof raw.ownerId === "string" ? raw.ownerId : null,
     ownerName: typeof raw.ownerName === "string" ? raw.ownerName : null,
-    width: clampDim(raw.width, 32),
-    height: clampDim(raw.height, 24),
+    width,
+    height,
     theme: isValidTheme(raw.theme) ? raw.theme : "crosshatch",
     showGrid: raw.showGrid !== false,
     gridSizeFt: Math.max(1, Math.min(100, Number(raw.gridSizeFt) || 5)),

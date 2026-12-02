@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,7 +19,10 @@ import {
   cellKey,
   type DungeonMap,
   type GridCoord,
+  type GridExpansionDelta,
   isCellEmpty,
+  MAX_DUNGEON_AREA,
+  MAX_DUNGEON_DIM,
   type RectSelection,
 } from "../domain/types";
 import { renderDungeonMap } from "../engine/renderer";
@@ -35,10 +39,14 @@ interface DungeonCanvasProps {
   onZoomChange: (nextZoom: number) => void;
   onSelectionChange: (sel: RectSelection | null) => void;
   onApplyPatch: (patch: CellPatch) => void;
+  onExpandMap?: (
+    delta: GridExpansionDelta,
+  ) => { north: number; south: number; east: number; west: number } | null;
   onHoverCoordChange?: (coord: { col: number; row: number } | null) => void;
 }
 
 const BASE_CELL_SIZE = 32;
+const QUICK_EXPAND_STEP = 4;
 
 export function DungeonCanvas({
   map,
@@ -51,6 +59,7 @@ export function DungeonCanvas({
   onZoomChange,
   onSelectionChange,
   onApplyPatch,
+  onExpandMap,
   onHoverCoordChange,
 }: DungeonCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -570,20 +579,26 @@ export function DungeonCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const dpr =
+    const rawDpr =
       typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
     const widthPx = map.width * cellSize;
     const heightPx = map.height * cellSize;
+    const maxCanvasPx = 8192;
+    const effectiveDpr = Math.min(
+      rawDpr,
+      2,
+      maxCanvasPx / Math.max(1, widthPx, heightPx),
+    );
 
-    canvas.width = Math.round(widthPx * dpr);
-    canvas.height = Math.round(heightPx * dpr);
+    canvas.width = Math.max(1, Math.round(widthPx * effectiveDpr));
+    canvas.height = Math.max(1, Math.round(heightPx * effectiveDpr));
     canvas.style.width = `${widthPx}px`;
     canvas.style.height = `${heightPx}px`;
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(effectiveDpr, 0, 0, effectiveDpr, 0, 0);
 
     let previewPrimaryCells: GridCoord[] | undefined;
     if (dragStart && dragCurrent) {
@@ -640,6 +655,38 @@ export function DungeonCanvas({
     flashKeys,
   ]);
 
+  const canExpandVertical =
+    map.height < MAX_DUNGEON_DIM &&
+    map.width * (map.height + 1) <= MAX_DUNGEON_AREA;
+  const canExpandHorizontal =
+    map.width < MAX_DUNGEON_DIM &&
+    (map.width + 1) * map.height <= MAX_DUNGEON_AREA;
+
+  const handleQuickExpand = (delta: GridExpansionDelta) => {
+    if (!onExpandMap) return;
+    const applied = onExpandMap(delta);
+    if (!applied) return;
+    if (applied.north !== 0 || applied.west !== 0) {
+      setPan((prev) => ({
+        x:
+          applied.west > 0
+            ? Math.max(40, prev.x - applied.west * cellSize)
+            : prev.x - applied.west * cellSize,
+        y:
+          applied.north > 0
+            ? Math.max(40, prev.y - applied.north * cellSize)
+            : prev.y - applied.north * cellSize,
+      }));
+    }
+  };
+
+  const stopCanvasPointer = (e: React.MouseEvent) => {
+    e.stopPropagation();
+  };
+
+  const edgeExpandBtnClass =
+    "absolute z-20 inline-flex items-center gap-1 rounded-md border bg-card/95 px-2 py-1 text-[11px] font-medium text-foreground shadow-sm backdrop-blur transition hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-40 cursor-pointer whitespace-nowrap";
+
   return (
     <div
       ref={containerRef}
@@ -672,6 +719,86 @@ export function DungeonCanvas({
         }}
       >
         <canvas ref={canvasRef} className="block" />
+
+        {!readOnly && onExpandMap && (
+          <>
+            <button
+              type="button"
+              disabled={!canExpandVertical}
+              onMouseDown={stopCanvasPointer}
+              onMouseMove={stopCanvasPointer}
+              onMouseUp={stopCanvasPointer}
+              onClick={() => handleQuickExpand({ north: QUICK_EXPAND_STEP })}
+              title={
+                canExpandVertical
+                  ? `Expandir +${QUICK_EXPAND_STEP} quadrados (${QUICK_EXPAND_STEP * map.gridSizeFt}ft) para o Norte`
+                  : "Limite máximo do grid atingido"
+              }
+              aria-label="Expandir grid para o Norte"
+              className={`${edgeExpandBtnClass} -top-2 left-1/2 -translate-x-1/2 -translate-y-full`}
+            >
+              <Plus className="h-3 w-3" />
+              Norte
+            </button>
+
+            <button
+              type="button"
+              disabled={!canExpandVertical}
+              onMouseDown={stopCanvasPointer}
+              onMouseMove={stopCanvasPointer}
+              onMouseUp={stopCanvasPointer}
+              onClick={() => handleQuickExpand({ south: QUICK_EXPAND_STEP })}
+              title={
+                canExpandVertical
+                  ? `Expandir +${QUICK_EXPAND_STEP} quadrados (${QUICK_EXPAND_STEP * map.gridSizeFt}ft) para o Sul`
+                  : "Limite máximo do grid atingido"
+              }
+              aria-label="Expandir grid para o Sul"
+              className={`${edgeExpandBtnClass} -bottom-2 left-1/2 -translate-x-1/2 translate-y-full`}
+            >
+              <Plus className="h-3 w-3" />
+              Sul
+            </button>
+
+            <button
+              type="button"
+              disabled={!canExpandHorizontal}
+              onMouseDown={stopCanvasPointer}
+              onMouseMove={stopCanvasPointer}
+              onMouseUp={stopCanvasPointer}
+              onClick={() => handleQuickExpand({ west: QUICK_EXPAND_STEP })}
+              title={
+                canExpandHorizontal
+                  ? `Expandir +${QUICK_EXPAND_STEP} quadrados (${QUICK_EXPAND_STEP * map.gridSizeFt}ft) para o Oeste`
+                  : "Limite máximo do grid atingido"
+              }
+              aria-label="Expandir grid para o Oeste"
+              className={`${edgeExpandBtnClass} top-1/2 -left-2 -translate-x-full -translate-y-1/2`}
+            >
+              <Plus className="h-3 w-3" />
+              Oeste
+            </button>
+
+            <button
+              type="button"
+              disabled={!canExpandHorizontal}
+              onMouseDown={stopCanvasPointer}
+              onMouseMove={stopCanvasPointer}
+              onMouseUp={stopCanvasPointer}
+              onClick={() => handleQuickExpand({ east: QUICK_EXPAND_STEP })}
+              title={
+                canExpandHorizontal
+                  ? `Expandir +${QUICK_EXPAND_STEP} quadrados (${QUICK_EXPAND_STEP * map.gridSizeFt}ft) para o Leste`
+                  : "Limite máximo do grid atingido"
+              }
+              aria-label="Expandir grid para o Leste"
+              className={`${edgeExpandBtnClass} top-1/2 -right-2 translate-x-full -translate-y-1/2`}
+            >
+              <Plus className="h-3 w-3" />
+              Leste
+            </button>
+          </>
+        )}
       </div>
 
       {/* Input inline para ferramenta de Texto */}
