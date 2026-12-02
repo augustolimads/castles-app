@@ -25,7 +25,12 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { resolveThumbnailSrc } from "@/modules/compendium-v2/domain/types";
 import { saveCartKit } from "@/modules/itens/kits";
-import { useCart } from "@/modules/itens/use-cart";
+import {
+  applyPriceMultiplier,
+  formatGoldAmount,
+  splitGoldCoins,
+  useCart,
+} from "@/modules/itens/use-cart";
 import { useCharacterCartCheckout } from "@/modules/itens/use-character-cart-checkout";
 
 export function CartSidebar() {
@@ -35,10 +40,18 @@ export function CartSidebar() {
     removeItem,
     updateQuantity,
     clearCart,
+    priceMultiplier,
+    baseTotalGold,
     totalGold,
     totalEV,
     totalItems,
   } = useCart();
+  const hasCustomMultiplier = priceMultiplier !== 1;
+  const totalCoins = splitGoldCoins(totalGold);
+  const priceAccentClass =
+    priceMultiplier < 1
+      ? "text-emerald-600 dark:text-emerald-400"
+      : "text-amber-600 dark:text-amber-400";
   const { linkedCharacter, purchaseForLinkedCharacter } =
     useCharacterCartCheckout();
   const [availableGoldInput, setAvailableGoldInput] = useState("");
@@ -85,11 +98,19 @@ export function CartSidebar() {
           <div className="flex items-center gap-2 mb-4">
             <ShoppingBasket size={20} />
             <h3 className="font-semibold">Carrinho de Compras</h3>
-            {totalItems > 0 && (
-              <Badge variant="secondary" className="ml-auto">
-                {totalItems}
-              </Badge>
-            )}
+            <div className="ml-auto flex items-center gap-1.5">
+              {hasCustomMultiplier && (
+                <Badge
+                  variant="outline"
+                  className="font-mono text-[11px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                >
+                  {Number(priceMultiplier.toFixed(4))}x
+                </Badge>
+              )}
+              {totalItems > 0 && (
+                <Badge variant="secondary">{totalItems}</Badge>
+              )}
+            </div>
           </div>
 
           <div className="max-h-96 overflow-auto">
@@ -146,15 +167,38 @@ export function CartSidebar() {
                         )}
 
                         <div className="flex items-center justify-between mt-2">
-                          <div className="flex gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
                             {(item.gold || 0) > 0 && (
-                              <div className="flex items-center gap-1 text-amber-600">
-                                <CircleDollarSignIcon size={10} />
-                                <span>{item.gold}</span>
+                              <div className="flex items-center gap-1">
+                                <CircleDollarSignIcon
+                                  size={10}
+                                  className="text-amber-500 shrink-0"
+                                />
+                                {hasCustomMultiplier ? (
+                                  <span className="flex items-baseline gap-1 tabular-nums">
+                                    <span className="text-muted-foreground line-through">
+                                      {formatGoldAmount(item.gold)}
+                                    </span>
+                                    <span
+                                      className={`font-semibold ${priceAccentClass}`}
+                                    >
+                                      {formatGoldAmount(
+                                        applyPriceMultiplier(
+                                          item.gold,
+                                          priceMultiplier,
+                                        ),
+                                      )}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="text-amber-600 dark:text-amber-400 tabular-nums">
+                                    {formatGoldAmount(item.gold)}
+                                  </span>
+                                )}
                               </div>
                             )}
                             {(item.ev || 0) > 0 && (
-                              <div className="flex items-center gap-1 text-blue-600">
+                              <div className="flex items-center gap-1 text-blue-600 dark:text-blue-400">
                                 <WeightIcon size={10} />
                                 <span>{item.ev}</span>
                               </div>
@@ -198,6 +242,22 @@ export function CartSidebar() {
           {items.length > 0 && (
             <div className="mt-4 pt-4 border-t">
               <div className="space-y-2 text-sm">
+                {hasCustomMultiplier && baseTotalGold > 0 && (
+                  <div className="flex justify-between items-center text-xs rounded-md border bg-muted/40 px-2.5 py-1.5">
+                    <span className="text-muted-foreground">
+                      Original ({Number(priceMultiplier.toFixed(4))}x):
+                    </span>
+                    <span className="flex items-baseline gap-1.5 tabular-nums">
+                      <span className="text-muted-foreground line-through">
+                        {formatGoldAmount(baseTotalGold)} PO
+                      </span>
+                      <span className={`font-semibold ${priceAccentClass}`}>
+                        {formatGoldAmount(totalGold)} PO
+                      </span>
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex justify-between items-center">
                   <span className="flex items-center gap-1">
                     <CircleDollarSignIcon
@@ -206,8 +266,8 @@ export function CartSidebar() {
                     />
                     Total em Ouro:
                   </span>
-                  <span className="font-semibold">
-                    {Math.floor(totalGold)} PO
+                  <span className="font-semibold tabular-nums">
+                    {totalCoins.po} PO
                   </span>
                 </div>
 
@@ -216,8 +276,8 @@ export function CartSidebar() {
                     <CircleDollarSignIcon size={14} className="text-gray-500" />
                     Total em prata:
                   </span>
-                  <span className="font-semibold">
-                    {Math.floor((totalGold % 1) * 10)} PP
+                  <span className="font-semibold tabular-nums">
+                    {totalCoins.pp} PP
                   </span>
                 </div>
 
@@ -229,8 +289,8 @@ export function CartSidebar() {
                     />
                     Total em cobre:
                   </span>
-                  <span className="font-semibold">
-                    {Math.round((((totalGold % 1) * 10) % 1) * 10)} PC
+                  <span className="font-semibold tabular-nums">
+                    {totalCoins.pc} PC
                   </span>
                 </div>
 

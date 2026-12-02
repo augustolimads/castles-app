@@ -1,19 +1,34 @@
 "use client";
 
-import { Search, ShoppingBasket } from "lucide-react";
+import {
+  RotateCcw,
+  Search,
+  ShoppingBasket,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import type { ListEntity } from "@/modules/compendium-v2/domain/types";
 import {
@@ -22,6 +37,7 @@ import {
 } from "@/modules/itens/kits";
 import { CartButton } from "@/modules/itens/ui/cart-button";
 import { CartDrawer } from "@/modules/itens/ui/cart-drawer";
+import { useCart } from "@/modules/itens/use-cart";
 
 const categories = [
   { id: "alojamento", label: "Alojamentos" },
@@ -47,6 +63,21 @@ const sortOptions = [
   { id: "ev_desc", label: "EV (Maior)" },
 ];
 
+const MULTIPLIER_PRESETS = [0.5, 0.75, 1, 1.5, 2];
+
+function parseMultiplierInput(raw: string): number | null {
+  const cleaned = raw.trim().replace(/x$/i, "").replace(",", ".");
+  if (!cleaned) return null;
+  const parsed = Number(cleaned);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return parsed;
+}
+
+function formatMultiplierLabel(value: number): string {
+  const clean = Number(value.toFixed(4));
+  return `${clean}x`;
+}
+
 interface HeaderProps {
   activeView: "items" | "kits";
   onSetView: (view: "items" | "kits") => void;
@@ -57,21 +88,20 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const { priceMultiplier, setPriceMultiplier } = useCart();
 
   const currentCategory = searchParams.get("category") || "";
   const currentListTag = searchParams.get("list") || "";
   const currentSearch = searchParams.get("search") || "";
   const currentSort = searchParams.get("sort") || "";
-  const currentList = lists.find((list) => list.listTag === currentListTag);
-  const currentCategoryLabel =
-    currentCategory === "kits"
-      ? "Kits"
-      : categories.find((cat) => cat.id === currentCategory)?.label ||
-        "Categorias";
 
   // Estado local para o input de busca (para debounce)
   const [searchInputValue, setSearchInputValue] = useState(currentSearch);
   const [kitsCount, setKitsCount] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [multiplierInput, setMultiplierInput] = useState(() =>
+    formatMultiplierLabel(priceMultiplier),
+  );
   const [previousCategory, setPreviousCategory] = useState<string>(
     currentCategory !== "kits" ? currentCategory : "",
   );
@@ -80,6 +110,11 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
   useEffect(() => {
     setSearchInputValue(currentSearch);
   }, [currentSearch]);
+
+  // Sincronizar o input do multiplicador quando o menu abre ou o valor muda externamente
+  useEffect(() => {
+    setMultiplierInput(formatMultiplierLabel(priceMultiplier));
+  }, [priceMultiplier]);
 
   const updateSearchParams = useCallback(
     (updates: {
@@ -119,7 +154,7 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
 
       // Atualizar sort
       if (updates.sort !== undefined) {
-        if (updates.sort === "") {
+        if (updates.sort === "" || updates.sort === "default") {
           params.delete("sort");
         } else {
           params.set("sort", updates.sort);
@@ -140,14 +175,13 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
   useEffect(() => {
     const timeoutId = setTimeout(() => {
       if (searchInputValue !== currentSearch) {
-        // Se está digitando algo na busca, limpa os filtros de categoria e ordenação
         if (searchInputValue.trim() !== "") {
           updateSearchParams({
             search: searchInputValue,
             category: "all",
             sort: "",
           });
-          setPreviousCategory(""); // Limpa a categoria anterior também
+          setPreviousCategory("");
           if (activeView !== "items") {
             onSetView("items");
           }
@@ -203,7 +237,7 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
 
   const handleSortSelect = useCallback(
     (sortId: string) => {
-      updateSearchParams({ sort: sortId });
+      updateSearchParams({ sort: sortId === "default" ? "" : sortId });
     },
     [updateSearchParams],
   );
@@ -221,21 +255,49 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
     [activeView, onSetView, updateSearchParams],
   );
 
+  const handleMultiplierChange = (raw: string) => {
+    setMultiplierInput(raw);
+    const parsed = parseMultiplierInput(raw);
+    if (parsed !== null) {
+      setPriceMultiplier(parsed);
+    }
+  };
+
+  const handleMultiplierBlur = () => {
+    const parsed = parseMultiplierInput(multiplierInput);
+    if (parsed !== null) {
+      setPriceMultiplier(parsed);
+      setMultiplierInput(formatMultiplierLabel(parsed));
+    } else {
+      setPriceMultiplier(1);
+      setMultiplierInput("1x");
+    }
+  };
+
+  const handleSelectPreset = (preset: number) => {
+    setPriceMultiplier(preset);
+    setMultiplierInput(formatMultiplierLabel(preset));
+  };
+
   const handleClearAllFilters = useCallback(() => {
     setSearchInputValue("");
+    setPriceMultiplier(1);
+    setMultiplierInput("1x");
+    setPreviousCategory("");
     updateSearchParams({ category: "all", list: "all", search: "", sort: "" });
-  }, [updateSearchParams]);
+    if (activeView !== "items") {
+      onSetView("items");
+    }
+  }, [activeView, onSetView, setPriceMultiplier, updateSearchParams]);
 
   const handleToggleKits = useCallback(() => {
     if (activeView !== "kits") {
-      // Ativando Kits: salva categoria real atual e define category=kits
       const realCategory =
         currentCategory !== "kits" ? currentCategory : previousCategory;
       setPreviousCategory(realCategory);
       updateSearchParams({ category: "kits" });
       onSetView("kits");
     } else {
-      // Desativando Kits: restaura a última categoria
       updateSearchParams({ category: previousCategory || "all" });
       onSetView("items");
     }
@@ -261,168 +323,275 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
     };
   }, []);
 
+  const activeFiltersCount = [
+    currentCategory && currentCategory !== "all" && currentCategory !== "kits",
+    Boolean(currentListTag),
+    Boolean(currentSort),
+  ].filter(Boolean).length;
+
+  const hasCustomMultiplier = priceMultiplier !== 1;
+  const hasAnythingToClear =
+    activeFiltersCount > 0 ||
+    Boolean(currentSearch) ||
+    hasCustomMultiplier ||
+    activeView === "kits";
+
   return (
-    <header className="sticky top-2 left-0 right-0 bg-secondary py-2 px-2 border rounded-lg flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <div className="flex gap-4 md:gap-8 flex-1 items-center">
-          <SidebarTrigger variant="outline" size="lg" className="p-4" />
-          <div className="relative w-72 hidden lg:block">
+    <header className="sticky top-2 left-0 right-0 z-10 bg-secondary py-2 px-2 border rounded-lg flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
+          <SidebarTrigger
+            variant="outline"
+            size="lg"
+            className="p-4 shrink-0"
+          />
+
+          <div className="relative flex-1 max-w-md">
             <Search
-              className="absolute top-2 left-2 pointer-events-none"
-              size={20}
-              color="gray"
+              className="absolute top-2.5 left-2.5 pointer-events-none text-muted-foreground"
+              size={18}
             />
             <Input
               name="search"
-              className="w-full pl-8 bg-white"
+              className="w-full pl-9 pr-8 bg-white dark:bg-background"
               placeholder="Pesquise um item"
               value={searchInputValue}
               onChange={(e) => handleSearchChange(e.target.value)}
             />
-          </div>
-          <div className="flex gap-2 sm:gap-4 items-center flex-wrap">
-            <span className="hidden md:block">Filtros:</span>
-            <DropdownMenu>
-              <DropdownMenuTrigger className="cursor-pointer font-semibold">
-                <span className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 h-9 px-4 py-2 has-[>svg]:px-3">
-                  {currentCategoryLabel}
-                </span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuItem onClick={() => handleCategorySelect("all")}>
-                  Todas as categorias
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="xl:hidden"
-                  onClick={() => handleCategorySelect("kits")}
-                >
-                  Kits
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {categories.map((category) => (
-                  <DropdownMenuItem
-                    key={category.id}
-                    onClick={() => handleCategorySelect(category.id)}
-                  >
-                    {category.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger className="cursor-pointer font-semibold">
-                <span className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 h-9 px-4 py-2 has-[>svg]:px-3">
-                  {currentList ? `Lista: ${currentList.name}` : "Listas"}
-                </span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuLabel className="text-xs text-muted-foreground">
-                  Listas do Compendium
-                </DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => handleListSelect("all")}>
-                  Todas (sem filtro de lista)
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {lists.length === 0 ? (
-                  <DropdownMenuItem disabled>
-                    Nenhuma lista cadastrada
-                  </DropdownMenuItem>
-                ) : (
-                  lists.map((list) => (
-                    <DropdownMenuItem
-                      key={list.id}
-                      onClick={() => handleListSelect(list.listTag)}
-                    >
-                      {list.name}
-                    </DropdownMenuItem>
-                  ))
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger className="cursor-pointer font-semibold">
-                <span className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 h-9 px-4 py-2 has-[>svg]:px-3">
-                  {currentSort
-                    ? sortOptions.find((sort) => sort.id === currentSort)
-                        ?.label || "Ordenação"
-                    : "Ordenação"}
-                </span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuItem onClick={() => handleSortSelect("")}>
-                  Padrão
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {sortOptions.map((sortOption) => (
-                  <DropdownMenuItem
-                    key={sortOption.id}
-                    onClick={() => handleSortSelect(sortOption.id)}
-                  >
-                    {sortOption.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <Button
-              variant="link"
-              size="sm"
-              onClick={handleClearAllFilters}
-              className="hidden sm:inline-block h-9 px-3 cursor-pointer"
-              title="Limpar todos os filtros"
-            >
-              <span className="ml-1">Limpar</span>
-            </Button>
-
-            <div className="relative hidden xl:flex gap-4">
-              <Button
-                variant={activeView === "kits" ? "default" : "outline"}
-                size="sm"
-                onClick={handleToggleKits}
-                className="h-9 px-4"
+            {searchInputValue && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => handleSearchChange("")}
+                className="absolute top-2.5 right-2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                {activeView === "kits" ? "← Voltar" : "Kits"}
+                <X size={16} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setMenuOpen(true)}
+            className="relative h-9 gap-2 cursor-pointer"
+            title="Abrir filtros e multiplicador de preços"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            <span className="hidden sm:inline">Filtros</span>
+            {activeFiltersCount > 0 && (
+              <Badge
+                variant="secondary"
+                className="h-5 min-w-5 px-1.5 text-[11px] justify-center"
+              >
+                {activeFiltersCount}
+              </Badge>
+            )}
+            {hasCustomMultiplier && (
+              <Badge
+                variant="outline"
+                className="h-5 px-1.5 text-[11px] font-mono border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+              >
+                {formatMultiplierLabel(priceMultiplier)}
+              </Badge>
+            )}
+          </Button>
+
+          <div className="relative hidden md:flex">
+            <Button
+              type="button"
+              variant={activeView === "kits" ? "default" : "outline"}
+              size="sm"
+              onClick={handleToggleKits}
+              className="h-9 px-3.5 cursor-pointer"
+            >
+              {activeView === "kits" ? "← Voltar" : "Kits"}
+            </Button>
+            {activeView !== "kits" && kitsCount > 0 && (
+              <Badge
+                variant="destructive"
+                className="absolute -top-2 -right-2 h-5 w-5 flex items-center justify-center p-0 text-xs pointer-events-none"
+              >
+                {kitsCount}
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 xl:hidden">
+            <CartDrawer>
+              <Button
+                variant="outline"
+                title="Carrinho de compras"
+                className="cursor-pointer h-9 px-3"
+              >
+                <ShoppingBasket className="h-4 w-4" />
               </Button>
-              {activeView !== "kits" && kitsCount > 0 && (
-                <Badge
-                  variant="destructive"
-                  className="absolute -top-2 -right-2 h-5 w-5 flex items-center justify-center p-0 text-xs pointer-events-none"
-                >
-                  {kitsCount}
-                </Badge>
-              )}
+            </CartDrawer>
+            <CartButton />
+          </div>
+        </div>
+      </div>
+
+      <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Filtros e Preços</DialogTitle>
+            <DialogDescription>
+              Filtre a vitrine de itens, ajuste a ordenação e configure o
+              multiplicador de preços.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="market-filter-category">Categoria</Label>
+              <Select
+                value={currentCategory || "all"}
+                onValueChange={handleCategorySelect}
+              >
+                <SelectTrigger id="market-filter-category" className="w-full">
+                  <SelectValue placeholder="Todas as categorias" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas as categorias</SelectItem>
+                  <SelectItem value="kits">
+                    Kits salvos ({kitsCount})
+                  </SelectItem>
+                  {categories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="market-filter-list">Listas do Compendium</Label>
+              <Select
+                value={currentListTag || "all"}
+                onValueChange={handleListSelect}
+              >
+                <SelectTrigger id="market-filter-list" className="w-full">
+                  <SelectValue placeholder="Todas (sem filtro de lista)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">
+                    Todas (sem filtro de lista)
+                  </SelectItem>
+                  {lists.map((list) => (
+                    <SelectItem key={list.id} value={list.listTag}>
+                      {list.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="market-filter-sort">Ordenação</Label>
+              <Select
+                value={currentSort || "default"}
+                onValueChange={handleSortSelect}
+              >
+                <SelectTrigger id="market-filter-sort" className="w-full">
+                  <SelectValue placeholder="Padrão" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="default">Padrão</SelectItem>
+                  {sortOptions.map((sortOption) => (
+                    <SelectItem key={sortOption.id} value={sortOption.id}>
+                      {sortOption.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="market-price-multiplier">
+                  Multiplicador de preços
+                </Label>
+                {hasCustomMultiplier && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPreset(1)}
+                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Resetar (1x)
+                  </button>
+                )}
+              </div>
+
+              <Input
+                id="market-price-multiplier"
+                type="text"
+                inputMode="decimal"
+                value={multiplierInput}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => handleMultiplierChange(e.target.value)}
+                onBlur={handleMultiplierBlur}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    handleMultiplierBlur();
+                  }
+                }}
+                placeholder="1x"
+                className="font-mono"
+              />
+
+              <div className="flex flex-wrap gap-1.5">
+                {MULTIPLIER_PRESETS.map((preset) => {
+                  const active = priceMultiplier === preset;
+                  return (
+                    <Button
+                      key={preset}
+                      type="button"
+                      size="sm"
+                      variant={active ? "default" : "outline"}
+                      onClick={() => handleSelectPreset(preset)}
+                      className="h-7 px-2.5 font-mono text-xs cursor-pointer"
+                    >
+                      {preset}x
+                    </Button>
+                  );
+                })}
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                Aceita números inteiros ou decimais (ex.: <code>0.5</code>,{" "}
+                <code>1.5</code>, <code>2</code>). Aplica na vitrine e na
+                sacola.
+              </p>
             </div>
           </div>
-        </div>
-        <div className="flex items-center gap-4 xl:hidden">
-          <CartDrawer>
+
+          <DialogFooter className="flex flex-row items-center justify-between gap-2 sm:justify-between">
             <Button
+              type="button"
               variant="outline"
-              title="carrinho de compras"
+              onClick={handleClearAllFilters}
+              disabled={!hasAnythingToClear}
               className="cursor-pointer"
             >
-              <ShoppingBasket />
+              Limpar
             </Button>
-          </CartDrawer>
-          <CartButton />
-        </div>
-      </div>
-      <div className="relative w-full block lg:hidden">
-        <Search
-          className="absolute top-2 left-2 pointer-events-none"
-          size={20}
-          color="gray"
-        />
-        <Input
-          name="search"
-          className="w-full pl-8 bg-white"
-          placeholder="Pesquise um item"
-          value={searchInputValue}
-          onChange={(e) => handleSearchChange(e.target.value)}
-        />
-      </div>
+            <Button
+              type="button"
+              onClick={() => setMenuOpen(false)}
+              className="cursor-pointer"
+            >
+              Concluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }

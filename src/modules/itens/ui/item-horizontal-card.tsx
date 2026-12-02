@@ -4,7 +4,11 @@ import { useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { useCart } from "@/modules/itens/use-cart";
+import {
+  applyPriceMultiplier,
+  formatGoldAmount,
+  useCart,
+} from "@/modules/itens/use-cart";
 
 type ItemHorizontalCardProps = {
   item: {
@@ -25,11 +29,19 @@ type ItemHorizontalCardProps = {
 };
 
 export function ItemHorizontalCard({ item }: ItemHorizontalCardProps) {
-  const { addItem } = useCart();
+  const { addItem, priceMultiplier } = useCart();
 
   const handleAddToCart = useCallback(() => {
     addItem(item);
   }, [addItem, item]);
+
+  const baseGold = item.gold ?? 0;
+  const hasModifiedPrice = priceMultiplier !== 1 && baseGold > 0;
+  const modifiedGold = applyPriceMultiplier(baseGold, priceMultiplier);
+  const priceAccentClass =
+    priceMultiplier < 1
+      ? "text-emerald-600 dark:text-emerald-400"
+      : "text-amber-600 dark:text-amber-400";
 
   const imageSrc =
     item.thumbnail &&
@@ -76,12 +88,28 @@ export function ItemHorizontalCard({ item }: ItemHorizontalCardProps) {
         id="item-horizontal-footer"
         className="flex gap-2 mt-2 justify-between items-center"
       >
-        <div className="flex gap-2">
-          <div className="flex flex-1 items-center gap-1">
-            <CircleDollarSignIcon size={16} className="text-amber-500" />
-            <span className="flex w-full flex-1 items-center font-semibold text-sm">
-              {item.gold} PO
-            </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <CircleDollarSignIcon
+              size={16}
+              className="shrink-0 text-amber-500"
+            />
+            {hasModifiedPrice ? (
+              <div className="flex items-baseline gap-1.5 flex-wrap">
+                <span className="text-xs text-muted-foreground line-through tabular-nums">
+                  {formatGoldAmount(baseGold)} PO
+                </span>
+                <span
+                  className={`font-semibold text-sm tabular-nums ${priceAccentClass}`}
+                >
+                  {formatGoldAmount(modifiedGold)} PO
+                </span>
+              </div>
+            ) : (
+              <span className="font-semibold text-sm tabular-nums">
+                {formatGoldAmount(baseGold)} PO
+              </span>
+            )}
           </div>
           {item.ev !== null && item.ev !== undefined && (
             <Badge variant="outline">

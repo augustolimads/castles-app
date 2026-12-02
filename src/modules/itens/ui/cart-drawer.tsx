@@ -32,7 +32,12 @@ import {
 } from "@/components/ui/sheet";
 import { resolveThumbnailSrc } from "@/modules/compendium-v2/domain/types";
 import { saveCartKit } from "@/modules/itens/kits";
-import { useCart } from "@/modules/itens/use-cart";
+import {
+  applyPriceMultiplier,
+  formatGoldAmount,
+  splitGoldCoins,
+  useCart,
+} from "@/modules/itens/use-cart";
 import { useCharacterCartCheckout } from "@/modules/itens/use-character-cart-checkout";
 
 interface CartDrawerProps {
@@ -46,10 +51,18 @@ export function CartDrawer({ children }: CartDrawerProps) {
     removeItem,
     updateQuantity,
     clearCart,
+    priceMultiplier,
+    baseTotalGold,
     totalGold,
     totalEV,
     totalItems,
   } = useCart();
+  const hasCustomMultiplier = priceMultiplier !== 1;
+  const totalCoins = splitGoldCoins(totalGold);
+  const priceAccentClass =
+    priceMultiplier < 1
+      ? "text-emerald-600 dark:text-emerald-400"
+      : "text-amber-600 dark:text-amber-400";
   const { linkedCharacter, purchaseForLinkedCharacter } =
     useCharacterCartCheckout();
   const [availableGoldInput, setAvailableGoldInput] = useState("");
@@ -109,7 +122,15 @@ export function CartDrawer({ children }: CartDrawerProps) {
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <ShoppingBasket size={20} />
-              Carrinho de Compras
+              <span>Carrinho de Compras</span>
+              {hasCustomMultiplier && (
+                <Badge
+                  variant="outline"
+                  className="font-mono text-xs border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                >
+                  {Number(priceMultiplier.toFixed(4))}x
+                </Badge>
+              )}
             </SheetTitle>
             <SheetDescription>
               {totalItems === 0
@@ -170,15 +191,39 @@ export function CartDrawer({ children }: CartDrawerProps) {
                         )}
 
                         <div className="flex items-center justify-between mt-2">
-                          <div className="flex gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
                             {(item.gold || 0) > 0 && (
-                              <div className="flex items-center gap-1 text-amber-600">
-                                <CircleDollarSignIcon size={12} />
-                                <span>{item.gold} PO</span>
+                              <div className="flex items-center gap-1">
+                                <CircleDollarSignIcon
+                                  size={12}
+                                  className="text-amber-500 shrink-0"
+                                />
+                                {hasCustomMultiplier ? (
+                                  <span className="flex items-baseline gap-1 tabular-nums">
+                                    <span className="text-muted-foreground line-through">
+                                      {formatGoldAmount(item.gold)} PO
+                                    </span>
+                                    <span
+                                      className={`font-semibold ${priceAccentClass}`}
+                                    >
+                                      {formatGoldAmount(
+                                        applyPriceMultiplier(
+                                          item.gold,
+                                          priceMultiplier,
+                                        ),
+                                      )}{" "}
+                                      PO
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="text-amber-600 dark:text-amber-400 tabular-nums">
+                                    {formatGoldAmount(item.gold)} PO
+                                  </span>
+                                )}
                               </div>
                             )}
                             {(item.ev || 0) > 0 && (
-                              <div className="flex items-center gap-1 text-blue-600">
+                              <div className="flex items-center gap-1 text-blue-600 dark:text-blue-400">
                                 <WeightIcon size={12} />
                                 <span>{item.ev} EV</span>
                               </div>
@@ -235,6 +280,22 @@ export function CartDrawer({ children }: CartDrawerProps) {
           {items.length > 0 && (
             <div className="border-t pt-4 mt-4">
               <div className="space-y-2">
+                {hasCustomMultiplier && baseTotalGold > 0 && (
+                  <div className="flex justify-between items-center text-xs rounded-md border bg-muted/40 px-2.5 py-1.5">
+                    <span className="text-muted-foreground">
+                      Original ({Number(priceMultiplier.toFixed(4))}x):
+                    </span>
+                    <span className="flex items-baseline gap-1.5 tabular-nums">
+                      <span className="text-muted-foreground line-through">
+                        {formatGoldAmount(baseTotalGold)} PO
+                      </span>
+                      <span className={`font-semibold ${priceAccentClass}`}>
+                        {formatGoldAmount(totalGold)} PO
+                      </span>
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex justify-between items-center text-sm">
                   <span className="flex items-center gap-1">
                     <CircleDollarSignIcon
@@ -243,8 +304,8 @@ export function CartDrawer({ children }: CartDrawerProps) {
                     />
                     Total em Ouro:
                   </span>
-                  <span className="font-semibold">
-                    {Math.floor(totalGold)} PO
+                  <span className="font-semibold tabular-nums">
+                    {totalCoins.po} PO
                   </span>
                 </div>
 
@@ -253,8 +314,8 @@ export function CartDrawer({ children }: CartDrawerProps) {
                     <CircleDollarSignIcon size={16} className="text-gray-500" />
                     Total em prata:
                   </span>
-                  <span className="font-semibold">
-                    {Math.floor((totalGold % 1) * 10)} PP
+                  <span className="font-semibold tabular-nums">
+                    {totalCoins.pp} PP
                   </span>
                 </div>
 
@@ -266,8 +327,8 @@ export function CartDrawer({ children }: CartDrawerProps) {
                     />
                     Total em cobre:
                   </span>
-                  <span className="font-semibold">
-                    {Math.round((((totalGold % 1) * 10) % 1) * 10)} PC
+                  <span className="font-semibold tabular-nums">
+                    {totalCoins.pc} PC
                   </span>
                 </div>
 
