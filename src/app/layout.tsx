@@ -45,8 +45,8 @@ export default function RootLayout({
           >
             <SidebarProvider>
               <AppSidebar />
-              <main className="relative w-full">
-                <div className="p-4 pt-0 md:p-10 md:pt-0">
+              <main className="relative w-full min-w-0 flex-1">
+                <div className="p-4 pt-0 md:p-10 md:pt-0 min-w-0">
                   {children}
                 </div>
               </main>

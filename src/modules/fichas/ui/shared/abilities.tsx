@@ -276,8 +276,8 @@ function Abilities() {
   }
 
   return (
-    <div className="flex flex-col gap-2 md:h-[65vh] md:overflow-y-auto px-1">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-2 min-w-0 w-full md:h-[65vh] md:overflow-y-auto px-1">
+      <div className="flex items-center justify-between gap-2 min-w-0">
         <h2 className="font-bold text-xl text-left pb-1">Habilidades</h2>
         <div className="flex items-center gap-2">
           {defaultAbilities.length > 0 && (
@@ -311,7 +311,7 @@ function Abilities() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5 pb-6 pt-1">
+      <div className="flex flex-col gap-1.5 pb-6 pt-1 min-w-0 w-full">
         {character.abilities.length > 0 && (
           <div className="flex items-center gap-2 text-left pl-16 pr-3 text-xs text-muted-foreground">
             <span className="flex-1">Habilidade</span>

@@ -31,7 +31,7 @@ export function AbilityItem({
   const origin = data.origin.trim();
 
   return (
-    <div id={data.id} className="flex items-center gap-1.5">
+    <div id={data.id} className="flex items-center gap-1.5 min-w-0 w-full">
       {isDeleteMode ? (
         <button
           type="button"
@@ -63,7 +63,7 @@ export function AbilityItem({
         type="button"
         onClick={() => onSelect(data)}
         title={title || "Clique para ver detalhes"}
-        className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
+        className="flex-1 min-w-0 overflow-hidden flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
       >
         <Image
           src={iconSrc}
@@ -73,7 +73,7 @@ export function AbilityItem({
           unoptimized={iconSrc.startsWith("http://")}
           className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
         />
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 overflow-hidden">
           <p className="truncate text-sm font-medium leading-tight">
             {title || "Sem título"}
           </p>
