@@ -1,12 +1,16 @@
 import {
   type CellData,
+  type CellDiagonalWalls,
   type CellPatch,
   cellKey,
+  type DiagonalWallDir,
+  type DiagonalWallKind,
   type DividerKind,
   type DungeonMap,
   type FloorPattern,
   type GridCoord,
   type GridExpansionDelta,
+  hasDiagonalWalls,
   isCellEmpty,
   isCornerCell,
   isDividerCell,
@@ -20,8 +24,17 @@ import {
 
 function cloneCell(cell?: CellData | null): CellData | null {
   if (!cell || isCellEmpty(cell)) return null;
+  const cleanDiagonals: CellDiagonalWalls | undefined = hasDiagonalWalls(
+    cell.diagonals,
+  )
+    ? {
+        ...(cell.diagonals?.tlBr ? { tlBr: cell.diagonals.tlBr } : {}),
+        ...(cell.diagonals?.blTr ? { blTr: cell.diagonals.blTr } : {}),
+      }
+    : undefined;
   return {
     ...cell,
+    diagonals: cleanDiagonals,
     structure: cell.structure ? { ...cell.structure } : undefined,
     token: cell.token ? { ...cell.token } : undefined,
     text: cell.text ? { ...cell.text } : undefined,
@@ -273,6 +286,52 @@ export function computeDividerPatch(
 
   syncCornersAround(map.cells, pending, corners, map.width, map.height);
   return buildCellPatch(map.cells, pending);
+}
+
+/**
+ * Define ou remove uma parede diagonal (\ ou /) dentro de uma célula primária.
+ */
+export function computeDiagonalWallPatch(
+  map: DungeonMap,
+  primaryCoord: GridCoord,
+  dir: DiagonalWallDir,
+  kind: DiagonalWallKind | null,
+  gmOnly = false,
+): CellPatch | null {
+  const { r, c } = primaryCoord;
+  if (!isPrimaryWithinBounds(r, c, map.width, map.height)) return null;
+
+  const k = cellKey(r, c);
+  const existing = map.cells[k];
+  const next: CellData = { ...(existing ?? {}) };
+  const nextDiag: CellDiagonalWalls = { ...(existing?.diagonals ?? {}) };
+  const prop = dir === "tl-br" ? "tlBr" : "blTr";
+  const otherProp = dir === "tl-br" ? "blTr" : "tlBr";
+
+  if (kind) {
+    nextDiag[prop] = kind;
+    next.diagonals = nextDiag;
+    if (gmOnly) next.gmOnly = true;
+  } else {
+    if (nextDiag[prop]) {
+      delete nextDiag[prop];
+    } else if (nextDiag[otherProp]) {
+      // Facilita apagar com clique direito caso haja apenas a outra diagonal na célula
+      delete nextDiag[otherProp];
+    } else {
+      return null;
+    }
+
+    if (hasDiagonalWalls(nextDiag)) {
+      next.diagonals = nextDiag;
+    } else {
+      delete next.diagonals;
+    }
+  }
+
+  return buildCellPatch(map.cells, {
+    [k]: isCellEmpty(next) ? null : next,
+  });
 }
 
 /**

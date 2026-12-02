@@ -87,6 +87,7 @@ interface DungeonEditorProps {
 const DEFAULT_TOOL_STATE: EditorToolState = {
   category: "walls",
   wallMode: "auto-brush",
+  wallDiagonalOnly: false,
   doorKind: "door",
   terrainMode: "brush",
   floorColor: "#d6d3d1",

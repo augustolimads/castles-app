@@ -16,6 +16,7 @@ import {
   RotateCw,
   Ruler,
   ShieldAlert,
+  Slash,
   Sparkles,
   Square,
   Trash2,
@@ -44,6 +45,7 @@ import type {
 export interface EditorToolState {
   category: DungeonToolCategory;
   wallMode: WallToolMode;
+  wallDiagonalOnly: boolean;
   doorKind: DividerKind;
   terrainMode: "brush" | "bucket";
   floorColor: string;
@@ -279,6 +281,22 @@ export function DungeonToolbar({
             >
               Parede Fina
             </Button>
+            {(state.wallMode === "manual-wall" ||
+              state.wallMode === "manual-wall-thin") && (
+              <Button
+                type="button"
+                size="sm"
+                variant={state.wallDiagonalOnly ? "default" : "outline"}
+                onClick={() =>
+                  onChange({ wallDiagonalOnly: !state.wallDiagonalOnly })
+                }
+                title="Travar somente em diagonais (\ e /). Desativado: bordas desenham reta e o centro desenha diagonal."
+                className="h-7 gap-1.5 px-2.5 text-xs cursor-pointer"
+              >
+                <Slash className="h-3.5 w-3.5" />
+                {state.wallDiagonalOnly ? "Só Diagonal" : "Diagonal"}
+              </Button>
+            )}
             <div className="h-4 w-px bg-border mx-1" />
             <Button
               type="button"
@@ -291,7 +309,12 @@ export function DungeonToolbar({
               Borracha
             </Button>
             <span className="text-muted-foreground ml-auto hidden lg:inline">
-              Dica: botão direito apaga rapidamente
+              {state.wallMode === "manual-wall" ||
+              state.wallMode === "manual-wall-thin"
+                ? state.wallDiagonalOnly
+                  ? "Modo diagonal ativo (\\ e /) • Botão direito apaga"
+                  : "Bordas: reta • Interior: diagonal • Botão direito apaga"
+                : "Dica: botão direito apaga rapidamente"}
             </span>
           </>
         )}

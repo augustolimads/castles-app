@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import {
   buildCellPatch,
   computeAutoWallPatch,
+  computeDiagonalWallPatch,
   computeDividerPatch,
   computeErasePrimaryPatch,
   computeFloodFillPatch,
@@ -17,6 +18,8 @@ import {
   type CellData,
   type CellPatch,
   cellKey,
+  type DiagonalWallDir,
+  type DiagonalWallKind,
   type DungeonMap,
   type GridCoord,
   type GridExpansionDelta,
@@ -69,6 +72,10 @@ export function DungeonCanvas({
   const [isSpaceDown, setIsSpaceDown] = useState(false);
   const [hoverPrimary, setHoverPrimary] = useState<GridCoord | null>(null);
   const [hoverDivider, setHoverDivider] = useState<GridCoord | null>(null);
+  const [hoverDiagonal, setHoverDiagonal] = useState<{
+    coord: GridCoord;
+    dir: DiagonalWallDir;
+  } | null>(null);
   const [dragStart, setDragStart] = useState<GridCoord | null>(null);
   const [dragCurrent, setDragCurrent] = useState<GridCoord | null>(null);
   const [measureLine, setMeasureLine] = useState<{
@@ -89,14 +96,15 @@ export function DungeonCanvas({
   const isDrawingRef = useRef(false);
   const isRightButtonRef = useRef(false);
   const lastPaintedKeyRef = useRef<string | null>(null);
+  const manualWallDragLockRef = useRef<"ortho" | "diagonal" | null>(null);
 
   const cellSize = Math.max(12, Math.round(BASE_CELL_SIZE * zoom));
-  const isDividerTool =
+  const isManualWallTool =
     !readOnly &&
-    (tool.category === "doors" ||
-      (tool.category === "walls" &&
-        (tool.wallMode === "manual-wall" ||
-          tool.wallMode === "manual-wall-thin")));
+    tool.category === "walls" &&
+    (tool.wallMode === "manual-wall" || tool.wallMode === "manual-wall-thin");
+  const isDividerTool =
+    !readOnly && (tool.category === "doors" || isManualWallTool);
 
   // Atalho de teclado: Espaço para Pan
   useEffect(() => {
@@ -183,14 +191,77 @@ export function DungeonCanvas({
     [cellSize, map.width, map.height],
   );
 
+  const hitTestDiagonal = useCallback(
+    (
+      px: number,
+      py: number,
+      interiorMargin = 0,
+    ): { coord: GridCoord; dir: DiagonalWallDir } | null => {
+      const colFloat = px / cellSize;
+      const rowFloat = py / cellSize;
+      const col = Math.floor(colFloat);
+      const row = Math.floor(rowFloat);
+      if (col < 0 || col >= map.width || row < 0 || row >= map.height) {
+        return null;
+      }
+
+      const fx = colFloat - col;
+      const fy = rowFloat - row;
+      const minOrthoDist = Math.min(fx, 1 - fx, fy, 1 - fy);
+      if (minOrthoDist < interiorMargin) {
+        return null;
+      }
+
+      const distTlBr = Math.abs(fx - fy);
+      const distBlTr = Math.abs(fx + fy - 1);
+      const dir: DiagonalWallDir = distTlBr <= distBlTr ? "tl-br" : "bl-tr";
+
+      return {
+        coord: { r: row * 2 + 1, c: col * 2 + 1 },
+        dir,
+      };
+    },
+    [cellSize, map.width, map.height],
+  );
+
   const applySingleCellAction = useCallback(
     (
       primary: GridCoord | null,
       divider: GridCoord | null,
+      diagonal: { coord: GridCoord; dir: DiagonalWallDir } | null,
       eraseMode: boolean,
     ) => {
       if (readOnly) return;
       const theme = DUNGEON_THEMES[map.theme] ?? DUNGEON_THEMES.crosshatch;
+
+      if (isManualWallTool && diagonal) {
+        const k = `diag:${cellKey(diagonal.coord.r, diagonal.coord.c)}:${diagonal.dir}`;
+        if (lastPaintedKeyRef.current === k) return;
+        lastPaintedKeyRef.current = k;
+
+        if (eraseMode) {
+          const patch = computeDiagonalWallPatch(
+            map,
+            diagonal.coord,
+            diagonal.dir,
+            null,
+          );
+          if (patch) onApplyPatch(patch);
+          return;
+        }
+
+        const diagKind: DiagonalWallKind =
+          tool.wallMode === "manual-wall-thin" ? "wall-thin" : "wall";
+        const patch = computeDiagonalWallPatch(
+          map,
+          diagonal.coord,
+          diagonal.dir,
+          diagKind,
+          tool.gmOnlyNew,
+        );
+        if (patch) onApplyPatch(patch);
+        return;
+      }
 
       if (isDividerTool && divider) {
         const k = cellKey(divider.r, divider.c);
@@ -218,6 +289,8 @@ export function DungeonCanvas({
         if (patch) onApplyPatch(patch);
         return;
       }
+
+      if (isDividerTool) return;
 
       if (!primary) return;
       const k = cellKey(primary.r, primary.c);
@@ -364,7 +437,7 @@ export function DungeonCanvas({
         if (patch) onApplyPatch(patch);
       }
     },
-    [isDividerTool, map, onApplyPatch, readOnly, tool],
+    [isDividerTool, isManualWallTool, map, onApplyPatch, readOnly, tool],
   );
 
   const handlePointerDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -434,7 +507,26 @@ export function DungeonCanvas({
 
     isDrawingRef.current = true;
     lastPaintedKeyRef.current = null;
-    applySingleCellAction(primary, divider, isRight);
+    if (isManualWallTool) {
+      const diag = hitTestDiagonal(
+        coords.px,
+        coords.py,
+        tool.wallDiagonalOnly ? 0 : 0.22,
+      );
+      if (diag) {
+        manualWallDragLockRef.current = "diagonal";
+        applySingleCellAction(primary, null, diag, isRight);
+      } else if (!tool.wallDiagonalOnly) {
+        manualWallDragLockRef.current = "ortho";
+        applySingleCellAction(primary, divider, null, isRight);
+      } else {
+        manualWallDragLockRef.current = "diagonal";
+      }
+      return;
+    }
+
+    manualWallDragLockRef.current = null;
+    applySingleCellAction(primary, divider, null, isRight);
   };
 
   const handlePointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -454,10 +546,40 @@ export function DungeonCanvas({
     const primary = hitTestPrimary(coords.px, coords.py);
     const divider = hitTestDivider(coords.px, coords.py);
 
-    if (isDividerTool) {
+    let activeDiagonal: { coord: GridCoord; dir: DiagonalWallDir } | null =
+      null;
+    let activeDivider: GridCoord | null = divider;
+
+    if (isManualWallTool) {
+      const dragLock = isDrawingRef.current
+        ? manualWallDragLockRef.current
+        : null;
+      if (dragLock === "diagonal" || tool.wallDiagonalOnly) {
+        activeDiagonal = hitTestDiagonal(
+          coords.px,
+          coords.py,
+          dragLock === "diagonal" ? 0.18 : 0,
+        );
+        activeDivider = null;
+      } else if (dragLock === "ortho") {
+        activeDiagonal = null;
+        activeDivider = divider;
+      } else {
+        const diag = hitTestDiagonal(coords.px, coords.py, 0.22);
+        if (diag) {
+          activeDiagonal = diag;
+          activeDivider = null;
+        }
+      }
+      setHoverDiagonal(activeDiagonal);
+      setHoverDivider(activeDivider);
+      setHoverPrimary(null);
+    } else if (isDividerTool) {
+      setHoverDiagonal(null);
       setHoverDivider(divider);
       setHoverPrimary(null);
     } else {
+      setHoverDiagonal(null);
       setHoverPrimary(primary);
       setHoverDivider(null);
     }
@@ -489,7 +611,12 @@ export function DungeonCanvas({
       (tool.category === "terrain" && tool.terrainMode === "brush") ||
       tool.category === "gm"
     ) {
-      applySingleCellAction(primary, divider, isRightButtonRef.current);
+      applySingleCellAction(
+        primary,
+        activeDivider,
+        activeDiagonal,
+        isRightButtonRef.current,
+      );
     }
   };
 
@@ -502,6 +629,7 @@ export function DungeonCanvas({
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
     lastPaintedKeyRef.current = null;
+    manualWallDragLockRef.current = null;
 
     if (tool.category === "measure") {
       return;
@@ -614,8 +742,20 @@ export function DungeonCanvas({
       }
     }
 
+    const previewDiagonal =
+      isManualWallTool && hoverDiagonal
+        ? {
+            coord: hoverDiagonal.coord,
+            dir: hoverDiagonal.dir,
+            kind:
+              tool.wallMode === "manual-wall-thin"
+                ? ("wall-thin" as const)
+                : ("wall" as const),
+          }
+        : null;
+
     const previewDivider =
-      isDividerTool && hoverDivider
+      !previewDiagonal && isDividerTool && hoverDivider
         ? {
             coord: hoverDivider,
             kind:
@@ -635,6 +775,7 @@ export function DungeonCanvas({
       hoverDivider: readOnly ? null : hoverDivider,
       previewPrimaryCells,
       previewDivider,
+      previewDiagonal,
       selection,
       measureLine,
       flashKeys,
@@ -645,9 +786,11 @@ export function DungeonCanvas({
     viewMode,
     hoverPrimary,
     hoverDivider,
+    hoverDiagonal,
     dragStart,
     dragCurrent,
     isDividerTool,
+    isManualWallTool,
     readOnly,
     tool,
     selection,
@@ -698,6 +841,7 @@ export function DungeonCanvas({
       onMouseLeave={() => {
         setHoverPrimary(null);
         setHoverDivider(null);
+        setHoverDiagonal(null);
         handlePointerUp();
       }}
       onContextMenu={(e) => e.preventDefault()}

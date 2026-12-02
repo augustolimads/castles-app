@@ -48,6 +48,17 @@ export type DividerKind =
   | "window"
   | "curtain";
 
+export type DiagonalWallKind = "wall" | "wall-thin";
+
+export type DiagonalWallDir = "tl-br" | "bl-tr";
+
+export interface CellDiagonalWalls {
+  /** Parede diagonal de topo-esquerda para baixo-direita (\) */
+  tlBr?: DiagonalWallKind;
+  /** Parede diagonal de baixo-esquerda para topo-direita (/) */
+  blTr?: DiagonalWallKind;
+}
+
 export type FloorPattern = "solid" | "water" | "rubble" | "grass" | "lava";
 
 export type StructureKind =
@@ -90,6 +101,8 @@ export interface CellData {
   floorPattern?: FloorPattern;
   /** Divisória em células de borda (par, ímpar) ou (ímpar, par) e cantos (par, par) */
   divider?: DividerKind;
+  /** Paredes diagonais em células primárias (\ e/ou /) */
+  diagonals?: CellDiagonalWalls;
   /** Estrutura em células primárias */
   structure?: CellStructure;
   /** Token monocromático em células primárias */
@@ -171,12 +184,19 @@ export function isDividerCell(r: number, c: number): boolean {
   return isHorizontalDivider(r, c) || isVerticalDivider(r, c);
 }
 
+export function hasDiagonalWalls(
+  diagonals?: CellDiagonalWalls | null,
+): boolean {
+  return Boolean(diagonals?.tlBr || diagonals?.blTr);
+}
+
 export function isCellEmpty(cell?: CellData | null): boolean {
   if (!cell) return true;
   return (
     !cell.floor &&
     !cell.floorPattern &&
     !cell.divider &&
+    !hasDiagonalWalls(cell.diagonals) &&
     !cell.structure &&
     !cell.token &&
     !cell.text &&

@@ -5,6 +5,8 @@ import {
   type CellText,
   type CellToken,
   cellKey,
+  type DiagonalWallDir,
+  type DiagonalWallKind,
   type DividerKind,
   type DungeonMap,
   type FloorPattern,
@@ -24,6 +26,11 @@ export interface RenderOptions {
   hoverDivider?: GridCoord | null;
   previewPrimaryCells?: GridCoord[];
   previewDivider?: { coord: GridCoord; kind: DividerKind } | null;
+  previewDiagonal?: {
+    coord: GridCoord;
+    dir: DiagonalWallDir;
+    kind: DiagonalWallKind;
+  } | null;
   selection?: RectSelection | null;
   measureLine?: { start: GridCoord; end: GridCoord } | null;
   flashKeys?: Set<string>;
@@ -193,6 +200,43 @@ function drawFloorPattern(
     }
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+function drawDiagonalWall(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  c: number,
+  dir: DiagonalWallDir,
+  kind: DiagonalWallKind,
+  theme: DungeonTheme,
+  cellSize: number,
+  gmOnly: boolean,
+  viewMode: "gm" | "player",
+  alpha = 1,
+) {
+  if (!isPrimaryCell(r, c)) return;
+  if (viewMode === "player" && gmOnly) return;
+
+  const col = (c - 1) / 2;
+  const row = (r - 1) / 2;
+  const x1 = col * cellSize;
+  const y1 = dir === "tl-br" ? row * cellSize : (row + 1) * cellSize;
+  const x2 = (col + 1) * cellSize;
+  const y2 = dir === "tl-br" ? (row + 1) * cellSize : row * cellSize;
+
+  const wallThickness = Math.max(3, cellSize * 0.16);
+  const thinThickness = Math.max(1.5, cellSize * 0.075);
+
+  ctx.save();
+  ctx.globalAlpha = gmOnly && viewMode === "gm" ? Math.min(alpha, 0.75) : alpha;
+  ctx.strokeStyle = theme.wallColor;
+  ctx.lineWidth = kind === "wall-thin" ? thinThickness : wallThickness;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -726,34 +770,64 @@ export function renderDungeonMap(
     }
   }
 
-  // 6. Paredes, divisórias e cantos
+  // 6. Paredes, divisórias, cantos e paredes diagonais
   const wallCornerSize = Math.max(3, cellSize * 0.16);
   for (const [key, cell] of Object.entries(map.cells)) {
-    if (!cell.divider) continue;
     const { r, c } = parseCellKey(key);
-    if (isCornerCell(r, c)) {
-      const cx = (c / 2) * cellSize;
-      const cy = (r / 2) * cellSize;
-      ctx.fillStyle = theme.wallColor;
-      ctx.fillRect(
-        cx - wallCornerSize / 2,
-        cy - wallCornerSize / 2,
-        wallCornerSize,
-        wallCornerSize,
-      );
-      continue;
+    if (cell.divider) {
+      if (isCornerCell(r, c)) {
+        const cx = (c / 2) * cellSize;
+        const cy = (r / 2) * cellSize;
+        ctx.fillStyle = theme.wallColor;
+        ctx.fillRect(
+          cx - wallCornerSize / 2,
+          cy - wallCornerSize / 2,
+          wallCornerSize,
+          wallCornerSize,
+        );
+      } else {
+        drawDivider(
+          ctx,
+          r,
+          c,
+          cell.divider,
+          theme,
+          cellSize,
+          Boolean(cell.gmOnly),
+          viewMode,
+        );
+      }
     }
 
-    drawDivider(
-      ctx,
-      r,
-      c,
-      cell.divider,
-      theme,
-      cellSize,
-      Boolean(cell.gmOnly),
-      viewMode,
-    );
+    if (cell.diagonals && isPrimaryCell(r, c)) {
+      if (viewMode === "player" && cell.fog) continue;
+      if (cell.diagonals.tlBr) {
+        drawDiagonalWall(
+          ctx,
+          r,
+          c,
+          "tl-br",
+          cell.diagonals.tlBr,
+          theme,
+          cellSize,
+          Boolean(cell.gmOnly),
+          viewMode,
+        );
+      }
+      if (cell.diagonals.blTr) {
+        drawDiagonalWall(
+          ctx,
+          r,
+          c,
+          "bl-tr",
+          cell.diagonals.blTr,
+          theme,
+          cellSize,
+          Boolean(cell.gmOnly),
+          viewMode,
+        );
+      }
+    }
   }
 
   // 7. Névoa de Guerra (Fog of War)
@@ -813,7 +887,38 @@ export function renderDungeonMap(
     ctx.restore();
   }
 
-  if (options.previewDivider) {
+  if (options.previewDiagonal) {
+    const { coord, dir, kind } = options.previewDiagonal;
+    const col = (coord.c - 1) / 2;
+    const row = (coord.r - 1) / 2;
+    const x1 = col * cellSize;
+    const y1 = dir === "tl-br" ? row * cellSize : (row + 1) * cellSize;
+    const x2 = (col + 1) * cellSize;
+    const y2 = dir === "tl-br" ? (row + 1) * cellSize : row * cellSize;
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(59, 130, 246, 0.35)";
+    ctx.lineWidth = Math.max(7, cellSize * 0.28);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+
+    drawDiagonalWall(
+      ctx,
+      coord.r,
+      coord.c,
+      dir,
+      kind,
+      theme,
+      cellSize,
+      false,
+      "gm",
+      0.72,
+    );
+  } else if (options.previewDivider) {
     drawDivider(
       ctx,
       options.previewDivider.coord.r,
