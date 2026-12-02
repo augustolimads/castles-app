@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
@@ -5,8 +7,7 @@ import { SyncScheduler } from "@/hooks/use-sync-scheduler";
 import { AuthProvider } from "@/modules/auth/use-auth";
 import { StorageMigration } from "@/modules/fichas/StorageMigration";
 import { AppSidebar } from "@/modules/manager/ui/app-sidebar";
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { FloatingRollerButton } from "@/modules/rolagens/ui/floating-roller-button";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -51,6 +52,7 @@ export default function RootLayout({
                 </div>
               </main>
             </SidebarProvider>
+            <FloatingRollerButton />
             <Toaster />
           </ThemeProvider>
         </AuthProvider>

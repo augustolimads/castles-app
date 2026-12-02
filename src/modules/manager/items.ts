@@ -2,6 +2,7 @@ import {
   Backpack,
   BookSearch,
   Clock,
+  Dices,
   FileSpreadsheet,
   HandCoinsIcon,
   Map as MapIcon,
@@ -80,6 +81,12 @@ export const items = [
     title: "Gerador de Tesouro",
     url: "/tesouro",
     icon: HandCoinsIcon,
+    isBlocked: false,
+  },
+  {
+    title: "Rolagens",
+    url: "/rolagens",
+    icon: Dices,
     isBlocked: false,
   },
   // {
