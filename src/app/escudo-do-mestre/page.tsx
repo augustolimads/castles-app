@@ -63,14 +63,13 @@ function DmScreenContent() {
 
   const selectedTopicId = searchParams.get("tema");
 
-  const selectedTopic = useMemo(
-    () =>
-      entries.find(
-        (topic) =>
-          topic.id === selectedTopicId || topic.originId === selectedTopicId,
-      ),
-    [entries, selectedTopicId],
-  );
+  const selectedTopic = useMemo(() => {
+    if (!selectedTopicId) return undefined;
+    return entries.find(
+      (topic) =>
+        topic.id === selectedTopicId || topic.originId === selectedTopicId,
+    );
+  }, [entries, selectedTopicId]);
 
   const filteredTopics = useMemo(() => {
     const normalizedTerm = searchTerm.trim().toLowerCase();
