@@ -7,6 +7,7 @@ import {
   HandCoinsIcon,
   Map as MapIcon,
   ShoppingBasket,
+  Table2,
   User2Icon,
   UserCog,
 } from "lucide-react";
@@ -87,6 +88,12 @@ export const items = [
     title: "Rolagens",
     url: "/rolagens",
     icon: Dices,
+    isBlocked: false,
+  },
+  {
+    title: "Tabelas",
+    url: "/tabelas",
+    icon: Table2,
     isBlocked: false,
   },
   // {
