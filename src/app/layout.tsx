@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { SyncScheduler } from "@/hooks/use-sync-scheduler";
 import { AuthProvider } from "@/modules/auth/use-auth";
 import { StorageMigration } from "@/modules/fichas/StorageMigration";
+import { FloatingGroupShortcuts } from "@/modules/fichas/ui/shared/floating-group-shortcuts";
 import { AppSidebar } from "@/modules/manager/ui/app-sidebar";
 import { FloatingRollerButton } from "@/modules/rolagens/ui/floating-roller-button";
 import { TaleSpireBridge } from "@/modules/talespire";
@@ -75,6 +76,7 @@ export default function RootLayout({
                 </div>
               </main>
             </SidebarProvider>
+            <FloatingGroupShortcuts />
             <FloatingRollerButton />
             <Toaster />
           </ThemeProvider>

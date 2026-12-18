@@ -4,10 +4,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Plus, Trash2 } from "lucide-react";
+import { Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import type { CharacterSheet } from '../../types';
-import { DEFAULT_SHEET_GROUP_ID, useSheetGroups } from '../../use-sheet-groups';
+import {
+  DEFAULT_SHEET_GROUP_ID,
+  MAX_PINNED_SHEET_GROUPS,
+  usePinnedSheetGroups,
+  useSheetGroups,
+} from '../../use-sheet-groups';
 import { useSheets } from '../../use-sheets';
 import { CreateMonsterDialog } from './create-monster-dialog';
 import { CreateSheetDialog } from './create-sheet-dialog';
@@ -16,6 +22,7 @@ import { SheetCard } from './sheet-card';
 export function SheetsContent() {
   const { sheets, addSheet, deleteSheet } = useSheets();
   const { groups, createGroup, deleteGroup, renameGroup, assignSheetToGroup } = useSheetGroups();
+  const { pinnedGroupIds, pinGroup, unpinGroup } = usePinnedSheetGroups();
   const [newGroupName, setNewGroupName] = useState('');
   const [showNewGroupInput, setShowNewGroupInput] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
@@ -73,6 +80,28 @@ export function SheetsContent() {
     renameGroup(editingGroupId, editingGroupName);
     setEditingGroupId(null);
     setEditingGroupName('');
+  };
+
+  const handleTogglePinGroup = (groupId: string, groupName: string) => {
+    const isPinned = pinnedGroupIds.includes(groupId);
+    if (isPinned) {
+      unpinGroup(groupId);
+      toast.success(`Atalho do grupo "${groupName}" removido.`);
+      return;
+    }
+
+    const result = pinGroup(groupId);
+    if (!result.ok && result.reason === 'limit_reached') {
+      toast.warning(
+        `Você pode fixar no máximo ${MAX_PINNED_SHEET_GROUPS} atalhos de grupo.`,
+        {
+          description: 'Feche um dos botões flutuantes para fixar outro grupo.',
+        },
+      );
+      return;
+    }
+
+    toast.success(`Atalho do grupo "${groupName}" fixado!`);
   };
 
   const handleDragStart = (sheetId: string) => {
@@ -157,6 +186,7 @@ export function SheetsContent() {
         {groupedSheets.map(({ group, sheets: groupSheets }) => {
           const isDefaultGroup = group.id === DEFAULT_SHEET_GROUP_ID;
           const isEditing = editingGroupId === group.id;
+          const isPinned = pinnedGroupIds.includes(group.id);
 
           return (
             // biome-ignore lint: drag and drop zone
@@ -197,18 +227,45 @@ export function SheetsContent() {
                   <Badge variant="outline">{groupSheets.length}</Badge>
                 </div>
 
-                {!isDefaultGroup && (
+                <div className="flex items-center gap-1.5 shrink-0">
                   <Button
-                    variant="ghost"
+                    type="button"
+                    variant={isPinned ? "secondary" : "outline"}
                     size="sm"
-                    onClick={() => deleteGroup(group.id)}
-                    className="text-muted-foreground hover:text-destructive cursor-pointer"
-                    title="Excluir grupo"
+                    onClick={() => handleTogglePinGroup(group.id, group.name)}
+                    className="gap-1.5 cursor-pointer"
+                    title={
+                      isPinned
+                        ? "Remover atalho flutuante deste grupo"
+                        : "Fixar atalho flutuante para a primeira ficha deste grupo (máx. 2)"
+                    }
                   >
-                    <Trash2 size={16} className="mr-1" />
-                    Excluir
+                    {isPinned ? (
+                      <>
+                        <PinOff className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Fixado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pin className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Fixar atalho</span>
+                      </>
+                    )}
                   </Button>
-                )}
+
+                  {!isDefaultGroup && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => deleteGroup(group.id)}
+                      className="text-muted-foreground hover:text-destructive cursor-pointer"
+                      title="Excluir grupo"
+                    >
+                      <Trash2 size={16} className="mr-1" />
+                      Excluir
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {groupSheets.length > 0 ? (

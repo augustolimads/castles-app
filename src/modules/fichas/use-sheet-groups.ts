@@ -12,8 +12,113 @@ export interface SheetGroup {
 
 const SHEET_GROUPS_STORAGE_KEY = 'castles-sheet-groups';
 const SHEET_GROUPS_UPDATED_EVENT = 'sheet-groups-updated';
+const PINNED_GROUPS_STORAGE_KEY = 'castles-pinned-sheet-groups';
+const PINNED_GROUPS_UPDATED_EVENT = 'pinned-sheet-groups-updated';
+export const MAX_PINNED_SHEET_GROUPS = 2;
 export const DEFAULT_SHEET_GROUP_NAME = 'sem nome';
 export const DEFAULT_SHEET_GROUP_ID = 'sheet-group-default';
+
+export type PinGroupResult =
+  | { ok: true; pinnedIds: string[] }
+  | { ok: false; reason: 'limit_reached'; pinnedIds: string[] };
+
+/**
+ * Aplica a regra pura de fixação de grupos (máximo de 2 atalhos simultâneos).
+ */
+export function computeNextPinnedGroupIds(
+  currentIds: string[],
+  targetGroupId: string,
+  action: 'pin' | 'unpin',
+  maxPinned = MAX_PINNED_SHEET_GROUPS,
+): PinGroupResult {
+  const unique = Array.from(new Set(currentIds));
+
+  if (action === 'unpin') {
+    return {
+      ok: true,
+      pinnedIds: unique.filter((id) => id !== targetGroupId),
+    };
+  }
+
+  if (unique.includes(targetGroupId)) {
+    return { ok: true, pinnedIds: unique };
+  }
+
+  if (unique.length >= maxPinned) {
+    return { ok: false, reason: 'limit_reached', pinnedIds: unique };
+  }
+
+  return { ok: true, pinnedIds: [...unique, targetGroupId] };
+}
+
+function getStoredPinnedGroupIds(): string[] {
+  if (typeof window === 'undefined') return [];
+
+  try {
+    const stored = localStorage.getItem(PINNED_GROUPS_STORAGE_KEY);
+    if (!stored) return [];
+    const parsed = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === 'string' && Boolean(item))
+      .slice(0, MAX_PINNED_SHEET_GROUPS);
+  } catch {
+    return [];
+  }
+}
+
+function savePinnedGroupIds(ids: string[]) {
+  if (typeof window === 'undefined') return;
+
+  const trimmed = Array.from(new Set(ids)).slice(0, MAX_PINNED_SHEET_GROUPS);
+  syncedLocalStorage.setItem(PINNED_GROUPS_STORAGE_KEY, JSON.stringify(trimmed));
+  window.dispatchEvent(new Event(PINNED_GROUPS_UPDATED_EVENT));
+  window.dispatchEvent(new Event('storage'));
+}
+
+export function pinSheetGroup(groupId: string): PinGroupResult {
+  const storedGroups = getStoredGroups();
+  const validGroupIds = new Set(storedGroups.map((g) => g.id));
+  const activePinned = getStoredPinnedGroupIds().filter((id) => validGroupIds.has(id));
+  const result = computeNextPinnedGroupIds(activePinned, groupId, 'pin');
+  if (result.ok) {
+    savePinnedGroupIds(result.pinnedIds);
+  }
+  return result;
+}
+
+export function unpinSheetGroup(groupId: string): PinGroupResult {
+  const current = getStoredPinnedGroupIds();
+  const result = computeNextPinnedGroupIds(current, groupId, 'unpin');
+  savePinnedGroupIds(result.pinnedIds);
+  return result;
+}
+
+export function usePinnedSheetGroups() {
+  const [pinnedGroupIds, setPinnedGroupIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    const loadPinned = () => {
+      setPinnedGroupIds(getStoredPinnedGroupIds());
+    };
+
+    loadPinned();
+
+    window.addEventListener(PINNED_GROUPS_UPDATED_EVENT, loadPinned);
+    window.addEventListener('storage', loadPinned);
+
+    return () => {
+      window.removeEventListener(PINNED_GROUPS_UPDATED_EVENT, loadPinned);
+      window.removeEventListener('storage', loadPinned);
+    };
+  }, []);
+
+  return {
+    pinnedGroupIds,
+    pinGroup: pinSheetGroup,
+    unpinGroup: unpinSheetGroup,
+  };
+}
 
 function getStoredGroups(): SheetGroup[] {
   if (typeof window === 'undefined') return [];
@@ -185,6 +290,7 @@ export function useSheetGroups() {
       });
 
     saveGroups(updated);
+    unpinSheetGroup(groupId);
   };
 
   return {
