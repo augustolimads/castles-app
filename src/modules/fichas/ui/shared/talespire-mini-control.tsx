@@ -59,13 +59,16 @@ function TaleSpireMiniEditorBody({
   const handleCaptureSelected = async () => {
     setIsBusy(true);
     try {
-      const result = await captureSelectedTaleSpireMini();
+      const current = useCharacterStore.getState();
+      const result = await captureSelectedTaleSpireMini({
+        name: current.name,
+        hp: current.hp,
+      });
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
 
-      const current = useCharacterStore.getState();
       const capturedInfo = result.mini.creatureInfo;
 
       // Só preenche Nome/PV se a ficha ainda estiver com valores padrão/vazios
@@ -168,11 +171,20 @@ function TaleSpireMiniEditorBody({
         saveCharacter();
       }
 
-      toast.success("Miniatura enviada ao TaleSpire!", {
-        description: result.syncedWithSheet
-          ? `Sincronizada com ${current.name || "ficha"} (PV ${current.hp.current}/${current.hp.max})`
-          : "Clique no tabuleiro do TaleSpire para posicionar.",
-      });
+      if (result.syncError) {
+        toast.warning(
+          "Miniatura enviada, mas não foi possível atualizar Nome/PV",
+          {
+            description: result.syncError,
+          },
+        );
+      } else {
+        toast.success("Miniatura enviada ao TaleSpire!", {
+          description: result.syncedWithSheet
+            ? `Sincronizada com ${current.name || "ficha"} (PV ${current.hp.current}/${current.hp.max})`
+            : "Clique no tabuleiro do TaleSpire para posicionar.",
+        });
+      }
       onActionComplete?.();
     } finally {
       setIsBusy(false);
@@ -416,11 +428,20 @@ export function TaleSpireMiniControl({ variant }: TaleSpireMiniControlProps) {
         saveCharacter();
       }
 
-      toast.success("Miniatura enviada ao TaleSpire!", {
-        description: result.syncedWithSheet
-          ? `${current.name || "Personagem"} · PV ${current.hp.current}/${current.hp.max}`
-          : "Clique no tabuleiro para posicionar.",
-      });
+      if (result.syncError) {
+        toast.warning(
+          "Miniatura enviada, mas não foi possível atualizar Nome/PV",
+          {
+            description: result.syncError,
+          },
+        );
+      } else {
+        toast.success("Miniatura enviada ao TaleSpire!", {
+          description: result.syncedWithSheet
+            ? `${current.name || "Personagem"} · PV ${current.hp.current}/${current.hp.max}`
+            : "Clique no tabuleiro para posicionar.",
+        });
+      }
     } finally {
       setIsInvoking(false);
     }
@@ -434,13 +455,16 @@ export function TaleSpireMiniControl({ variant }: TaleSpireMiniControlProps) {
 
     setIsInvoking(true);
     try {
-      const result = await captureSelectedTaleSpireMini();
+      const current = useCharacterStore.getState();
+      const result = await captureSelectedTaleSpireMini({
+        name: current.name,
+        hp: current.hp,
+      });
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
 
-      const current = useCharacterStore.getState();
       const capturedInfo = result.mini.creatureInfo;
       const shouldFillName =
         !current.name.trim() && Boolean(capturedInfo?.name?.trim());

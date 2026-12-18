@@ -16,32 +16,50 @@ export interface SheetSyncSnapshot {
 
 /**
  * Monta um creatureInfo atualizado para TS.creatures.createBlueprint combinando
- * os morphs/escala/stats originais da mini copiada com o Nome, PV atual/máximo e isUnique da ficha.
- * Conforme a documentação oficial, o campo `id` não é usado em createBlueprint.
+ * os campos originais da mini copiada (morphs, escala, stats, etc.) com o Nome,
+ * PV atual/máximo e isUnique da ficha.
  */
 export function buildCreatureInfoForSheet(
   baseInfo: TaleSpireCreatureInfo,
   sheet: SheetSyncSnapshot,
   isUnique: boolean,
+  idOverride?: string | null,
 ): TaleSpireCreatureInfo {
-  const { id: _unusedId, ...rest } = baseInfo;
   const trimmedName = sheet.name.trim();
   const effectiveName = trimmedName || baseInfo.name || "Personagem";
 
-  const maxHp = Math.max(0, Number(sheet.hp.max) || 0);
-  const currentHp = Number(sheet.hp.current) || 0;
+  const parsedMaxHp = Number(sheet.hp.max);
+  const parsedCurrentHp = Number(sheet.hp.current);
+  const maxHp = Number.isFinite(parsedMaxHp) ? Math.max(0, parsedMaxHp) : 0;
+  const currentHp = Number.isFinite(parsedCurrentHp) ? parsedCurrentHp : 0;
+  const effectiveMaxHp = maxHp > 0 ? maxHp : Math.max(1, currentHp);
 
-  return {
-    ...rest,
+  const baseHp = (baseInfo.hp ?? {}) as unknown as Record<string, unknown>;
+  const updatedHp: TaleSpireCreatureInfo["hp"] = {
+    ...baseHp,
+    name: typeof baseHp.name === "string" ? baseHp.name : "HP",
+    value: currentHp,
+    max: effectiveMaxHp,
+  };
+  if ("current" in baseHp) {
+    (updatedHp as unknown as Record<string, unknown>).current = currentHp;
+  }
+
+  const next: TaleSpireCreatureInfo = {
+    ...baseInfo,
     isUnique,
     name: effectiveName,
     nameSet: Boolean(effectiveName),
-    hp: {
-      name: baseInfo.hp?.name || "HP",
-      value: currentHp,
-      max: maxHp > 0 ? maxHp : Math.max(1, currentHp),
-    },
+    hp: updatedHp,
   };
+
+  if (idOverride === null) {
+    delete next.id;
+  } else if (typeof idOverride === "string") {
+    next.id = idOverride;
+  }
+
+  return next;
 }
 
 /**

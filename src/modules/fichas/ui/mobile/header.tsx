@@ -91,7 +91,17 @@ function Header() {
                 })
                 saveCharacter()
             }
-            toast.success('Miniatura enviada ao TaleSpire!')
+            if (result.syncError) {
+                toast.warning('Miniatura enviada, mas não foi possível atualizar Nome/PV', {
+                    description: result.syncError,
+                })
+            } else {
+                toast.success('Miniatura enviada ao TaleSpire!', {
+                    description: result.syncedWithSheet
+                        ? `${character.name || 'Personagem'} · PV ${character.hp.current}/${character.hp.max}`
+                        : undefined,
+                })
+            }
         } finally {
             setIsInvokingMini(false)
         }

@@ -86,7 +86,18 @@ export function SheetCard({
         );
       }
 
-      toast.success(`Miniatura de ${sheet.name} enviada ao TaleSpire!`);
+      if (result.syncError) {
+        toast.warning(
+          `Miniatura de ${sheet.name} enviada, mas não foi possível atualizar Nome/PV`,
+          { description: result.syncError },
+        );
+      } else {
+        toast.success(`Miniatura de ${sheet.name} enviada ao TaleSpire!`, {
+          description: result.syncedWithSheet
+            ? `PV ${fullData.character.hp.current}/${fullData.character.hp.max}`
+            : undefined,
+        });
+      }
     } finally {
       setIsInvoking(false);
     }

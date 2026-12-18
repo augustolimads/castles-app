@@ -7,7 +7,13 @@ import {
 } from "./talespire-creatures-utils";
 import { getTaleSpireApi, submitTaleSpireDeeplink } from "./talespire-service";
 import { isTaleSpireDeeplink } from "./talespire-utils";
-import type { TaleSpireMiniData } from "./types";
+import type {
+  TaleSpireCreatureInfo,
+  TaleSpireCreaturesApi,
+  TaleSpireMiniData,
+} from "./types";
+
+const ZERO_GUID = "00000000-0000-0000-0000-000000000000";
 
 export type CaptureMiniResult =
   | {
@@ -25,6 +31,7 @@ export type InvokeMiniResult =
       ok: true;
       blueprintUrl: string;
       syncedWithSheet: boolean;
+      syncError?: string;
       via: "ts-api" | "ts-urls" | "deeplink";
     }
   | {
@@ -33,10 +40,70 @@ export type InvokeMiniResult =
     };
 
 /**
+ * Tenta gerar a blueprint atualizada com Nome/PV da ficha lidando com variações
+ * na validação do campo `id` em diferentes builds do TaleSpire (mantendo `id`,
+ * usando GUID zerado, string vazia ou omitindo `id`).
+ */
+async function createSyncedBlueprintWithRetry(
+  creaturesApi: TaleSpireCreaturesApi,
+  baseInfo: TaleSpireCreatureInfo,
+  sheet: SheetSyncSnapshot,
+  isUnique: boolean,
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const idCandidates: Array<string | null> = [];
+  if (typeof baseInfo.id === "string" && baseInfo.id.trim()) {
+    idCandidates.push(baseInfo.id);
+  }
+  idCandidates.push(ZERO_GUID, "", null);
+
+  let lastError = "Resposta inválida ao gerar blueprint.";
+
+  for (const idOverride of idCandidates) {
+    const payload = buildCreatureInfoForSheet(
+      baseInfo,
+      sheet,
+      isUnique,
+      idOverride,
+    );
+    try {
+      const result = await creaturesApi.createBlueprint(payload);
+      if (isTaleSpireCreatureApiError(result)) {
+        lastError = result.cause;
+        console.warn(
+          "[TaleSpire] createBlueprint recusado (tentando variação):",
+          { idOverride, cause: result.cause },
+        );
+        continue;
+      }
+      if (typeof result === "string" && isTaleSpireDeeplink(result)) {
+        return { ok: true, url: result };
+      }
+      lastError = "TaleSpire retornou uma blueprint vazia ou inválida.";
+    } catch (error) {
+      lastError =
+        error instanceof Error
+          ? error.message
+          : "Erro ao chamar createBlueprint.";
+      console.warn(
+        "[TaleSpire] Exceção em createBlueprint (tentando variação):",
+        { idOverride, error },
+      );
+    }
+  }
+
+  return { ok: false, error: lastError };
+}
+
+/**
  * Captura a miniatura atualmente selecionada no TaleSpire usando:
  * TS.creatures.getSelectedCreatures() -> TS.creatures.getMoreInfo() -> TS.creatures.createBlueprint()
+ *
+ * Quando `sheet` é fornecido com Nome/PV preenchidos, já gera a blueprint inicial
+ * sincronizada com os valores da ficha.
  */
-export async function captureSelectedTaleSpireMini(): Promise<CaptureMiniResult> {
+export async function captureSelectedTaleSpireMini(
+  sheet?: SheetSyncSnapshot,
+): Promise<CaptureMiniResult> {
   const api = getTaleSpireApi();
   if (
     typeof api?.creatures?.getSelectedCreatures !== "function" ||
@@ -85,32 +152,50 @@ export async function captureSelectedTaleSpireMini(): Promise<CaptureMiniResult>
       };
     }
 
-    const blueprintUrl = await api.creatures.createBlueprint(info);
-    if (isTaleSpireCreatureApiError(blueprintUrl)) {
-      return {
-        ok: false,
-        error: `Não foi possível gerar a blueprint da miniatura (${blueprintUrl.cause}).`,
-      };
-    }
-
+    // Se a ficha já tiver Nome/PV preenchidos, gera a blueprint inicial já com esses dados
+    let blueprintUrl: string | null = null;
     if (
-      typeof blueprintUrl !== "string" ||
-      !isTaleSpireDeeplink(blueprintUrl)
+      sheet &&
+      (sheet.name.trim() || sheet.hp.max > 1 || sheet.hp.current > 1)
     ) {
-      return {
-        ok: false,
-        error: "O TaleSpire não retornou uma URL de blueprint válida.",
-      };
+      const synced = await createSyncedBlueprintWithRetry(
+        api.creatures,
+        info,
+        sheet,
+        Boolean(info.isUnique),
+      );
+      if (synced.ok) {
+        blueprintUrl = synced.url;
+      }
     }
 
-    const { id: _unusedId, ...cleanInfo } = info;
+    if (!blueprintUrl) {
+      const rawBlueprint = await api.creatures.createBlueprint(info);
+      if (isTaleSpireCreatureApiError(rawBlueprint)) {
+        return {
+          ok: false,
+          error: `Não foi possível gerar a blueprint da miniatura (${rawBlueprint.cause}).`,
+        };
+      }
+      if (
+        typeof rawBlueprint !== "string" ||
+        !isTaleSpireDeeplink(rawBlueprint)
+      ) {
+        return {
+          ok: false,
+          error: "O TaleSpire não retornou uma URL de blueprint válida.",
+        };
+      }
+      blueprintUrl = rawBlueprint;
+    }
 
     return {
       ok: true,
       selectedCount: selected.length,
       mini: {
         blueprintUrl,
-        creatureInfo: cleanInfo,
+        // Preserva o creatureInfo completo (incluindo id e estrutura exata de hp/stats)
+        creatureInfo: info,
         originalName: info.name?.trim() || undefined,
         isUnique: Boolean(info.isUnique),
         linkedAt: new Date().toISOString(),
@@ -138,30 +223,26 @@ export async function invokeTaleSpireMini(
   const api = getTaleSpireApi();
   let targetUrl = mini.blueprintUrl;
   let syncedWithSheet = false;
+  let syncError: string | undefined;
 
   if (
     typeof api?.creatures?.createBlueprint === "function" &&
     mini.creatureInfo
   ) {
-    try {
-      const updatedInfo = buildCreatureInfoForSheet(
-        mini.creatureInfo,
-        sheet,
-        mini.isUnique,
-      );
-      const regenerated = await api.creatures.createBlueprint(updatedInfo);
-      if (
-        !isTaleSpireCreatureApiError(regenerated) &&
-        typeof regenerated === "string" &&
-        isTaleSpireDeeplink(regenerated)
-      ) {
-        targetUrl = regenerated;
-        syncedWithSheet = true;
-      }
-    } catch (error) {
-      console.warn(
-        "[TaleSpire] Falha ao regenerar blueprint atualizada, usando blueprint salva:",
-        error,
+    const regenerated = await createSyncedBlueprintWithRetry(
+      api.creatures,
+      mini.creatureInfo,
+      sheet,
+      mini.isUnique,
+    );
+    if (regenerated.ok) {
+      targetUrl = regenerated.url;
+      syncedWithSheet = true;
+    } else {
+      syncError = regenerated.error;
+      console.error(
+        "[TaleSpire] Não foi possível sincronizar Nome/PV na blueprint:",
+        regenerated.error,
       );
     }
   }
@@ -186,6 +267,7 @@ export async function invokeTaleSpireMini(
     ok: true,
     blueprintUrl: targetUrl,
     syncedWithSheet,
+    syncError,
     via: dispatch.via,
   };
 }
