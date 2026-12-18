@@ -8,6 +8,7 @@ import {
   resolveThumbnailSrc,
 } from "@/modules/compendium-v2/domain/types";
 import { getActiveMiniBoardAssetId } from "@/modules/talespire/talespire-creatures-utils";
+import { buildMonsterWeaponsFromCompendium } from "./monster-attacks-parser";
 import {
   createNewCharacter,
   DEFAULT_CHARACTER_PORTRAIT,
@@ -166,6 +167,8 @@ export function createMonsterSheetFromCompendium(
     assignSheetToDefaultGroup(id);
   }
 
+  const parsedWeapons = buildMonsterWeaponsFromCompendium(options.monster);
+
   saveCharacterToStorage(
     character,
     {
@@ -184,7 +187,7 @@ export function createMonsterSheetFromCompendium(
       known: [],
     },
     {
-      weapons: [],
+      weapons: parsedWeapons,
       equipments: [],
       items: [],
     },
