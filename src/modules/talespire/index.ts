@@ -14,10 +14,6 @@ export {
   type SheetSyncSnapshot,
 } from "./talespire-creatures-utils";
 export {
-  clearTaleSpireContentPackCache,
-  createTaleSpireMiniThumbnailElement,
-} from "./talespire-thumbnails";
-export {
   dispatchAppRoll,
   getTaleSpireApi,
   isTaleSpireApiAvailable,
