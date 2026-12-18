@@ -11,8 +11,25 @@ export interface CharacterSheet {
   class: string;
   level: number;
   createdAt: number;
+  ac?: number;
+  hpMax?: number;
   hasTaleSpireMini?: boolean;
   taleSpireMiniAssetId?: string;
+}
+
+export interface MonsterSheetStats {
+  sourceMonsterId?: string;
+  shortDescription: string;
+  level: number;
+  mr: number;
+  savingThrow: "mental" | "físico";
+  inteligencia: string;
+  sanity: string;
+  weather: string;
+  biome: string;
+  xp: string;
+  treasure: string;
+  quantity: string;
 }
 
 // Unified character data structure (character + spells + inventory)
@@ -103,6 +120,7 @@ export interface Attribute {
 
 export interface CharacterState {
   id: string;
+  sheetType?: SheetType;
   name: string;
   portrait: string;
   attr: {
@@ -162,6 +180,7 @@ export interface CharacterState {
   };
   abilities: CharacterAbility[];
   notes: string;
+  monster?: MonsterSheetStats;
   taleSpireMini?: TaleSpireMiniData;
 }
 

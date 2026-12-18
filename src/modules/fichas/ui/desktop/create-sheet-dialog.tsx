@@ -33,7 +33,6 @@ interface CreateSheetDialogProps {
 const typeLabels = {
   personagem: 'Personagem',
   npc: 'NPC',
-  monstro: 'Monstro',
 };
 
 export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
@@ -126,7 +125,6 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
                 <SelectContent>
                   <SelectItem value="personagem">{typeLabels.personagem}</SelectItem>
                   <SelectItem value="npc">{typeLabels.npc}</SelectItem>
-                  <SelectItem value="monstro">{typeLabels.monstro}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

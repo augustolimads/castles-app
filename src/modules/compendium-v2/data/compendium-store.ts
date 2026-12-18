@@ -282,7 +282,24 @@ function buildLocalEntity(
         category: "habilidades",
         type: String(raw.type ?? ""),
       } satisfies AbilityEntity;
-    case "monstros":
+    case "monstros": {
+      const rawMini = raw.taleSpireMini as
+        | MonsterEntity["taleSpireMini"]
+        | undefined;
+      const taleSpireMini =
+        rawMini &&
+        typeof rawMini === "object" &&
+        typeof rawMini.blueprintUrl === "string" &&
+        rawMini.blueprintUrl.trim()
+          ? {
+              blueprintUrl: rawMini.blueprintUrl.trim(),
+              creatureInfo: rawMini.creatureInfo,
+              originalName: rawMini.originalName,
+              isUnique: Boolean(rawMini.isUnique),
+              linkedAt: rawMini.linkedAt || new Date().toISOString(),
+            }
+          : undefined;
+
       return {
         ...base,
         category: "monstros",
@@ -301,7 +318,9 @@ function buildLocalEntity(
         treasure: String(raw.treasure ?? ""),
         quantity: String(raw.quantity ?? ""),
         traits: toStringArray(raw.traits),
+        ...(taleSpireMini ? { taleSpireMini } : {}),
       } satisfies MonsterEntity;
+    }
     case "classes":
       return {
         ...base,

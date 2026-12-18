@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import type { CharacterSheet } from '../../types';
 import { DEFAULT_SHEET_GROUP_ID, useSheetGroups } from '../../use-sheet-groups';
 import { useSheets } from '../../use-sheets';
+import { CreateMonsterDialog } from './create-monster-dialog';
 import { CreateSheetDialog } from './create-sheet-dialog';
 import { SheetCard } from './sheet-card';
 
@@ -115,7 +116,10 @@ export function SheetsContent() {
             <SidebarTrigger variant='outline' size='lg' className="p-4" />
             <h1 className="text-2xl font-bold">Fichas de Personagens</h1>
           </div>
-          <CreateSheetDialog onCreateSheet={addSheet} />
+          <div className="flex flex-wrap items-center gap-2">
+            <CreateMonsterDialog />
+            <CreateSheetDialog onCreateSheet={addSheet} />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

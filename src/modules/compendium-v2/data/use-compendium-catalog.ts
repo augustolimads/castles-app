@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/modules/auth/use-auth";
-import type { AbilityEntity, ListEntity } from "../domain/types";
+import type { AbilityEntity, ListEntity, MonsterEntity } from "../domain/types";
 import {
   classEntitiesToLegacyClasses,
   type LegacyCharClass,
@@ -129,4 +129,34 @@ export function useCompendiumRacesAndClasses(): {
   );
 
   return { races, classes, loading };
+}
+
+export function useCompendiumMonsters(): {
+  monsters: MonsterEntity[];
+  abilitiesById: Map<string, AbilityEntity>;
+  loading: boolean;
+} {
+  const { entities, loading } = useSyncedCompendiumEntities();
+
+  const monsters = useMemo(
+    () =>
+      entities
+        .filter((item): item is MonsterEntity => item.category === "monstros")
+        .sort((a, b) =>
+          a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+        ),
+    [entities],
+  );
+
+  const abilitiesById = useMemo(() => {
+    const map = new Map<string, AbilityEntity>();
+    for (const item of entities) {
+      if (item.category === "habilidades") {
+        map.set(item.id, item);
+      }
+    }
+    return map;
+  }, [entities]);
+
+  return { monsters, abilitiesById, loading };
 }

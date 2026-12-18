@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import type { ServerAuthUser } from "@/lib/firebase/server-auth";
+import type { TaleSpireMiniData } from "@/modules/talespire/types";
 import {
   type AbilityEntity,
   type ClassEntity,
@@ -103,6 +104,34 @@ function normalizeLevels(value: unknown): ClassLevel[] {
     .sort((a, b) => a.level - b.level);
 }
 
+function normalizeTaleSpireMini(value: unknown): TaleSpireMiniData | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const candidate = value as Record<string, unknown>;
+  const blueprintUrl =
+    typeof candidate.blueprintUrl === "string"
+      ? candidate.blueprintUrl.trim()
+      : "";
+  if (!blueprintUrl) return undefined;
+
+  return {
+    blueprintUrl,
+    creatureInfo:
+      candidate.creatureInfo && typeof candidate.creatureInfo === "object"
+        ? (candidate.creatureInfo as TaleSpireMiniData["creatureInfo"])
+        : undefined,
+    originalName:
+      typeof candidate.originalName === "string" &&
+      candidate.originalName.trim()
+        ? candidate.originalName.trim()
+        : undefined,
+    isUnique: Boolean(candidate.isUnique),
+    linkedAt:
+      typeof candidate.linkedAt === "string" && candidate.linkedAt
+        ? candidate.linkedAt
+        : new Date().toISOString(),
+  };
+}
+
 export function sanitizeEntityDocument(
   id: string,
   raw: Record<string, unknown>,
@@ -171,7 +200,8 @@ export function sanitizeEntityDocument(
         category: "habilidades",
         type: String(raw.type ?? ""),
       } satisfies AbilityEntity;
-    case "monstros":
+    case "monstros": {
+      const taleSpireMini = normalizeTaleSpireMini(raw.taleSpireMini);
       return {
         ...base,
         category: "monstros",
@@ -190,7 +220,9 @@ export function sanitizeEntityDocument(
         treasure: String(raw.treasure ?? ""),
         quantity: String(raw.quantity ?? ""),
         traits: toStringArray(raw.traits),
+        ...(taleSpireMini ? { taleSpireMini } : {}),
       } satisfies MonsterEntity;
+    }
     case "classes":
       return {
         ...base,

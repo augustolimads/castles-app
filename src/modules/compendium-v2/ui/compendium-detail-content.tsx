@@ -2,12 +2,14 @@
 
 import {
   Coins,
+  FilePlus2,
   Plus,
   RotateCcw,
   Scale,
   Search,
   Shield,
   Tag,
+  UserPlus,
   X,
 } from "lucide-react";
 import Image from "next/image";
@@ -31,9 +33,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useConfig } from "@/hooks/use-config";
 import { formatNumber } from "@/lib/utils";
 import { useAuth } from "@/modules/auth/use-auth";
+import { createMonsterSheetFromCompendium } from "@/modules/fichas/monster-factory";
+import { TaleSpireMiniThumbnail } from "@/modules/fichas/ui/shared/talespire-mini-thumbnail";
 import {
+  getActiveMiniBoardAssetId,
+  invokeTaleSpireMini,
   isTaleSpireDeeplink,
   taleSpireMarkdownSanitizeSchema,
 } from "@/modules/talespire";
@@ -81,6 +88,16 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
 
   const [error, setError] = useState<string | null>(null);
   const [memberSearch, setMemberSearch] = useState("");
+  const [mounted, setMounted] = useState(false);
+  const [isInvokingMini, setIsInvokingMini] = useState(false);
+
+  const enableTaleSpireSymbiote = useConfig(
+    (state) => state.enableTaleSpireSymbiote,
+  );
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const isEditing = searchParams.get("edit") === "1" && Boolean(user);
 
@@ -217,6 +234,51 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
   }
 
   const thumbSrc = resolveThumbnailSrc(entry.thumbnail);
+  const monsterMini =
+    entry.category === "monstros" ? entry.taleSpireMini : undefined;
+  const monsterMiniAssetId = getActiveMiniBoardAssetId(monsterMini);
+  const canInvokeMonsterMini =
+    mounted && enableTaleSpireSymbiote && Boolean(monsterMini?.blueprintUrl);
+
+  const handleInvokeMonsterMini = async () => {
+    if (entry.category !== "monstros" || !monsterMini) return;
+    setIsInvokingMini(true);
+    try {
+      const result = await invokeTaleSpireMini(monsterMini, {
+        name: entry.name,
+        hp: { current: entry.hp, max: entry.hp },
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      if (result.syncError) {
+        toast.warning(
+          "Miniatura enviada, mas não foi possível atualizar Nome/PV",
+          { description: result.syncError },
+        );
+      } else {
+        toast.success(`Miniatura de ${entry.name} enviada ao TaleSpire!`, {
+          description: result.syncedWithSheet
+            ? `PV ${entry.hp}/${entry.hp}`
+            : undefined,
+        });
+      }
+    } finally {
+      setIsInvokingMini(false);
+    }
+  };
+
+  const handleCreateMonsterSheet = () => {
+    if (entry.category !== "monstros") return;
+    const newId = createMonsterSheetFromCompendium({
+      monster: entry,
+      resolvedTraits,
+    });
+    toast.success(`Ficha criada para "${entry.name}"!`);
+    router.push(`/fichas/${newId}`);
+  };
+
   const canDelete =
     Boolean(user) &&
     (entry.scope === "user" || (entry.scope === "global" && isAdmin));
@@ -231,14 +293,34 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3">
                 <SidebarTrigger variant="outline" size="lg" className="p-4" />
-                {thumbSrc && (
-                  <Image
-                    src={thumbSrc}
-                    alt={entry.name}
-                    width={56}
-                    height={56}
-                    className="h-14 w-14 rounded-lg border object-cover bg-background"
+                {entry.category === "monstros" ? (
+                  <TaleSpireMiniThumbnail
+                    portrait={thumbSrc}
+                    boardAssetId={monsterMiniAssetId}
+                    size={56}
+                    className="h-14 w-14 rounded-lg border bg-background shrink-0"
+                    fallback={
+                      thumbSrc ? (
+                        <Image
+                          src={thumbSrc}
+                          alt={entry.name}
+                          width={56}
+                          height={56}
+                          className="h-14 w-14 rounded-lg border object-cover bg-background"
+                        />
+                      ) : null
+                    }
                   />
+                ) : (
+                  thumbSrc && (
+                    <Image
+                      src={thumbSrc}
+                      alt={entry.name}
+                      width={56}
+                      height={56}
+                      className="h-14 w-14 rounded-lg border object-cover bg-background"
+                    />
+                  )
                 )}
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -276,6 +358,29 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
 
               <div className="flex flex-wrap items-center gap-2">
                 <CompendiumSyncBadge />
+                {entry.category === "monstros" && canInvokeMonsterMini && (
+                  <Button
+                    type="button"
+                    variant="default"
+                    disabled={isInvokingMini}
+                    onClick={() => void handleInvokeMonsterMini()}
+                    className="gap-1.5 cursor-pointer"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    Invocar no TaleSpire
+                  </Button>
+                )}
+                {entry.category === "monstros" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleCreateMonsterSheet}
+                    className="gap-1.5 cursor-pointer"
+                  >
+                    <FilePlus2 className="h-4 w-4" />
+                    Criar ficha
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   onClick={() => router.push("/compendium")}

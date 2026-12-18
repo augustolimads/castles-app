@@ -1,3 +1,5 @@
+import type { TaleSpireMiniData } from "@/modules/talespire/types";
+
 export const COMPENDIUM_CATEGORIES = [
   "regras",
   "raças",
@@ -152,6 +154,7 @@ export interface MonsterEntity extends BaseCompendiumEntity {
   treasure: string;
   quantity: string;
   traits: string[];
+  taleSpireMini?: TaleSpireMiniData;
 }
 
 export interface ClassLevel {

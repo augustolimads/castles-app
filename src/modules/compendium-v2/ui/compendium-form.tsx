@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, Plus, Trash2 } from "lucide-react";
+import { Info, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { IconPickerButton } from "@/components/icon-picker";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { TaleSpireMiniData } from "@/modules/talespire";
+import { TaleSpireMiniField } from "@/modules/talespire/ui/talespire-mini-field";
 import {
   useCompendiumAbilities,
   useCompendiumLists,
@@ -193,6 +195,13 @@ export function CompendiumForm({
   );
   const [monsterQuantity, setMonsterQuantity] = useState(
     initialValue?.category === "monstros" ? initialValue.quantity : "",
+  );
+  const [monsterTaleSpireMini, setMonsterTaleSpireMini] = useState<
+    TaleSpireMiniData | undefined
+  >(
+    initialValue?.category === "monstros"
+      ? initialValue.taleSpireMini
+      : undefined,
   );
 
   // Classe
@@ -433,6 +442,9 @@ export function CompendiumForm({
           treasure: monsterTreasure.trim(),
           quantity: monsterQuantity.trim(),
           traits: selectedTraits,
+          ...(monsterTaleSpireMini
+            ? { taleSpireMini: monsterTaleSpireMini }
+            : {}),
         };
         break;
       case "classes":
@@ -920,6 +932,29 @@ export function CompendiumForm({
                 onChange={(e) => setMonsterTreasure(e.target.value)}
               />
             </div>
+          </div>
+
+          <div className="border-t pt-4 space-y-2">
+            <h4 className="text-sm font-semibold flex items-center gap-1.5">
+              <Sparkles className="h-4 w-4 text-primary" />
+              Miniatura do TaleSpire (opcional)
+            </h4>
+            <p className="text-xs text-muted-foreground">
+              Vincule uma miniatura do TaleSpire para invocar este monstro
+              direto do Compêndio ou herdá-la ao criar uma ficha de monstro.
+            </p>
+            <TaleSpireMiniField
+              value={monsterTaleSpireMini}
+              onChange={setMonsterTaleSpireMini}
+              snapshot={{
+                name: name.trim() || "Monstro",
+                hp: {
+                  current: Number(monsterHp) || 1,
+                  max: Number(monsterHp) || 1,
+                },
+              }}
+              defaultIsUnique={false}
+            />
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2, UserPlus } from "lucide-react";
+import { Skull, Trash2, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -105,6 +105,7 @@ export function SheetCard({
 
   const canInvokeMini =
     mounted && enableTaleSpireSymbiote && Boolean(sheet.hasTaleSpireMini);
+  const isMonster = sheet.type === "monstro";
 
   return (
     <article
@@ -146,14 +147,32 @@ export function SheetCard({
               {sheet.name}
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              {sheet.race || "Sem raça"} - {sheet.class || "Sem classe"}
+              {isMonster
+                ? [
+                    sheet.ac !== undefined ? `CA ${sheet.ac}` : null,
+                    sheet.hpMax !== undefined ? `PV ${sheet.hpMax}` : null,
+                    sheet.race || null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Ficha de Monstro"
+                : `${sheet.race || "Sem raça"} - ${sheet.class || "Sem classe"}`}
             </p>
           </button>
 
-          <div className="mt-1 flex items-center gap-1">
-            <Badge variant="outline" className="h-6 shrink-0">
-              Nv. {sheet.level}
-            </Badge>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {isMonster ? (
+              <Badge
+                variant="secondary"
+                className="h-6 gap-1 shrink-0 text-[11px]"
+              >
+                <Skull className="h-3 w-3" />
+                DV {sheet.level}
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="h-6 shrink-0">
+                Nv. {sheet.level}
+              </Badge>
+            )}
 
             {canInvokeMini && (
               <Button

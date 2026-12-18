@@ -3,7 +3,15 @@ import { getActiveMiniBoardAssetId } from '@/modules/talespire/talespire-creatur
 import { create } from 'zustand';
 import { handleInputChange } from '../appChanges';
 import { updateEncumbraceRating } from '../attributeLogic';
-import type { CharacterData, CharacterState, InventoryData, SpellsData } from '../types';
+import type {
+    CharacterData,
+    CharacterSheet,
+    CharacterState,
+    InventoryData,
+    MonsterSheetStats,
+    SheetType,
+    SpellsData,
+} from '../types';
 
 export const DEFAULT_CHARACTER_PORTRAIT =
     'https://i.pinimg.com/736x/29/f9/96/29f996b8d38b9e6d2b3e7cc70df54bcb.jpg';
@@ -43,8 +51,23 @@ interface CharacterStore extends CharacterState {
     resetCharacter: () => void;
 }
 
+export const DEFAULT_MONSTER_STATS: MonsterSheetStats = {
+    shortDescription: '',
+    level: 1,
+    mr: 0,
+    savingThrow: 'físico',
+    inteligencia: '',
+    sanity: '',
+    weather: '',
+    biome: '',
+    xp: '',
+    treasure: '',
+    quantity: '',
+};
+
 const initialState: CharacterState = {
     id: '',
+    sheetType: 'personagem',
     name: '',
     portrait: DEFAULT_CHARACTER_PORTRAIT,
     attr: {
@@ -104,6 +127,7 @@ const initialState: CharacterState = {
     },
     abilities: [],
     notes: '',
+    monster: undefined,
     taleSpireMini: undefined,
 };
 
@@ -348,6 +372,19 @@ export function setCharacterName(event: React.ChangeEvent<HTMLInputElement>) {
     }
 }
 
+export function getSheetTypeFromStorage(characterId: string): SheetType | null {
+    if (typeof window === 'undefined' || !characterId) return null;
+    try {
+        const sheetsStored = localStorage.getItem(SHEETS_STORAGE_KEY);
+        if (!sheetsStored) return null;
+        const sheets = JSON.parse(sheetsStored) as CharacterSheet[];
+        const found = sheets.find((s) => s.id === characterId);
+        return found?.type ?? null;
+    } catch {
+        return null;
+    }
+}
+
 export function loadCharacter(charId: string): CharacterState | null {
     if (!charId) return null;
 
@@ -356,11 +393,14 @@ export function loadCharacter(charId: string): CharacterState | null {
 
     if (fullData) {
         const characterData = fullData.character;
+        const storedSheetType = characterData.sheetType ?? getSheetTypeFromStorage(charId) ?? 'personagem';
+        const isMonster = storedSheetType === 'monstro';
 
         // Fazer merge com initialState para garantir que todos os campos existam
         const mergedData: CharacterState = {
             ...initialState,
             ...characterData,
+            sheetType: storedSheetType,
             attr: {
                 str: { ...initialState.attr.str, ...characterData.attr?.str },
                 dex: { ...initialState.attr.dex, ...characterData.attr?.dex },
@@ -378,6 +418,9 @@ export function loadCharacter(charId: string): CharacterState | null {
             encumbrance: { ...initialState.encumbrance, ...characterData.encumbrance },
             tracking: { ...initialState.tracking, ...characterData.tracking },
             abilities: Array.isArray(characterData.abilities) ? characterData.abilities : [],
+            monster: isMonster
+                ? { ...DEFAULT_MONSTER_STATS, ...characterData.monster }
+                : characterData.monster,
             taleSpireMini: characterData.taleSpireMini,
         };
         useCharacterStore.getState().setCharacter(mergedData);
@@ -447,13 +490,21 @@ export function syncCharacterToSheet(characterId: string, characterState?: Chara
         const sheetIndex = sheets.findIndex((s: { id: string }) => s.id === characterId);
 
         if (sheetIndex !== -1) {
+            const isMonster =
+                character.sheetType === 'monstro' ||
+                sheets[sheetIndex]?.type === 'monstro';
+
             sheets[sheetIndex] = {
                 ...sheets[sheetIndex],
                 name: character.name,
                 portrait: character.portrait,
                 race: character.info.race,
                 class: character.info.charClass,
-                level: character.info.level,
+                level: isMonster
+                    ? (character.monster?.level ?? character.info.level)
+                    : character.info.level,
+                ac: character.ac.main,
+                hpMax: character.hp.max,
                 hasTaleSpireMini: Boolean(character.taleSpireMini?.blueprintUrl),
                 taleSpireMiniAssetId: getActiveMiniBoardAssetId(character.taleSpireMini),
             };
