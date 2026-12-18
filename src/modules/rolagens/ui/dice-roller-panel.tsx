@@ -395,7 +395,6 @@ export function DiceRollerPanel({ variant = "page" }: DiceRollerPanelProps) {
     (state) => state.enableTaleSpireSymbiote,
   );
   const hasDiceApi = useTaleSpireRuntimeStore((state) => state.hasDiceApi);
-  const lastDispatch = useTaleSpireRuntimeStore((state) => state.lastDispatch);
 
   const [formula, setFormula] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -589,39 +588,8 @@ export function DiceRollerPanel({ variant = "page" }: DiceRollerPanelProps) {
         </div>
       )}
 
-      {/* Último envio ao TaleSpire */}
-      {isTaleSpireActive && lastDispatch && (
-        <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span className="font-medium truncate">
-                Enviado ao TaleSpire: {lastDispatch.formula}
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => executeRoll(lastDispatch.formula)}
-              className="h-6 gap-1 px-1.5 text-[11px] cursor-pointer shrink-0"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Reenviar
-            </Button>
-          </div>
-          <a
-            href={lastDispatch.deeplink}
-            className="block font-mono text-[11px] text-primary underline truncate"
-            title={lastDispatch.deeplink}
-          >
-            {lastDispatch.deeplink}
-          </a>
-        </div>
-      )}
-
-      {/* Último resultado */}
-      {latestResult && (
+      {/* Último resultado (oculto quando o modo TaleSpire está ativado) */}
+      {!isTaleSpireActive && latestResult && (
         <LatestResultCard
           entry={latestResult}
           onReroll={executeRoll}

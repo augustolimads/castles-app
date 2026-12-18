@@ -273,9 +273,8 @@ export function TaleSpireSettingsSection() {
             Ativar modo Symbiote do TaleSpire
           </Label>
           <p className="text-sm text-muted-foreground">
-            Quando ativado, <strong>todas as rolagens</strong> da calculadora,
-            fichas, tabelas e gerador disparam diretamente dentro do TaleSpire
-            (via API nativa{" "}
+            Quando ativado, <strong>as rolagens</strong> da calculadora, fichas
+            e tabelas disparam diretamente dentro do TaleSpire (via API nativa{" "}
             <code className="font-mono text-xs">TS.dice.putDiceInTray</code>{" "}
             dentro do Symbiote ou via deeplink{" "}
             <code className="font-mono text-xs">talespire://dice/...</code>).

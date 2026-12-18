@@ -89,6 +89,17 @@ export function TablesListContent() {
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [quickRollResult, setQuickRollResult] =
     useState<DrawnTableResult | null>(null);
+  const enableTaleSpireSymbiote = useConfig(
+    (state) => state.enableTaleSpireSymbiote,
+  );
+
+  const visibleQuickRollResult =
+    quickRollResult &&
+    (!mounted ||
+      !enableTaleSpireSymbiote ||
+      quickRollResult.rollEntry.source === "talespire")
+      ? quickRollResult
+      : null;
 
   const search = searchParams.get("search") ?? "";
   const tagsParam = searchParams.get("tags") ?? "";
@@ -249,7 +260,8 @@ export function TablesListContent() {
         return;
       }
 
-      // Fora da WebView: dispara deeplink talespire://dice/... e também executa a tabela
+      // Fora da WebView: dispara apenas deeplink talespire://dice/... sem sortear localmente
+      setQuickRollResult(null);
       void sendRollToTaleSpire({
         formula: formulaToRoll,
         label: table.name,
@@ -258,8 +270,14 @@ export function TablesListContent() {
           toast.success(`Rolagem enviada ao TaleSpire (${table.name})`, {
             description: res.deeplink,
           });
+        } else {
+          toast.warning(`Rolagem local em "${table.name}"`, {
+            description: res.error,
+          });
+          applyExecution(rollOnTable(table, tablesMap), true);
         }
       });
+      return;
     }
 
     applyExecution(rollOnTable(table, tablesMap), true);
@@ -344,36 +362,36 @@ export function TablesListContent() {
       </header>
 
       {/* Banner de resultado de rolagem rápida */}
-      {quickRollResult && (
+      {visibleQuickRollResult && (
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-3.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <Dices className="h-4 w-4 text-primary shrink-0" />
               <span className="text-sm font-semibold truncate">
-                {quickRollResult.tableName}
+                {visibleQuickRollResult.tableName}
               </span>
               <Badge variant="secondary" className="font-mono text-xs">
-                {quickRollResult.formula}
+                {visibleQuickRollResult.formula}
               </Badge>
-              {quickRollResult.rollEntry.groups[0] && (
+              {visibleQuickRollResult.rollEntry.groups[0] && (
                 <span className="font-mono text-xs text-muted-foreground">
                   {formatRollGroupBreakdown(
-                    quickRollResult.rollEntry.groups[0],
+                    visibleQuickRollResult.rollEntry.groups[0],
                   )}
                 </span>
               )}
               <Badge className="font-mono font-bold tabular-nums">
-                {quickRollResult.total}
+                {visibleQuickRollResult.total}
               </Badge>
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              {tablesMap[quickRollResult.tableId] && (
+              {tablesMap[visibleQuickRollResult.tableId] && (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() =>
-                    handleQuickRoll(tablesMap[quickRollResult.tableId])
+                    handleQuickRoll(tablesMap[visibleQuickRollResult.tableId])
                   }
                   className="h-7 gap-1 px-2 text-xs cursor-pointer"
                 >
@@ -395,12 +413,13 @@ export function TablesListContent() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {quickRollResult.matchedRows.length === 0 ? (
+            {visibleQuickRollResult.matchedRows.length === 0 ? (
               <span className="text-xs text-muted-foreground">
-                Nenhuma linha corresponde ao valor {quickRollResult.total}.
+                Nenhuma linha corresponde ao valor{" "}
+                {visibleQuickRollResult.total}.
               </span>
             ) : (
-              quickRollResult.matchedRows.map((row) => (
+              visibleQuickRollResult.matchedRows.map((row) => (
                 <div
                   key={row.id}
                   className="rounded-md border bg-background px-3 py-1.5 text-sm font-medium flex items-center gap-2"
@@ -416,9 +435,9 @@ export function TablesListContent() {
             )}
           </div>
 
-          {quickRollResult.nestedResults.length > 0 && (
+          {visibleQuickRollResult.nestedResults.length > 0 && (
             <div className="pl-3 border-l-2 border-primary/30 space-y-1 text-xs">
-              {quickRollResult.nestedResults.map((sub) => (
+              {visibleQuickRollResult.nestedResults.map((sub) => (
                 <div
                   key={`${sub.tableId}-${sub.rollEntry.id}`}
                   className="flex flex-wrap items-center gap-1.5"
