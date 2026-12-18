@@ -98,10 +98,80 @@ export interface TaleSpireChatApi {
   ) => Promise<undefined | TaleSpireApiError>;
 }
 
+export interface TaleSpireCreatureFragment {
+  id: string;
+}
+
+export interface TaleSpireCreatureStat {
+  name?: string;
+  value: number;
+  max: number;
+}
+
+export interface TaleSpireCreatureMorph {
+  boardAssetId: string;
+  scale: number;
+}
+
+export interface TaleSpireVector3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface TaleSpireCreatureInfo {
+  id?: string;
+  isUnique: boolean;
+  name: string;
+  nameSet?: boolean;
+  link?: string;
+  position?: TaleSpireVector3;
+  rotation?: TaleSpireVector3;
+  boardId?: string;
+  morphs: TaleSpireCreatureMorph[];
+  activeMorphIndex: number;
+  hp: TaleSpireCreatureStat;
+  stats?: TaleSpireCreatureStat[];
+  torchIsOn?: boolean;
+  isExplicitlyHidden?: boolean;
+  isFlying?: boolean;
+  idsOfActivePersistentEmotes?: string[];
+  ownerIds?: string[];
+}
+
+export interface TaleSpireCreaturesApi {
+  getSelectedCreatures: () => Promise<
+    TaleSpireCreatureFragment[] | TaleSpireApiError
+  >;
+  getMoreInfo: (
+    creatureFragmentsOrIds: Array<TaleSpireCreatureFragment | string>,
+  ) => Promise<TaleSpireCreatureInfo[] | TaleSpireApiError>;
+  createBlueprint: (
+    creatureInfo: TaleSpireCreatureInfo,
+  ) => Promise<string | TaleSpireApiError>;
+  getUniqueCreaturesInThisCampaign?: () => Promise<
+    TaleSpireCreatureFragment[] | TaleSpireApiError
+  >;
+}
+
+export interface TaleSpireMiniData {
+  /** URL talespire:// gerada por TS.creatures.createBlueprint ou colada manualmente */
+  blueprintUrl: string;
+  /** Dados completos da criatura capturados via TS.creatures.getMoreInfo (permite gerar blueprint atualizada com Nome/PV) */
+  creatureInfo?: TaleSpireCreatureInfo;
+  /** Nome original da miniatura no momento em que foi capturada */
+  originalName?: string;
+  /** Define se a miniatura é invocada como criatura única ou clonável */
+  isUnique: boolean;
+  /** Timestamp ISO de quando a miniatura foi vinculada */
+  linkedAt: string;
+}
+
 export interface TaleSpireGlobalApi {
   dice?: TaleSpireDiceApi;
   urls?: TaleSpireUrlsApi;
   chat?: TaleSpireChatApi;
+  creatures?: TaleSpireCreaturesApi;
   symbiote?: Record<string, unknown>;
 }
 

@@ -25,6 +25,10 @@ function syncApiCapabilities(lastStateEvent?: string | null) {
     hasInitialized: lastStateEvent === "hasInitialized" ? true : undefined,
     hasDiceApi: Boolean(api?.dice?.putDiceInTray),
     hasUrlsApi: Boolean(api?.urls?.submit),
+    hasCreaturesApi:
+      typeof api?.creatures?.getSelectedCreatures === "function" &&
+      typeof api?.creatures?.getMoreInfo === "function" &&
+      typeof api?.creatures?.createBlueprint === "function",
     lastStateEvent,
   });
 }

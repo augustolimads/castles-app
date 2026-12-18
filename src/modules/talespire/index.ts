@@ -1,6 +1,18 @@
 export { taleSpireMarkdownSanitizeSchema } from "./markdown-schema";
 export { TaleSpireBridge } from "./talespire-bridge";
 export {
+  type CaptureMiniResult,
+  captureSelectedTaleSpireMini,
+  type InvokeMiniResult,
+  invokeTaleSpireMini,
+} from "./talespire-creatures";
+export {
+  buildCreatureInfoForSheet,
+  buildManualTaleSpireMini,
+  isTaleSpireCreatureApiError,
+  type SheetSyncSnapshot,
+} from "./talespire-creatures-utils";
+export {
   dispatchAppRoll,
   getTaleSpireApi,
   isTaleSpireApiAvailable,
@@ -28,14 +40,21 @@ export {
   TALESPIRE_MAX_DICE_PER_ROLL,
   TALESPIRE_SUPPORTED_DICE_SIDES,
   type TaleSpireApiError,
+  type TaleSpireCreatureFragment,
+  type TaleSpireCreatureInfo,
+  type TaleSpireCreatureMorph,
+  type TaleSpireCreatureStat,
+  type TaleSpireCreaturesApi,
   type TaleSpireDeeplinkKind,
   type TaleSpireDispatchResult,
   type TaleSpireGlobalApi,
   type TaleSpireManifest,
+  type TaleSpireMiniData,
   type TaleSpireRollDescriptor,
   type TaleSpireRollEvent,
   type TaleSpireRollResultsGroup,
   type TaleSpireRollResultsPayload,
   type TaleSpireStateChangeEvent,
   type TaleSpireSupportedDieSides,
+  type TaleSpireVector3,
 } from "./types";

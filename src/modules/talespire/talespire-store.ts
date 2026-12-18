@@ -28,6 +28,7 @@ interface TaleSpireRuntimeState {
   hasInitialized: boolean;
   hasDiceApi: boolean;
   hasUrlsApi: boolean;
+  hasCreaturesApi: boolean;
   lastStateEvent: string | null;
   lastDispatch: LastTaleSpireDispatch | null;
   pendingRolls: Record<string, PendingTaleSpireRoll>;
@@ -36,6 +37,7 @@ interface TaleSpireRuntimeState {
     hasInitialized?: boolean;
     hasDiceApi: boolean;
     hasUrlsApi: boolean;
+    hasCreaturesApi: boolean;
     lastStateEvent?: string | null;
   }) => void;
   setLastDispatch: (dispatch: LastTaleSpireDispatch) => void;
@@ -49,6 +51,7 @@ export const useTaleSpireRuntimeStore = create<TaleSpireRuntimeState>(
     hasInitialized: false,
     hasDiceApi: false,
     hasUrlsApi: false,
+    hasCreaturesApi: false,
     lastStateEvent: null,
     lastDispatch: null,
     pendingRolls: {},
@@ -58,6 +61,7 @@ export const useTaleSpireRuntimeStore = create<TaleSpireRuntimeState>(
         hasInitialized: status.hasInitialized ?? prev.hasInitialized,
         hasDiceApi: status.hasDiceApi,
         hasUrlsApi: status.hasUrlsApi,
+        hasCreaturesApi: status.hasCreaturesApi,
         lastStateEvent:
           status.lastStateEvent !== undefined
             ? status.lastStateEvent

@@ -85,7 +85,8 @@ const initialState: CharacterState = {
         conditions: ''
     },
     abilities: [],
-    notes: ''
+    notes: '',
+    taleSpireMini: undefined,
 };
 
 export const useCharacterStore = create<CharacterStore>((set) => ({
@@ -359,6 +360,7 @@ export function loadCharacter(charId: string): CharacterState | null {
             encumbrance: { ...initialState.encumbrance, ...characterData.encumbrance },
             tracking: { ...initialState.tracking, ...characterData.tracking },
             abilities: Array.isArray(characterData.abilities) ? characterData.abilities : [],
+            taleSpireMini: characterData.taleSpireMini,
         };
         useCharacterStore.getState().setCharacter(mergedData);
         updateTitle();
@@ -434,6 +436,7 @@ export function syncCharacterToSheet(characterId: string, characterState?: Chara
                 race: character.info.race,
                 class: character.info.charClass,
                 level: character.info.level,
+                hasTaleSpireMini: Boolean(character.taleSpireMini?.blueprintUrl),
             };
 
             syncedLocalStorage.setItem(SHEETS_STORAGE_KEY, JSON.stringify(sheets));

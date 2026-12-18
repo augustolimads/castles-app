@@ -18,9 +18,14 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SidebarTrigger } from '@/components/ui/sidebar'
+import { UserPlus } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { useConfig } from '@/hooks/use-config'
 import { useCompendiumRacesAndClasses } from '@/modules/compendium-v2/data/use-compendium-catalog'
 import { saveCharacter, useCharacterStore } from '@/modules/fichas/stores/character'
-import { useEffect } from 'react'
+import { TaleSpireMiniControl } from '@/modules/fichas/ui/shared/talespire-mini-control'
+import { invokeTaleSpireMini } from '@/modules/talespire'
 
 const raceOptions = [
     { label: 'Anão', value: 'anao' },
@@ -53,6 +58,43 @@ function Header() {
     const character = useCharacterStore()
     const updateCharacter = useCharacterStore((state) => state.updateCharacter)
     const { classes: charClasses } = useCompendiumRacesAndClasses()
+    const enableTaleSpireSymbiote = useConfig(
+        (state) => state.enableTaleSpireSymbiote,
+    )
+    const [mounted, setMounted] = useState(false)
+    const [isInvokingMini, setIsInvokingMini] = useState(false)
+
+    useEffect(() => {
+        setMounted(true)
+    }, [])
+
+    const handleQuickInvokeMini = async () => {
+        const mini = character.taleSpireMini
+        if (!mini) return
+        setIsInvokingMini(true)
+        try {
+            const result = await invokeTaleSpireMini(mini, {
+                name: character.name,
+                hp: character.hp,
+            })
+            if (!result.ok) {
+                toast.error(result.error)
+                return
+            }
+            if (result.syncedWithSheet && result.blueprintUrl !== mini.blueprintUrl) {
+                updateCharacter({
+                    taleSpireMini: {
+                        ...mini,
+                        blueprintUrl: result.blueprintUrl,
+                    },
+                })
+                saveCharacter()
+            }
+            toast.success('Miniatura enviada ao TaleSpire!')
+        } finally {
+            setIsInvokingMini(false)
+        }
+    }
 
     useEffect(() => {
         const { charClass, level, nextLevel } = character.info
@@ -131,7 +173,7 @@ function Header() {
                         </div>
                     </button>
                 </DialogTrigger>
-                <DialogContent>
+                <DialogContent className="max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Informações do personagem</DialogTitle>
                         <DialogDescription>
@@ -244,6 +286,8 @@ function Header() {
                                 />
                             </div>
                         </div>
+
+                        <TaleSpireMiniControl variant="inline" />
                     </div>
 
                     <DialogFooter>
@@ -253,6 +297,20 @@ function Header() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            {mounted && enableTaleSpireSymbiote && character.taleSpireMini?.blueprintUrl && (
+                <Button
+                    type="button"
+                    size="icon"
+                    variant="secondary"
+                    disabled={isInvokingMini}
+                    onClick={() => void handleQuickInvokeMini()}
+                    className="h-9 w-9 shrink-0 cursor-pointer"
+                    title="Invocar miniatura no TaleSpire"
+                    aria-label="Invocar miniatura no TaleSpire"
+                >
+                    <UserPlus className="h-4 w-4" />
+                </Button>
+            )}
         </div>
     )
 }

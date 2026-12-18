@@ -1,3 +1,5 @@
+import type { TaleSpireMiniData } from "@/modules/talespire/types";
+
 export type SheetType = "personagem" | "npc" | "monstro";
 
 export interface CharacterSheet {
@@ -9,6 +11,7 @@ export interface CharacterSheet {
   class: string;
   level: number;
   createdAt: number;
+  hasTaleSpireMini?: boolean;
 }
 
 // Unified character data structure (character + spells + inventory)
@@ -158,6 +161,7 @@ export interface CharacterState {
   };
   abilities: CharacterAbility[];
   notes: string;
+  taleSpireMini?: TaleSpireMiniData;
 }
 
 // Unified storage format - all character data in one localStorage entry
