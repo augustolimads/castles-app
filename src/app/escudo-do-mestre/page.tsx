@@ -8,7 +8,6 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +22,10 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/modules/auth/use-auth";
 import { useCompendiumStore } from "@/modules/compendium-v2/data/compendium-store";
 import { COMPENDIUM_CATEGORY_LABELS } from "@/modules/compendium-v2/domain/types";
+import {
+  isTaleSpireDeeplink,
+  taleSpireMarkdownSanitizeSchema,
+} from "@/modules/talespire";
 
 function DmScreenContent() {
   const searchParams = useSearchParams();
@@ -377,8 +380,28 @@ function DmScreenContent() {
                 <div className="rounded-lg border bg-muted/20 px-4 py-3 text-sm leading-relaxed">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
-                    rehypePlugins={[rehypeSanitize]}
+                    rehypePlugins={[
+                      [rehypeSanitize, taleSpireMarkdownSanitizeSchema],
+                    ]}
                     components={{
+                      a: ({ href, children, ...props }) => {
+                        const isTs = isTaleSpireDeeplink(href);
+                        return (
+                          <a
+                            {...props}
+                            href={href}
+                            target={isTs ? undefined : "_blank"}
+                            rel={isTs ? undefined : "noreferrer"}
+                            className={
+                              isTs
+                                ? "inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary underline decoration-primary/50 hover:bg-primary/20"
+                                : "text-primary underline hover:opacity-80"
+                            }
+                          >
+                            {children}
+                          </a>
+                        );
+                      },
                       h2: ({ ...props }) => (
                         <h2
                           {...props}

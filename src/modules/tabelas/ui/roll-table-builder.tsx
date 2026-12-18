@@ -32,18 +32,24 @@ import {
 } from "@/components/ui/select";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Textarea } from "@/components/ui/textarea";
+import { useConfig } from "@/hooks/use-config";
 import { cn } from "@/lib/utils";
 import { useRollLogStore } from "@/modules/rolagens/data/roll-log-store";
 import {
   formatRollGroupBreakdown,
   parseRollFormula,
 } from "@/modules/rolagens/domain/dice-engine";
+import {
+  sendRollToTaleSpire,
+  useTaleSpireRuntimeStore,
+} from "@/modules/talespire";
 import { useRollTablesStore } from "../data/roll-tables-store";
 import {
   balanceRowRanges,
   type DrawnTableResult,
   getFormulaMaxTotal,
   getFormulaMinTotal,
+  resolveTableWithExternalTotal,
   rollOnTable,
 } from "../domain/table-engine";
 import {
@@ -318,29 +324,80 @@ export function RollTableBuilder({
 
   const handleRoll = () => {
     const draft = buildDraftTable();
-    const execution = rollOnTable(draft, tablesMap);
-    if (!execution.ok) {
-      toast.error(execution.error);
-      return;
-    }
+    const { enableTaleSpireSymbiote } = useConfig.getState();
+    const { hasDiceApi } = useTaleSpireRuntimeStore.getState();
+    const formulaToRoll =
+      draft.formula.trim() || `1d${Math.max(2, draft.rows.length)}`;
 
-    setLastDrawn(execution.result);
-
-    if (execution.drawnRowIds.length > 0) {
-      const drawnSet = new Set(execution.drawnRowIds);
-      setRows((prev) =>
-        prev.map((row) =>
-          drawnSet.has(row.id) ? { ...row, drawn: true } : row,
-        ),
-      );
-      if (mode === "edit" && initialTable) {
-        markRowsDrawn(initialTable.id, execution.drawnRowIds, true);
+    const applyExecution = (
+      execution: ReturnType<typeof rollOnTable>,
+      addToLog: boolean,
+    ) => {
+      if (!execution.ok) {
+        toast.error(execution.error);
+        return;
       }
+
+      setLastDrawn(execution.result);
+
+      if (execution.drawnRowIds.length > 0) {
+        const drawnSet = new Set(execution.drawnRowIds);
+        setRows((prev) =>
+          prev.map((row) =>
+            drawnSet.has(row.id) ? { ...row, drawn: true } : row,
+          ),
+        );
+        if (mode === "edit" && initialTable) {
+          markRowsDrawn(initialTable.id, execution.drawnRowIds, true);
+        }
+      }
+
+      if (addToLog && displayRollToLog) {
+        addRollLogEntry(execution.result.rollEntry);
+      }
+    };
+
+    if (enableTaleSpireSymbiote) {
+      if (hasDiceApi) {
+        void sendRollToTaleSpire({
+          formula: formulaToRoll,
+          label: draft.name,
+          onResolved: (total) => {
+            const resolved = resolveTableWithExternalTotal(
+              draft,
+              total,
+              tablesMap,
+            );
+            applyExecution(resolved, false);
+          },
+        }).then((res) => {
+          if (res.dispatched) {
+            toast.info(`Role os dados no TaleSpire para "${draft.name}"`, {
+              description: formulaToRoll,
+            });
+          } else {
+            toast.warning(`Rolagem local em "${draft.name}"`, {
+              description: res.error,
+            });
+            applyExecution(rollOnTable(draft, tablesMap), true);
+          }
+        });
+        return;
+      }
+
+      void sendRollToTaleSpire({
+        formula: formulaToRoll,
+        label: draft.name,
+      }).then((res) => {
+        if (res.dispatched) {
+          toast.success(`Rolagem enviada ao TaleSpire (${draft.name})`, {
+            description: res.deeplink,
+          });
+        }
+      });
     }
 
-    if (displayRollToLog) {
-      addRollLogEntry(execution.result.rollEntry);
-    }
+    applyExecution(rollOnTable(draft, tablesMap), true);
   };
 
   const handleDuplicate = () => {

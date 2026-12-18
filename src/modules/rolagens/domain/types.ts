@@ -55,4 +55,6 @@ export interface RollLogEntry {
   groups: RollGroupResult[];
   grandTotal: number;
   createdAt: string;
+  label?: string;
+  source?: "local" | "talespire";
 }

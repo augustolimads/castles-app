@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 1,
+  "name": "Castles & Crusades App",
+  "summary": "Fichas, calculadora de rolagens, tabelas aleatórias e compêndio para Castles & Crusades integrados ao TaleSpire.",
+  "entryPoint": "https://castles-crusades.gutods.com.br",
+  "kind": "webView",
+  "api": {
+    "version": "0.1",
+    "initializeEarly": false,
+    "subscriptions": {
+      "dice": {
+        "onRollResults": "handleTaleSpireRollResult"
+      },
+      "symbiote": {
+        "onStateChangeEvent": "handleTaleSpireStateChange"
+      }
+    }
+  },
+  "controls": {
+    "reload": true,
+    "navigation": true
+  },
+  "environment": {
+    "webViewBackgroundColor": "#18181b",
+    "loadTargetBehavior": "currentTab"
+  }
+}

@@ -2,6 +2,7 @@
 
 import { handleInputChange } from '../../appChanges';
 import { saveCharacter } from '../../stores/character';
+import { buildD20Formula, setRollDice } from '../../stores/rollDice';
 
 interface StatProps {
     id: string;
@@ -12,10 +13,8 @@ interface StatProps {
 
 function Stat({ id, name, value, updateStat }: StatProps) {
     function handleClick() {
-        // TODO: Implementar setRollDice quando o sistema de dados estiver pronto
-        // setRollDice('1d20' + value);
-        // setDiscordTitle(name);
-        console.log('Roll dice:', '1d20' + value, 'for', name);
+        const formula = buildD20Formula(value);
+        setRollDice(formula, name);
     }
 
     return (

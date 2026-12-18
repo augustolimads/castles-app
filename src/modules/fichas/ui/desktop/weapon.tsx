@@ -4,6 +4,7 @@ import { GripVertical, X } from "lucide-react";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { useWeaponsStore } from "../../stores/inventory";
+import { buildD20Formula, setRollDice } from "../../stores/rollDice";
 import type { IWeapon } from "../../types";
 
 interface WeaponProps {
@@ -65,35 +66,66 @@ function Weapon({
         </button>
       )}
 
-      <button
-        type="button"
-        onClick={() => onSelect(data)}
-        title={data.name || "Clique para ver detalhes"}
-        className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
-      >
-        <Image
-          src={iconSrc}
-          alt={data.name || "Arma"}
-          width={28}
-          height={28}
-          className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
-        />
-        <span className="flex-1 truncate text-sm font-medium">
-          {data.name || "Sem nome"}
-        </span>
-        <Badge
-          variant="outline"
-          className="shrink-0 text-xs tabular-nums min-w-9 justify-center"
+      <div className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition">
+        <button
+          type="button"
+          onClick={() => onSelect(data)}
+          title={data.name || "Clique para ver detalhes"}
+          className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
         >
-          {formatBth(data.bth)}
-        </Badge>
-        <Badge
-          variant="secondary"
-          className="shrink-0 text-xs font-semibold tabular-nums whitespace-nowrap min-w-11 justify-center"
+          <Image
+            src={iconSrc}
+            alt={data.name || "Arma"}
+            width={28}
+            height={28}
+            className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+          />
+          <span className="flex-1 truncate text-sm font-medium">
+            {data.name || "Sem nome"}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setRollDice(
+              buildD20Formula(data.bth),
+              `${data.name || "Arma"} (Ataque)`,
+            )
+          }
+          title={`Rolar ataque (${buildD20Formula(data.bth)})`}
+          className="cursor-pointer shrink-0"
         >
-          {data.dmg?.trim() || "-"}
-        </Badge>
-      </button>
+          <Badge
+            variant="outline"
+            className="text-xs tabular-nums min-w-9 justify-center hover:bg-primary hover:text-primary-foreground transition"
+          >
+            {formatBth(data.bth)}
+          </Badge>
+        </button>
+        <button
+          type="button"
+          disabled={!data.dmg?.trim()}
+          onClick={() => {
+            const dmgFormula = data.dmg?.trim();
+            if (dmgFormula) {
+              setRollDice(dmgFormula, `${data.name || "Arma"} (Dano)`);
+            }
+          }}
+          title={
+            data.dmg?.trim()
+              ? `Rolar dano (${data.dmg.trim()})`
+              : "Sem fórmula de dano"
+          }
+          className="cursor-pointer shrink-0 disabled:cursor-default"
+        >
+          <Badge
+            variant="secondary"
+            className="text-xs font-semibold tabular-nums whitespace-nowrap min-w-11 justify-center hover:bg-primary hover:text-primary-foreground transition"
+          >
+            {data.dmg?.trim() || "-"}
+          </Badge>
+        </button>
+      </div>
     </div>
   );
 }

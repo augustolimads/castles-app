@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { handleInputChange } from '../../appChanges';
 import { setAttributeMod, type TAttr } from '../../attributeLogic';
 import { saveCharacter } from '../../stores/character';
+import { buildD20Formula, setRollDice } from '../../stores/rollDice';
 
 interface AttributeProps {
     id: TAttr;
@@ -31,10 +32,8 @@ function Attribute({
     const attrMod = useMemo(() => setAttributeMod(score.value), [score.value]);
 
     function handleClick() {
-        // TODO: Implementar setRollDice quando o sistema de dados estiver pronto
-        // setRollDice('1d20' + attrMod);
-        // setDiscordTitle(name);
-        console.log('Roll dice:', '1d20' + attrMod, 'for', name);
+        const formula = buildD20Formula(attrMod);
+        setRollDice(formula, name);
     }
 
     const isPrimary = score.type === 1;

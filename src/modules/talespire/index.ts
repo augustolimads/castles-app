@@ -1,0 +1,41 @@
+export { taleSpireMarkdownSanitizeSchema } from "./markdown-schema";
+export { TaleSpireBridge } from "./talespire-bridge";
+export {
+  dispatchAppRoll,
+  getTaleSpireApi,
+  isTaleSpireApiAvailable,
+  type SendTaleSpireRollOptions,
+  sendRollToTaleSpire,
+  submitTaleSpireDeeplink,
+  type UnifiedRollOptions,
+  type UnifiedRollOutcome,
+} from "./talespire-service";
+export {
+  type LastTaleSpireDispatch,
+  type PendingTaleSpireRoll,
+  useTaleSpireRuntimeStore,
+} from "./talespire-store";
+export {
+  buildTaleSpireDeeplink,
+  buildTaleSpireManifest,
+  convertFormulaToTaleSpire,
+  convertTaleSpireResultsToRollLogEntry,
+  isTaleSpireDeeplink,
+  sanitizeTaleSpireRollLabel,
+  type TaleSpireFormulaConversionResult,
+} from "./talespire-utils";
+export {
+  TALESPIRE_MAX_DICE_PER_ROLL,
+  TALESPIRE_SUPPORTED_DICE_SIDES,
+  type TaleSpireApiError,
+  type TaleSpireDeeplinkKind,
+  type TaleSpireDispatchResult,
+  type TaleSpireGlobalApi,
+  type TaleSpireManifest,
+  type TaleSpireRollDescriptor,
+  type TaleSpireRollEvent,
+  type TaleSpireRollResultsGroup,
+  type TaleSpireRollResultsPayload,
+  type TaleSpireStateChangeEvent,
+  type TaleSpireSupportedDieSides,
+} from "./types";

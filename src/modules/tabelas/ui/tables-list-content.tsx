@@ -54,12 +54,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useConfig } from "@/hooks/use-config";
 import { useRollLogStore } from "@/modules/rolagens/data/roll-log-store";
 import { formatRollGroupBreakdown } from "@/modules/rolagens/domain/dice-engine";
+import {
+  sendRollToTaleSpire,
+  useTaleSpireRuntimeStore,
+} from "@/modules/talespire";
 import { useRollTablesStore } from "../data/roll-tables-store";
 import {
   type DrawnTableResult,
   queryRollTables,
+  resolveTableWithExternalTotal,
   rollOnTable,
 } from "../domain/table-engine";
 import {
@@ -191,19 +197,72 @@ export function TablesListContent() {
   };
 
   const handleQuickRoll = (table: RollTable) => {
-    const execution = rollOnTable(table, tablesMap);
-    if (!execution.ok) {
-      toast.error(execution.error);
-      return;
+    const { enableTaleSpireSymbiote } = useConfig.getState();
+    const { hasDiceApi } = useTaleSpireRuntimeStore.getState();
+    const formulaToRoll =
+      table.formula.trim() || `1d${Math.max(2, table.rows.length)}`;
+
+    const applyExecution = (
+      execution: ReturnType<typeof rollOnTable>,
+      addToLog: boolean,
+    ) => {
+      if (!execution.ok) {
+        toast.error(execution.error);
+        return;
+      }
+
+      setQuickRollResult(execution.result);
+      if (execution.drawnRowIds.length > 0) {
+        markRowsDrawn(table.id, execution.drawnRowIds, true);
+      }
+      if (addToLog && table.displayRollToLog) {
+        addRollLogEntry(execution.result.rollEntry);
+      }
+    };
+
+    if (enableTaleSpireSymbiote) {
+      if (hasDiceApi) {
+        void sendRollToTaleSpire({
+          formula: formulaToRoll,
+          label: table.name,
+          onResolved: (total) => {
+            const resolved = resolveTableWithExternalTotal(
+              table,
+              total,
+              tablesMap,
+            );
+            applyExecution(resolved, false);
+          },
+        }).then((res) => {
+          if (res.dispatched) {
+            toast.info(`Role os dados no TaleSpire para "${table.name}"`, {
+              description: formulaToRoll,
+            });
+          } else {
+            // Fórmula incompatível com TaleSpire (ex.: d7) -> fallback local
+            toast.warning(`Rolagem local em "${table.name}"`, {
+              description: res.error,
+            });
+            applyExecution(rollOnTable(table, tablesMap), true);
+          }
+        });
+        return;
+      }
+
+      // Fora da WebView: dispara deeplink talespire://dice/... e também executa a tabela
+      void sendRollToTaleSpire({
+        formula: formulaToRoll,
+        label: table.name,
+      }).then((res) => {
+        if (res.dispatched) {
+          toast.success(`Rolagem enviada ao TaleSpire (${table.name})`, {
+            description: res.deeplink,
+          });
+        }
+      });
     }
 
-    setQuickRollResult(execution.result);
-    if (execution.drawnRowIds.length > 0) {
-      markRowsDrawn(table.id, execution.drawnRowIds, true);
-    }
-    if (table.displayRollToLog) {
-      addRollLogEntry(execution.result.rollEntry);
-    }
+    applyExecution(rollOnTable(table, tablesMap), true);
   };
 
   const handleDuplicate = (table: RollTable) => {

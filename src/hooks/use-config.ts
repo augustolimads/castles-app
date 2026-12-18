@@ -9,6 +9,8 @@ interface ConfigStore {
   setDiscordWebhook: (webhook: string) => void;
   enableSecondaryAttributes: boolean;
   setEnableSecondaryAttributes: (enabled: boolean) => void;
+  enableTaleSpireSymbiote: boolean;
+  setEnableTaleSpireSymbiote: (enabled: boolean) => void;
 }
 
 export const useConfig = create<ConfigStore>()(
@@ -18,6 +20,8 @@ export const useConfig = create<ConfigStore>()(
       setDiscordWebhook: (webhook: string) => set({ discordWebhook: webhook }),
       enableSecondaryAttributes: false,
       setEnableSecondaryAttributes: (enabled: boolean) => set({ enableSecondaryAttributes: enabled }),
+      enableTaleSpireSymbiote: false,
+      setEnableTaleSpireSymbiote: (enabled: boolean) => set({ enableTaleSpireSymbiote: enabled }),
     }),
     {
       name: 'app-config', // nome da chave no localStorage

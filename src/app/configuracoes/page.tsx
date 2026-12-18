@@ -10,6 +10,7 @@ import { isCloudSyncEnabled } from "@/lib/sync/feature-flags";
 import { useAuth } from "@/modules/auth/use-auth";
 import * as CharGen from "@/modules/char-gen/ui";
 import { Config } from "@/modules/config/ui";
+import { TaleSpireSettingsSection } from "@/modules/talespire/ui/talespire-settings-section";
 import { CloudOff, Download, Info, Trash2, Upload } from "lucide-react";
 import { useRef } from "react";
 import { toast } from "sonner";
@@ -186,6 +187,8 @@ function Configuracoes() {
           </div>
         </div>
       </div>
+
+      <TaleSpireSettingsSection />
 
       <div className="flex flex-col gap-4">
         <h2 className="scroll-m-20 text-2xl font-semibold tracking-tight">

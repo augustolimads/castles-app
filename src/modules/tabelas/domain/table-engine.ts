@@ -207,6 +207,101 @@ export function rollOnTable(
 }
 
 /**
+ * Resolve uma tabela a partir de um total rolado externamente (ex.: resultado real do TaleSpire).
+ */
+export function resolveTableWithExternalTotal(
+  table: RollTable,
+  externalTotal: number,
+  allTablesById: Record<string, RollTable> = {},
+  rng: () => number = Math.random,
+  visitedTableIds: Set<string> = new Set(),
+): RollTableExecutionResult {
+  if (table.rows.length === 0) {
+    return {
+      ok: false,
+      error: "Adicione pelo menos uma linha à tabela antes de rolar.",
+    };
+  }
+
+  const availableRows = table.rows.filter((row) => !row.drawn);
+  if (availableRows.length === 0) {
+    return {
+      ok: false,
+      error:
+        "Todos os resultados já foram sorteados ou travados. Clique em Resetar para liberar novamente.",
+    };
+  }
+
+  const formulaToUse =
+    table.formula.trim() || `1d${Math.max(2, table.rows.length)}`;
+  const matchedRows = availableRows.filter(
+    (row) => externalTotal >= row.rangeMin && externalTotal <= row.rangeMax,
+  );
+
+  const syntheticEntry: RollLogEntry = {
+    id: `ts-table-${Date.now().toString(36)}`,
+    formula: formulaToUse,
+    repeat: 1,
+    groups: [
+      {
+        index: 1,
+        terms: [
+          {
+            kind: "constant",
+            sign: 1,
+            value: externalTotal,
+            subtotal: externalTotal,
+          },
+        ],
+        total: externalTotal,
+      },
+    ],
+    grandTotal: externalTotal,
+    createdAt: new Date().toISOString(),
+    label: table.name,
+    source: "talespire",
+  };
+
+  const nextVisited = new Set(visitedTableIds);
+  nextVisited.add(table.id);
+
+  const nestedResults: DrawnTableResult[] = [];
+  for (const row of matchedRows) {
+    if (
+      row.type === "table" &&
+      row.targetTableId &&
+      !nextVisited.has(row.targetTableId)
+    ) {
+      const targetTable = allTablesById[row.targetTableId];
+      if (targetTable) {
+        const sub = rollOnTable(targetTable, allTablesById, rng, nextVisited);
+        if (sub.ok) {
+          nestedResults.push(sub.result);
+        }
+      }
+    }
+  }
+
+  const drawnRowIds = table.drawWithReplacement
+    ? []
+    : matchedRows.map((row) => row.id);
+
+  return {
+    ok: true,
+    drawnRowIds,
+    result: {
+      tableId: table.id,
+      tableName: table.name,
+      formula: formulaToUse,
+      rollEntry: syntheticEntry,
+      total: externalTotal,
+      matchedRows,
+      nestedResults,
+    },
+  };
+}
+
+/**
  * Filtra e ordena tabelas localmente para a tela de listagem (semelhante ao Compêndio).
  */
 export function queryRollTables(

@@ -34,6 +34,10 @@ import {
 import { formatNumber } from "@/lib/utils";
 import { useAuth } from "@/modules/auth/use-auth";
 import {
+  isTaleSpireDeeplink,
+  taleSpireMarkdownSanitizeSchema,
+} from "@/modules/talespire";
+import {
   getLocalEntryDetail,
   useCompendiumStore,
 } from "../data/compendium-store";
@@ -798,8 +802,28 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
               <div className="max-w-none text-sm leading-7 text-foreground sm:text-base">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
-                  rehypePlugins={[rehypeSanitize]}
+                  rehypePlugins={[
+                    [rehypeSanitize, taleSpireMarkdownSanitizeSchema],
+                  ]}
                   components={{
+                    a: ({ href, children, ...props }) => {
+                      const isTs = isTaleSpireDeeplink(href);
+                      return (
+                        <a
+                          {...props}
+                          href={href}
+                          target={isTs ? undefined : "_blank"}
+                          rel={isTs ? undefined : "noreferrer"}
+                          className={
+                            isTs
+                              ? "inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary underline decoration-primary/50 hover:bg-primary/20"
+                              : "text-primary underline hover:opacity-80"
+                          }
+                        >
+                          {children}
+                        </a>
+                      );
+                    },
                     h1: ({ ...props }) => (
                       <h1
                         {...props}

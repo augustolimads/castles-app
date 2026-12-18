@@ -6,19 +6,20 @@ import {
   Dices,
   History,
   RotateCcw,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useConfig } from "@/hooks/use-config";
 import { cn } from "@/lib/utils";
+import { dispatchAppRoll, useTaleSpireRuntimeStore } from "@/modules/talespire";
 import { useRollLogStore } from "../data/roll-log-store";
-import {
-  appendCalculatorToken,
-  evaluateRollFormula,
-} from "../domain/dice-engine";
+import { appendCalculatorToken } from "../domain/dice-engine";
 import {
   DICE_SIDES_OPTIONS,
   type RollGroupResult,
@@ -147,10 +148,24 @@ function LatestResultCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+          {entry.label && (
+            <span className="text-xs font-semibold truncate max-w-40">
+              {entry.label}
+            </span>
+          )}
           <Badge variant="secondary" className="font-mono text-xs shrink-0">
             {entry.formula}
           </Badge>
+          {entry.source === "talespire" && (
+            <Badge
+              variant="outline"
+              className="gap-1 text-[10px] border-primary/40 text-primary shrink-0"
+            >
+              <Sparkles className="h-2.5 w-2.5" />
+              TaleSpire
+            </Badge>
+          )}
           <span className="text-[11px] text-muted-foreground tabular-nums truncate">
             {formatTime(entry.createdAt)}
           </span>
@@ -287,7 +302,12 @@ function RollLogList({
             return (
               <div key={entry.id} className="py-2.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                    {entry.label && (
+                      <span className="text-xs font-medium truncate max-w-32">
+                        {entry.label}
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => onSelectFormula(entry.formula)}
@@ -296,6 +316,14 @@ function RollLogList({
                     >
                       {entry.formula}
                     </button>
+                    {entry.source === "talespire" && (
+                      <Badge
+                        variant="outline"
+                        className="h-4 px-1 text-[9px] border-primary/40 text-primary shrink-0"
+                      >
+                        TS
+                      </Badge>
+                    )}
                     <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
                       {formatTime(entry.createdAt)}
                     </span>
@@ -362,8 +390,12 @@ function RollLogList({
 export function DiceRollerPanel({ variant = "page" }: DiceRollerPanelProps) {
   const isFloating = variant === "floating";
   const entries = useRollLogStore((state) => state.entries);
-  const addEntry = useRollLogStore((state) => state.addEntry);
   const clearLog = useRollLogStore((state) => state.clearLog);
+  const enableTaleSpireSymbiote = useConfig(
+    (state) => state.enableTaleSpireSymbiote,
+  );
+  const hasDiceApi = useTaleSpireRuntimeStore((state) => state.hasDiceApi);
+  const lastDispatch = useTaleSpireRuntimeStore((state) => state.lastDispatch);
 
   const [formula, setFormula] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -377,19 +409,25 @@ export function DiceRollerPanel({ variant = "page" }: DiceRollerPanelProps) {
 
   const visibleEntries = mounted ? entries : [];
   const latestResult = visibleEntries[0] ?? null;
+  const isTaleSpireActive = mounted && enableTaleSpireSymbiote;
 
   const executeRoll = (targetFormula: string) => {
-    const result = evaluateRollFormula(targetFormula);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    setError(null);
-    setFormula(result.entry.formula);
-    addEntry(result.entry);
-    if (isFloating && showLog) {
-      setShowLog(false);
-    }
+    void dispatchAppRoll({
+      formula: targetFormula,
+      showToast: enableTaleSpireSymbiote,
+    }).then((outcome) => {
+      if (!outcome.ok) {
+        setError(outcome.error);
+        return;
+      }
+      setError(null);
+      setFormula(
+        outcome.mode === "local" ? outcome.entry.formula : targetFormula.trim(),
+      );
+      if (isFloating && showLog) {
+        setShowLog(false);
+      }
+    });
   };
 
   const handleTokenClick = (token: string) => {
@@ -532,6 +570,55 @@ export function DiceRollerPanel({ variant = "page" }: DiceRollerPanelProps) {
           </p>
         )}
       </form>
+
+      {/* Indicador do Modo TaleSpire Symbiote */}
+      {isTaleSpireActive && (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-xs">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
+            <span className="truncate font-medium">
+              TaleSpire ativo ({hasDiceApi ? "TS API" : "talespire://"})
+            </span>
+          </div>
+          <Link
+            href="/configuracoes"
+            className="text-[11px] text-primary hover:underline shrink-0"
+          >
+            Configurar
+          </Link>
+        </div>
+      )}
+
+      {/* Último envio ao TaleSpire */}
+      {isTaleSpireActive && lastDispatch && (
+        <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span className="font-medium truncate">
+                Enviado ao TaleSpire: {lastDispatch.formula}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => executeRoll(lastDispatch.formula)}
+              className="h-6 gap-1 px-1.5 text-[11px] cursor-pointer shrink-0"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Reenviar
+            </Button>
+          </div>
+          <a
+            href={lastDispatch.deeplink}
+            className="block font-mono text-[11px] text-primary underline truncate"
+            title={lastDispatch.deeplink}
+          >
+            {lastDispatch.deeplink}
+          </a>
+        </div>
+      )}
 
       {/* Último resultado */}
       {latestResult && (

@@ -1,15 +1,27 @@
 "use client";
 
-import { Dices, Maximize2, X } from "lucide-react";
+import { Dices, Maximize2, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfig } from "@/hooks/use-config";
 import { DiceRollerPanel } from "./dice-roller-panel";
 
 export function FloatingRollerButton() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const enableTaleSpireSymbiote = useConfig(
+    (state) => state.enableTaleSpireSymbiote,
+  );
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isTaleSpireActive = mounted && enableTaleSpireSymbiote;
 
   useEffect(() => {
     if (!open) return;
@@ -39,6 +51,15 @@ export function FloatingRollerButton() {
             <div className="flex items-center gap-2">
               <Dices className="h-4 w-4 text-primary" />
               <span className="text-sm font-semibold">Rolagens</span>
+              {isTaleSpireActive && (
+                <Badge
+                  variant="outline"
+                  className="h-5 gap-1 px-1.5 text-[10px] border-primary/40 text-primary"
+                >
+                  <Sparkles className="h-2.5 w-2.5" />
+                  TaleSpire
+                </Badge>
+              )}
             </div>
             <div className="flex items-center gap-1">
               <Button
@@ -82,10 +103,22 @@ export function FloatingRollerButton() {
         aria-label={
           open ? "Fechar rolagens de dados" : "Abrir rolagens de dados"
         }
-        title="Rolagens de dados"
+        title={
+          isTaleSpireActive
+            ? "Rolagens de dados (Modo TaleSpire ativo)"
+            : "Rolagens de dados"
+        }
         className="fixed bottom-5 right-4 sm:right-5 z-50 h-12 w-12 rounded-full shadow-lg hover:shadow-xl transition-transform active:scale-95 cursor-pointer"
       >
         {open ? <X className="h-5 w-5" /> : <Dices className="h-5 w-5" />}
+        {isTaleSpireActive && !open && (
+          <span
+            className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white shadow"
+            aria-hidden="true"
+          >
+            <Sparkles className="h-2.5 w-2.5" />
+          </span>
+        )}
       </Button>
     </>
   );

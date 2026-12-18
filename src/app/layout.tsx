@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import { ThemeProvider } from "@/components/theme-provider";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
@@ -8,7 +9,25 @@ import { AuthProvider } from "@/modules/auth/use-auth";
 import { StorageMigration } from "@/modules/fichas/StorageMigration";
 import { AppSidebar } from "@/modules/manager/ui/app-sidebar";
 import { FloatingRollerButton } from "@/modules/rolagens/ui/floating-roller-button";
+import { TaleSpireBridge } from "@/modules/talespire";
 import "./globals.css";
+
+const TALESPIRE_EARLY_CALLBACK_BOOTSTRAP = `
+(function () {
+  if (typeof window === "undefined") return;
+  window.__castlesTaleSpireEventBuffer = window.__castlesTaleSpireEventBuffer || { rolls: [], states: [] };
+  if (typeof window.handleTaleSpireStateChange !== "function") {
+    window.handleTaleSpireStateChange = function (ev) {
+      window.__castlesTaleSpireEventBuffer.states.push(ev);
+    };
+  }
+  if (typeof window.handleTaleSpireRollResult !== "function") {
+    window.handleTaleSpireRollResult = function (ev) {
+      window.__castlesTaleSpireEventBuffer.rolls.push(ev);
+    };
+  }
+})();
+`;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -35,6 +54,10 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased relative min-h-screen overflow-auto md:h-auto`}
       >
+        <Script id="talespire-symbiote-bootstrap" strategy="beforeInteractive">
+          {TALESPIRE_EARLY_CALLBACK_BOOTSTRAP}
+        </Script>
+        <TaleSpireBridge />
         <StorageMigration />
         <AuthProvider>
           <SyncScheduler />

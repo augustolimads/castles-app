@@ -28,6 +28,7 @@ import {
 import { saveCharacterToStorage } from "@/modules/fichas/stores/character";
 import type { CharacterState } from "@/modules/fichas/types";
 import { useSheets } from "@/modules/fichas/use-sheets";
+import { sendRollToTaleSpire } from "@/modules/talespire";
 import { DiceRoll } from "@dice-roller/rpg-dice-roller";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -207,7 +208,11 @@ export default function AdventurerConstructor() {
 
 
   // Hook do Zustand para configurações
-  const { discordWebhook, enableSecondaryAttributes } = useConfig();
+  const {
+    discordWebhook,
+    enableSecondaryAttributes,
+    enableTaleSpireSymbiote,
+  } = useConfig();
 
   // Hooks de navegação e sheets
   const router = useRouter();
@@ -453,6 +458,39 @@ export default function AdventurerConstructor() {
 
   // Função para rolar atributos com 3d6
   const handleRollAttributes = () => {
+    if (enableTaleSpireSymbiote) {
+      void sendRollToTaleSpire({
+        formula:
+          "Força:3d6/Destreza:3d6/Constituição:3d6/Inteligência:3d6/Sabedoria:3d6/Carisma:3d6",
+        onResolved: (_total, groups) => {
+          if (groups.length >= 6) {
+            const totals = groups.slice(0, 6).map((group) => {
+              const node = group.result;
+              if (node && "results" in node && Array.isArray(node.results)) {
+                return node.results.reduce((acc, n) => acc + Number(n || 0), 0);
+              }
+              return 10;
+            });
+            setBaseAttributes({
+              forca: totals[0],
+              destreza: totals[1],
+              constituicao: totals[2],
+              inteligencia: totals[3],
+              sabedoria: totals[4],
+              carisma: totals[5],
+            });
+            setCanSelectRaceClass(true);
+            setRollAttempts(prev => prev + 1);
+            toast.success("Atributos preenchidos com a rolagem do TaleSpire!");
+          }
+        },
+      }).then((res) => {
+        if (res.dispatched) {
+          toast.success("Rolagem de atributos (6×3d6) enviada ao TaleSpire!");
+        }
+      });
+    }
+
     const newAttributes: CharacterAttributes = {
       forca: new DiceRoll('3d6').total,
       destreza: new DiceRoll('3d6').total,
@@ -680,6 +718,44 @@ export default function AdventurerConstructor() {
 
   // Função para rolar atributos com 4d6 (descarta o menor)
   const handleRollAttributes4d6 = () => {
+    if (enableTaleSpireSymbiote) {
+      void sendRollToTaleSpire({
+        formula:
+          "Força:4d6/Destreza:4d6/Constituição:4d6/Inteligência:4d6/Sabedoria:4d6/Carisma:4d6",
+        onResolved: (_total, groups) => {
+          if (groups.length >= 6) {
+            const totals = groups.slice(0, 6).map((group) => {
+              const node = group.result;
+              if (node && "results" in node && Array.isArray(node.results) && node.results.length > 0) {
+                const nums = node.results.map((n) => Number(n || 0));
+                const minVal = Math.min(...nums);
+                const minIdx = nums.indexOf(minVal);
+                return nums
+                  .filter((_, idx) => idx !== minIdx)
+                  .reduce((acc, v) => acc + v, 0);
+              }
+              return 10;
+            });
+            setBaseAttributes({
+              forca: totals[0],
+              destreza: totals[1],
+              constituicao: totals[2],
+              inteligencia: totals[3],
+              sabedoria: totals[4],
+              carisma: totals[5],
+            });
+            setCanSelectRaceClass(true);
+            setRollAttempts(prev => prev + 1);
+            toast.success("Atributos 4d6 (descarta menor) preenchidos pelo TaleSpire!");
+          }
+        },
+      }).then((res) => {
+        if (res.dispatched) {
+          toast.success("Rolagem de atributos (6×4d6) enviada ao TaleSpire!");
+        }
+      });
+    }
+
     const roll4d6DropLowest = () => {
       const rolls = [
         new DiceRoll('1d6').total,
@@ -738,6 +814,28 @@ export default function AdventurerConstructor() {
       const treasureRoll = new DiceRoll(treasureFormula[classKey]);
       generatedTreasure = `${treasureRoll.total * 10} PO`;
       setTreasure(generatedTreasure);
+    }
+
+    // Quando Modo Symbiote do TaleSpire está ativo e o usuário clicou em rolar detalhes finais manualmente
+    if (enableTaleSpireSymbiote && !character) {
+      const parts: string[] = [];
+      if (hpFormula[classKey]) {
+        const conMod = calculateModifier(attributes.constituicao);
+        const modSuffix = conMod > 0 ? `+${conMod}` : conMod < 0 ? `${conMod}` : "";
+        parts.push(`PV:${hpFormula[classKey]}${modSuffix}`);
+      }
+      if (treasureFormula[classKey]) {
+        parts.push(`Ouro Inicial:${treasureFormula[classKey]}`);
+      }
+      if (parts.length > 0) {
+        void sendRollToTaleSpire({
+          formula: parts.join("/"),
+        }).then((res) => {
+          if (res.dispatched) {
+            toast.success("Rolagem de PV e Ouro enviada ao TaleSpire!");
+          }
+        });
+      }
     }
 
     // Gerar faixa etária
