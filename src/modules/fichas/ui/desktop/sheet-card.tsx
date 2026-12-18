@@ -13,6 +13,7 @@ import {
   saveCharacterToStorage,
 } from "../../stores/character";
 import type { CharacterSheet } from "../../types";
+import { TaleSpireMiniThumbnail } from "../shared/talespire-mini-thumbnail";
 
 interface SheetCardProps {
   sheet: CharacterSheet;
@@ -107,12 +108,20 @@ export function SheetCard({
           onClick={handleCardClick}
           className="flex items-center gap-3 text-left cursor-pointer"
         >
-          <div
-            className="h-12 w-12 shrink-0 rounded-md bg-cover bg-center border"
-            style={{
-              backgroundImage: `url(${sheet.portrait || "/placeholder-portrait.jpg"})`,
-              backgroundColor: "#ccc",
-            }}
+          <TaleSpireMiniThumbnail
+            portrait={sheet.portrait}
+            boardAssetId={sheet.taleSpireMiniAssetId}
+            size={48}
+            className="h-12 w-12 shrink-0 rounded-md border"
+            fallback={
+              <div
+                className="h-12 w-12 shrink-0 rounded-md bg-cover bg-center border"
+                style={{
+                  backgroundImage: `url(${sheet.portrait || "/placeholder-portrait.jpg"})`,
+                  backgroundColor: "#ccc",
+                }}
+              />
+            }
           />
         </button>
 

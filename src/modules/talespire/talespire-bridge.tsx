@@ -29,6 +29,12 @@ function syncApiCapabilities(lastStateEvent?: string | null) {
       typeof api?.creatures?.getSelectedCreatures === "function" &&
       typeof api?.creatures?.getMoreInfo === "function" &&
       typeof api?.creatures?.createBlueprint === "function",
+    hasContentPacksApi:
+      typeof api?.contentPacks?.getContentPacks === "function" &&
+      typeof api?.contentPacks?.getMoreInfo === "function" &&
+      typeof api?.contentPacks?.findBoardObjectInPacks === "function" &&
+      typeof api?.contentPacks?.createThumbnailElementForBoardObject ===
+        "function",
     lastStateEvent,
   });
 }

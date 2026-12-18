@@ -1,8 +1,26 @@
 import { syncedLocalStorage } from '@/lib/sync';
+import { getActiveMiniBoardAssetId } from '@/modules/talespire/talespire-creatures-utils';
 import { create } from 'zustand';
 import { handleInputChange } from '../appChanges';
 import { updateEncumbraceRating } from '../attributeLogic';
 import type { CharacterData, CharacterState, InventoryData, SpellsData } from '../types';
+
+export const DEFAULT_CHARACTER_PORTRAIT =
+    'https://i.pinimg.com/736x/29/f9/96/29f996b8d38b9e6d2b3e7cc70df54bcb.jpg';
+
+const DEFAULT_PORTRAIT_URLS = new Set<string>([
+    DEFAULT_CHARACTER_PORTRAIT,
+    '/character.png',
+    '/placeholder-portrait.jpg',
+]);
+
+/**
+ * Retorna true quando a ficha está sem retrato cadastrado ou usando a imagem padrão.
+ */
+export function isDefaultOrEmptyPortrait(portrait?: string | null): boolean {
+    const trimmed = portrait?.trim() ?? '';
+    return !trimmed || DEFAULT_PORTRAIT_URLS.has(trimmed);
+}
 
 export interface ICharacter {
     id: string;
@@ -28,7 +46,7 @@ interface CharacterStore extends CharacterState {
 const initialState: CharacterState = {
     id: '',
     name: '',
-    portrait: 'https://i.pinimg.com/736x/29/f9/96/29f996b8d38b9e6d2b3e7cc70df54bcb.jpg',
+    portrait: DEFAULT_CHARACTER_PORTRAIT,
     attr: {
         str: { value: 10, type: 3 },
         dex: { value: 10, type: 3 },
@@ -437,6 +455,7 @@ export function syncCharacterToSheet(characterId: string, characterState?: Chara
                 class: character.info.charClass,
                 level: character.info.level,
                 hasTaleSpireMini: Boolean(character.taleSpireMini?.blueprintUrl),
+                taleSpireMiniAssetId: getActiveMiniBoardAssetId(character.taleSpireMini),
             };
 
             syncedLocalStorage.setItem(SHEETS_STORAGE_KEY, JSON.stringify(sheets));

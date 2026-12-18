@@ -71,6 +71,22 @@ export function buildManualTaleSpireMini(
 }
 
 /**
+ * Extrai o boardAssetId ativo de uma miniatura TaleSpire salva na ficha
+ * (morphs[activeMorphIndex].boardAssetId, com fallback para morphs[0]).
+ */
+export function getActiveMiniBoardAssetId(
+  mini?: TaleSpireMiniData | null,
+): string | undefined {
+  const info = mini?.creatureInfo;
+  if (!info || !Array.isArray(info.morphs) || info.morphs.length === 0) {
+    return undefined;
+  }
+  const active = info.morphs[info.activeMorphIndex] ?? info.morphs[0];
+  const assetId = active?.boardAssetId?.trim();
+  return assetId || undefined;
+}
+
+/**
  * Verifica se a resposta de uma chamada TS API é um erro { cause: string }.
  */
 export function isTaleSpireCreatureApiError(

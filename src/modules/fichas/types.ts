@@ -12,6 +12,7 @@ export interface CharacterSheet {
   level: number;
   createdAt: number;
   hasTaleSpireMini?: boolean;
+  taleSpireMiniAssetId?: string;
 }
 
 // Unified character data structure (character + spells + inventory)

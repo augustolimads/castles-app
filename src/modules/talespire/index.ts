@@ -9,9 +9,14 @@ export {
 export {
   buildCreatureInfoForSheet,
   buildManualTaleSpireMini,
+  getActiveMiniBoardAssetId,
   isTaleSpireCreatureApiError,
   type SheetSyncSnapshot,
 } from "./talespire-creatures-utils";
+export {
+  clearTaleSpireContentPackCache,
+  createTaleSpireMiniThumbnailElement,
+} from "./talespire-thumbnails";
 export {
   dispatchAppRoll,
   getTaleSpireApi,
@@ -28,6 +33,10 @@ export {
   useTaleSpireRuntimeStore,
 } from "./talespire-store";
 export {
+  clearTaleSpireContentPackCache,
+  createTaleSpireMiniThumbnailElement,
+} from "./talespire-thumbnails";
+export {
   buildTaleSpireDeeplink,
   buildTaleSpireManifest,
   convertFormulaToTaleSpire,
@@ -40,6 +49,9 @@ export {
   TALESPIRE_MAX_DICE_PER_ROLL,
   TALESPIRE_SUPPORTED_DICE_SIDES,
   type TaleSpireApiError,
+  type TaleSpireContentPackFragment,
+  type TaleSpireContentPackInfo,
+  type TaleSpireContentPacksApi,
   type TaleSpireCreatureFragment,
   type TaleSpireCreatureInfo,
   type TaleSpireCreatureMorph,

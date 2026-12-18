@@ -25,7 +25,8 @@ import { useConfig } from '@/hooks/use-config'
 import { useCompendiumRacesAndClasses } from '@/modules/compendium-v2/data/use-compendium-catalog'
 import { saveCharacter, useCharacterStore } from '@/modules/fichas/stores/character'
 import { TaleSpireMiniControl } from '@/modules/fichas/ui/shared/talespire-mini-control'
-import { invokeTaleSpireMini } from '@/modules/talespire'
+import { TaleSpireMiniThumbnail } from '@/modules/fichas/ui/shared/talespire-mini-thumbnail'
+import { getActiveMiniBoardAssetId, invokeTaleSpireMini } from '@/modules/talespire'
 
 const raceOptions = [
     { label: 'Anão', value: 'anao' },
@@ -158,10 +159,18 @@ function Header() {
             <Dialog>
                 <DialogTrigger asChild>
                     <button className="flex min-w-0 items-center gap-4 flex-1" type="button">
-                        <Avatar size="lg">
-                            <AvatarImage src={character.portrait} />
-                            <AvatarFallback>{characterTitle.slice(0, 2).toUpperCase()}</AvatarFallback>
-                        </Avatar>
+                        <TaleSpireMiniThumbnail
+                            portrait={character.portrait}
+                            boardAssetId={getActiveMiniBoardAssetId(character.taleSpireMini)}
+                            size={44}
+                            className="h-10 w-10 shrink-0 rounded-full border"
+                            fallback={
+                                <Avatar size="lg">
+                                    <AvatarImage src={character.portrait} />
+                                    <AvatarFallback>{characterTitle.slice(0, 2).toUpperCase()}</AvatarFallback>
+                                </Avatar>
+                            }
+                        />
                         <div className="flex-1 flex flex-col gap-2 min-w-0 items-start">
                             <div className="flex-1 min-w-0 text-left w-full">
                                 <h1 className="truncate font-semibold">{characterTitle}</h1>

@@ -167,11 +167,38 @@ export interface TaleSpireMiniData {
   linkedAt: string;
 }
 
+export interface TaleSpireContentPackFragment {
+  id: string;
+}
+
+export interface TaleSpireContentPackInfo {
+  id: string;
+  [key: string]: unknown;
+}
+
+export interface TaleSpireContentPacksApi {
+  getContentPacks: () => Promise<
+    TaleSpireContentPackFragment[] | TaleSpireApiError
+  >;
+  getMoreInfo: (
+    contentPackFragmentsOrIds: Array<TaleSpireContentPackFragment | string>,
+  ) => Promise<TaleSpireContentPackInfo[] | TaleSpireApiError>;
+  findBoardObjectInPacks: (
+    boardObjectFragmentOrId: string | { id: string },
+    contentPacksInfos: TaleSpireContentPackInfo[],
+  ) => unknown;
+  createThumbnailElementForBoardObject: (
+    boardObjectInfo: unknown,
+    size?: number,
+  ) => HTMLElement | null;
+}
+
 export interface TaleSpireGlobalApi {
   dice?: TaleSpireDiceApi;
   urls?: TaleSpireUrlsApi;
   chat?: TaleSpireChatApi;
   creatures?: TaleSpireCreaturesApi;
+  contentPacks?: TaleSpireContentPacksApi;
   symbiote?: Record<string, unknown>;
 }
 
