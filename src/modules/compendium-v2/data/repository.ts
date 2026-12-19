@@ -7,6 +7,10 @@ import {
   normalizeMonsterLookupKey,
 } from "../domain/monster-import";
 import {
+  normalizeSpellLookupKey,
+  type SpellImportItem,
+} from "../domain/spell-import";
+import {
   type AbilityEntity,
   type ClassEntity,
   type ClassLevel,
@@ -18,11 +22,12 @@ import {
   type CompendiumUpsertInput,
   computeListStats,
   generateEntityId,
+  getSpellClasses,
   type ItemEntity,
   isCompendiumCategory,
-  isSpellType,
   type ListEntity,
   type MonsterEntity,
+  normalizeSpellClasses,
   normalizeTag,
   normalizeTags,
   type RaceEntity,
@@ -177,12 +182,18 @@ export function sanitizeEntityDocument(
         ev: toNullableNumber(raw.ev),
       } satisfies ItemEntity;
     case "feitiços": {
-      const rawType = String(raw.type ?? "mago");
+      const classes = normalizeSpellClasses(
+        raw.classes,
+        raw.type,
+        toNumber(raw.level, 0),
+      );
+      const primary = classes[0];
       return {
         ...base,
         category: "feitiços",
-        level: Math.max(0, Math.min(9, toNumber(raw.level, 0))),
-        type: isSpellType(rawType) ? rawType : "mago",
+        level: primary.level,
+        type: primary.type,
+        classes,
       } satisfies SpellEntity;
     }
     case "raças":
@@ -649,7 +660,8 @@ export async function listCompendiumEntries(
     const typeLower = query.spellType.trim().toLowerCase();
     entries = entries.filter(
       (entry) =>
-        entry.category === "feitiços" && entry.type.toLowerCase() === typeLower,
+        entry.category === "feitiços" &&
+        getSpellClasses(entry).some((c) => c.type.toLowerCase() === typeLower),
     );
   }
 
@@ -1320,6 +1332,152 @@ export async function importMonstersBatch(
     createdCount: createdMonsterIds.size,
     updatedCount: updatedMonsterIds.size,
     createdTraitsCount: newAbilitiesToWrite.size,
+    totalProcessed: items.length,
+  };
+}
+
+export interface ImportSpellsBatchResult {
+  scope: "global" | "user";
+  createdCount: number;
+  updatedCount: number;
+  totalProcessed: number;
+}
+
+/**
+ * Importa feitiços em lote no Firestore usando WriteBatch (até 400 escritas por batch)
+ * e atualiza o snapshot global uma única vez ao final.
+ * Upsert por `id` ou `name` normalizado (evita duplicatas entre classes).
+ */
+export async function importSpellsBatch(
+  user: ServerAuthUser,
+  items: SpellImportItem[],
+  options: { targetScope?: "global" | "user" } = {},
+): Promise<ImportSpellsBatchResult> {
+  const scope: "global" | "user" =
+    options.targetScope === "global" && user.isAdmin ? "global" : "user";
+
+  if (!isFirebaseAdminConfigured() || items.length === 0) {
+    return {
+      scope,
+      createdCount: 0,
+      updatedCount: 0,
+      totalProcessed: 0,
+    };
+  }
+
+  const db = getAdminDb();
+  const targetCol =
+    scope === "global" ? getGlobalCollection() : getUserCollection(user.uid);
+  const nowIso = new Date().toISOString();
+
+  const globalBundle = await fetchGlobalEntriesWithVersionRaw();
+  const userBundle =
+    scope === "user"
+      ? await fetchUserEntriesWithVersionRaw(user.uid)
+      : { entries: [] as CompendiumEntity[], version: "0:empty" };
+
+  const targetEntries =
+    scope === "global" ? globalBundle.entries : userBundle.entries;
+
+  const existingSpellsById = new Map<string, SpellEntity>();
+  const existingSpellsByName = new Map<string, SpellEntity>();
+
+  for (const entry of targetEntries) {
+    if (entry.category === "feitiços") {
+      existingSpellsById.set(entry.id, entry);
+      const nameKey = normalizeSpellLookupKey(entry.name);
+      if (nameKey && !existingSpellsByName.has(nameKey)) {
+        existingSpellsByName.set(nameKey, entry);
+      }
+    }
+  }
+
+  const spellsToWrite = new Map<string, SpellEntity>();
+  const createdSpellIds = new Set<string>();
+  const updatedSpellIds = new Set<string>();
+
+  for (const item of items) {
+    const nameKey = normalizeSpellLookupKey(item.name);
+    const existing =
+      (item.id ? existingSpellsById.get(item.id) : undefined) ??
+      (nameKey ? existingSpellsByName.get(nameKey) : undefined);
+
+    const spellId =
+      existing?.id ?? item.id ?? generateEntityId("feitiços", item.name);
+
+    const mergedThumbnail = item.thumbnail || existing?.thumbnail || "";
+    const primary = item.classes[0];
+
+    const spellEntity: SpellEntity = {
+      id: spellId,
+      category: "feitiços",
+      dmScreen: item.dmScreen,
+      name: item.name,
+      shortDescription: item.shortDescription,
+      tags: normalizeTags(item.tags),
+      thumbnail: mergedThumbnail,
+      completeDescription: item.completeDescription,
+      scope,
+      originId: existing?.originId ?? null,
+      isModified: Boolean(existing?.isModified),
+      createdAt: existing?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+      level: primary.level,
+      type: primary.type,
+      classes: item.classes,
+    };
+
+    existingSpellsById.set(spellEntity.id, spellEntity);
+    if (nameKey) existingSpellsByName.set(nameKey, spellEntity);
+    spellsToWrite.set(spellEntity.id, spellEntity);
+
+    if (existing && !createdSpellIds.has(spellEntity.id)) {
+      updatedSpellIds.add(spellEntity.id);
+    } else {
+      createdSpellIds.add(spellEntity.id);
+    }
+  }
+
+  const entitiesToCommit: CompendiumEntity[] = Array.from(
+    spellsToWrite.values(),
+  );
+
+  for (let i = 0; i < entitiesToCommit.length; i += 400) {
+    const batch = db.batch();
+    const slice = entitiesToCommit.slice(i, i + 400);
+    for (const entity of slice) {
+      batch.set(targetCol.doc(entity.id), stripUndefinedDeep(entity));
+    }
+    await batch.commit();
+  }
+
+  if (scope === "global" && entitiesToCommit.length > 0) {
+    const upsertedMap = new Map(entitiesToCommit.map((e) => [e.id, e]));
+    await patchGlobalSnapshot((entries) => {
+      const next: CompendiumEntity[] = [];
+      const seen = new Set<string>();
+      for (const existing of entries) {
+        const replacement = upsertedMap.get(existing.id);
+        if (replacement) {
+          next.push(replacement);
+          seen.add(existing.id);
+        } else {
+          next.push(existing);
+        }
+      }
+      for (const [id, entity] of upsertedMap) {
+        if (!seen.has(id)) {
+          next.push(entity);
+        }
+      }
+      return next;
+    });
+  }
+
+  return {
+    scope,
+    createdCount: createdSpellIds.size,
+    updatedCount: updatedSpellIds.size,
     totalProcessed: items.length,
   };
 }

@@ -46,11 +46,11 @@ const targetArg = args.find(
 
 if (
   !importType ||
-  !["monstros", "tabelas", "compendium"].includes(importType) ||
+  !["monstros", "feiticos", "tabelas", "compendium"].includes(importType) ||
   !targetArg
 ) {
   console.error(
-    "Uso: node --experimental-strip-types validate-json.mjs --type <monstros|tabelas|compendium> <arquivo-ou-pasta>",
+    "Uso: node --experimental-strip-types validate-json.mjs --type <monstros|feiticos|tabelas|compendium> <arquivo-ou-pasta>",
   );
   process.exit(1);
 }
@@ -80,10 +80,14 @@ const SUSPICIOUS_HYPHEN_RE =
 const ALLOWED_COMPOUNDS = new Set([
   "ex-aliados",
   "anti-magia",
+  "anti-vidência",
   "mal-humorado",
   "mal-humorada",
   "mal-humorados",
   "mal-humoradas",
+  "mal-entendidos",
+  "mal-sucedida",
+  "mal-sucedido",
   "sub-raça",
   "sub-raças",
   "sub-chefes",
@@ -144,6 +148,56 @@ if (importType === "monstros") {
     if (overBatch) {
       console.error(
         `  ! Excede limite de ${MAX_MONSTERS_PER_API_BATCH} monstros por lote da API.`,
+      );
+    }
+    if (result.warnings.length > 0) {
+      for (const w of result.warnings) console.warn(`  ! ${w}`);
+    }
+    if (suspicious.size > 0) {
+      console.warn(
+        `  ~ Revisar hifens: ${Array.from(suspicious).slice(0, 15).join(", ")}`,
+      );
+    }
+  }
+} else if (importType === "feiticos") {
+  const { parseSpellImportJson, MAX_SPELLS_PER_API_BATCH } = await import(
+    pathToFileURL(
+      path.resolve(REPO_ROOT, "src/modules/compendium-v2/domain/spell-import.ts"),
+    ).href
+  );
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, "utf8");
+    const result = parseSpellImportJson(content);
+    const rel = path.relative(REPO_ROOT, file);
+
+    if (!result.ok) {
+      hasFailure = true;
+      console.error(`FAIL ${rel}: ${result.errors.length} erro(s)`);
+      for (const err of result.errors.slice(0, 10)) {
+        console.error(`  - ${err.message}`);
+      }
+      continue;
+    }
+
+    const suspicious = new Set();
+    let multiClass = 0;
+    for (const s of result.spells) {
+      if (s.classes.length > 1) multiClass += 1;
+      for (const h of findSuspiciousHyphens(s.shortDescription)) suspicious.add(h);
+      for (const h of findSuspiciousHyphens(s.completeDescription)) suspicious.add(h);
+    }
+
+    const overBatch = result.spells.length > MAX_SPELLS_PER_API_BATCH;
+    if (overBatch) hasFailure = true;
+
+    grandTotal += result.spells.length;
+    console.log(
+      `${overBatch ? "WARN" : "OK"} ${rel}: ${result.spells.length} feitiços (${multiClass} multi-classe) | avisos: ${result.warnings.length} | hifens suspeitos: ${suspicious.size}`,
+    );
+    if (overBatch) {
+      console.error(
+        `  ! Excede limite de ${MAX_SPELLS_PER_API_BATCH} feitiços por lote da API.`,
       );
     }
     if (result.warnings.length > 0) {

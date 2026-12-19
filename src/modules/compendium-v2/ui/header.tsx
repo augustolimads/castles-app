@@ -72,7 +72,7 @@ export function Header({
               variant="outline"
               onClick={onOpenImportMonsters}
               className="cursor-pointer"
-              title="Importar monstros em lote via JSON"
+              title="Importar registros em lote via JSON (Monstros e Feitiços)"
             >
               <Upload className="mr-2 h-4 w-4" />
               <span className="hidden sm:inline">Importar JSON</span>

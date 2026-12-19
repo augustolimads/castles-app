@@ -18,11 +18,12 @@ import {
   type CompendiumUpsertInput,
   computeListStats,
   generateEntityId,
+  getSpellClasses,
   type ItemEntity,
   isCompendiumCategory,
-  isSpellType,
   type ListEntity,
   type MonsterEntity,
+  normalizeSpellClasses,
   normalizeTag,
   normalizeTags,
   type RaceEntity,
@@ -255,12 +256,18 @@ function buildLocalEntity(
         ev: toNullableNumber(raw.ev),
       } satisfies ItemEntity;
     case "feitiços": {
-      const rawType = String(raw.type ?? "mago");
+      const classes = normalizeSpellClasses(
+        raw.classes,
+        raw.type,
+        toNumber(raw.level, 0),
+      );
+      const primary = classes[0];
       return {
         ...base,
         category: "feitiços",
-        level: Math.max(0, Math.min(9, toNumber(raw.level, 0))),
-        type: isSpellType(rawType) ? rawType : "mago",
+        level: primary.level,
+        type: primary.type,
+        classes,
       } satisfies SpellEntity;
     }
     case "raças":
@@ -1190,7 +1197,8 @@ export function queryLocalCompendium(
     const typeLower = query.spellType.trim().toLowerCase();
     entries = entries.filter(
       (entry) =>
-        entry.category === "feitiços" && entry.type.toLowerCase() === typeLower,
+        entry.category === "feitiços" &&
+        getSpellClasses(entry).some((c) => c.type.toLowerCase() === typeLower),
     );
   }
 

@@ -32,8 +32,10 @@ import {
   type CompendiumCategory,
   type CompendiumEntity,
   type CompendiumUpsertInput,
+  getSpellClasses,
   ITEM_TYPE_LABELS,
   ITEM_TYPES,
+  normalizeSpellClasses,
   normalizeTag,
   parseListInput,
   parseTagsInput,
@@ -42,6 +44,7 @@ import {
   type SavingThrowType,
   SPELL_TYPE_LABELS,
   SPELL_TYPES,
+  type SpellClassLevel,
   type SpellType,
   slugify,
 } from "../domain/types";
@@ -117,12 +120,11 @@ export function CompendiumForm({
       : "",
   );
 
-  // Feitiço
-  const [spellLevel, setSpellLevel] = useState(
-    initialValue?.category === "feitiços" ? String(initialValue.level) : "0",
-  );
-  const [spellType, setSpellType] = useState<SpellType>(
-    initialValue?.category === "feitiços" ? initialValue.type : "mago",
+  // Feitiço (suporta múltiplas classes/níveis)
+  const [spellClasses, setSpellClasses] = useState<SpellClassLevel[]>(() =>
+    initialValue?.category === "feitiços"
+      ? getSpellClasses(initialValue)
+      : [{ type: "mago", level: 0 }],
   );
 
   // Raça
@@ -394,14 +396,18 @@ export function CompendiumForm({
           ev: itemEv.trim() === "" ? null : Number(itemEv) || 0,
         };
         break;
-      case "feitiços":
+      case "feitiços": {
+        const normalizedClasses = normalizeSpellClasses(spellClasses);
+        const primary = normalizedClasses[0];
         payload = {
           ...common,
           category: "feitiços",
-          level: Math.max(0, Math.min(9, Number.parseInt(spellLevel, 10) || 0)),
-          type: spellType,
+          level: primary.level,
+          type: primary.type,
+          classes: normalizedClasses,
         };
         break;
+      }
       case "raças":
         payload = {
           ...common,
@@ -677,37 +683,102 @@ export function CompendiumForm({
 
       {category === "feitiços" && (
         <div className="rounded-lg border p-4 space-y-4">
-          <h3 className="font-semibold text-sm">Campos do Feitiço</h3>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="spell-level">Nível (0 a 9)</Label>
-              <Input
-                id="spell-level"
-                type="number"
-                min={0}
-                max={9}
-                value={spellLevel}
-                onChange={(e) => setSpellLevel(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="spell-type">Classe Conjuradora</Label>
-              <Select
-                value={spellType}
-                onValueChange={(val) => setSpellType(val as SpellType)}
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold text-sm">
+              Classes Conjuradoras e Níveis
+            </h3>
+            {spellClasses.length < SPELL_TYPES.length && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs cursor-pointer"
+                onClick={() => {
+                  const usedTypes = new Set(spellClasses.map((c) => c.type));
+                  const nextType =
+                    SPELL_TYPES.find((t) => !usedTypes.has(t)) ?? "mago";
+                  setSpellClasses((prev) => [
+                    ...prev,
+                    { type: nextType, level: prev[0]?.level ?? 0 },
+                  ]);
+                }}
               >
-                <SelectTrigger id="spell-type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SPELL_TYPES.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {SPELL_TYPE_LABELS[t]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                + Adicionar classe
+              </Button>
+            )}
+          </div>
+          <div className="space-y-3">
+            {spellClasses.map((cls, idx) => (
+              <div
+                key={`${cls.type}-${idx}`}
+                className="grid gap-3 md:grid-cols-[1fr_140px_auto] items-end"
+              >
+                <div className="space-y-1.5">
+                  <Label htmlFor={`spell-type-${idx}`}>
+                    Classe Conjuradora
+                  </Label>
+                  <Select
+                    value={cls.type}
+                    onValueChange={(val) =>
+                      setSpellClasses((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? { ...item, type: val as SpellType }
+                            : item,
+                        ),
+                      )
+                    }
+                  >
+                    <SelectTrigger id={`spell-type-${idx}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SPELL_TYPES.map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {SPELL_TYPE_LABELS[t]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor={`spell-level-${idx}`}>Nível (0 a 9)</Label>
+                  <Input
+                    id={`spell-level-${idx}`}
+                    type="number"
+                    min={0}
+                    max={9}
+                    value={cls.level}
+                    onChange={(e) => {
+                      const nextLevel = Math.max(
+                        0,
+                        Math.min(9, Number.parseInt(e.target.value, 10) || 0),
+                      );
+                      setSpellClasses((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, level: nextLevel } : item,
+                        ),
+                      );
+                    }}
+                  />
+                </div>
+                {spellClasses.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive cursor-pointer"
+                    onClick={() =>
+                      setSpellClasses((prev) =>
+                        prev.filter((_, i) => i !== idx),
+                      )
+                    }
+                  >
+                    Remover
+                  </Button>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       )}

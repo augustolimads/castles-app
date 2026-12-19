@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useAuth } from "@/modules/auth/use-auth";
 import {
   type LegacySpell,
-  spellEntityToLegacySpell,
+  spellEntityToLegacySpells,
 } from "@/modules/compendium-v2/data/adapters";
 import { useCompendiumStore } from "@/modules/compendium-v2/data/compendium-store";
 import type { SpellEntity } from "@/modules/compendium-v2/domain/types";
@@ -31,7 +31,7 @@ export default function FeiticosPage() {
     () =>
       entities
         .filter((e): e is SpellEntity => e.category === "feitiços")
-        .map(spellEntityToLegacySpell)
+        .flatMap(spellEntityToLegacySpells)
         .sort((a, b) =>
           a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
         ),

@@ -45,7 +45,33 @@ Campos obrigatórios / regras:
 
 ---
 
-## 2. Tabelas de Rolagem (`src/modules/tabelas/domain/table-import.ts`)
+## 2. Feitiços (`src/modules/compendium-v2/domain/spell-import.ts`)
+
+- **Formato raiz**: `[ ... ]`, `{ "spells": [ ... ] }` ou `{ "feiticos": [ ... ] }`
+- **Limite da API** (`/api/compendium-v2/import-spells`): máximo **200 feitiços** por requisição (o modal envia em lotes de 100).
+- **Upsert**: por `id` ou `name` normalizado (`slugify`) — sem duplicar feitiços multi-classe!
+- **Classes/Níveis**: informe `classes: [{ "type": "clerigo" | "druida" | "mago" | "ilusionista", "level": 0..9 }]`.
+- **Metadados de conjuração**: colocados no topo de `completeDescription` em Markdown (`Classes`, `Reversível`, `Tempo de Conjuração`, `Alcance`, `Área de Efeito`, `Duração`, `Jogada de Proteção`, `Resistência à Magia`, `Componentes`).
+
+```json
+[
+  {
+    "name": "Viagem Pelo Vento",
+    "shortDescription": "Transforma o corpo em uma forma leve como o ar para viajar pelos ventos.",
+    "classes": [
+      { "type": "clerigo", "level": 6 },
+      { "type": "druida", "level": 7 },
+      { "type": "ilusionista", "level": 8 }
+    ],
+    "tags": ["clerigo", "nivel-6", "druida", "nivel-7", "ilusionista", "nivel-8", "livro-do-jogador"],
+    "completeDescription": "- **Classes:** Clérigo 6º, Druida 7º, Ilusionista 8º\n- **Tempo de Conjuração:** 1 rd\n- **Alcance:** Toque\n...\n\n## Descrição\n\n..."
+  }
+]
+```
+
+---
+
+## 3. Tabelas de Rolagem (`src/modules/tabelas/domain/table-import.ts`)
 
 - **Formato raiz**: `[ ... ]`, `{ "tables": [ ... ] }` ou `{ "tabelas": [ ... ] }`
 - **Upsert**: por `id` ou `name` normalizado (sem acentos, minúsculo).

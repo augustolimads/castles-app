@@ -18,8 +18,9 @@ Fluxo padronizado para extrair conteúdo de fontes (ex.: PDFs em `tmp/`) e gerar
 Antes de gerar qualquer JSON, confirme o destino e leia o schema/parser atual no repositório (consulte [schemas.md](./references/schemas.md) para o resumo rápido):
 
 - **Monstros (Compendium v2)**: `src/modules/compendium-v2/domain/monster-import.ts` (limite da API: **200 por requisição**; lotes recomendados de 30–100 itens por arquivo).
+- **Feitiços (Compendium v2)**: `src/modules/compendium-v2/domain/spell-import.ts` (suporta múltiplas classes/níveis em `classes: [{ type, level }]`; limite da API: **200 por requisição**; lotes recomendados de 35–100 itens por arquivo).
 - **Tabelas de Rolagem (`/tabelas`)**: `src/modules/tabelas/domain/table-import.ts` (suporta vínculo de sub-tabelas por `targetTableName`).
-- **Outras categorias do Compendium v2** (`itens`, `feitiços`, `habilidades`, `raças`, `classes`, `regras`, `listas`): verificar `src/modules/compendium-v2/domain/types.ts`. Caso a categoria ainda não tenha um modal/parser de importação em lote, pergunte se o usuário quer apenas os JSONs no formato da entidade ou também o importador seguindo o padrão de `monster-import.ts` + `import-monsters-modal.tsx`.
+- **Outras categorias do Compendium v2** (`itens`, `habilidades`, `raças`, `classes`, `regras`, `listas`): verificar `src/modules/compendium-v2/domain/types.ts`. Caso a categoria ainda não tenha um modal/parser de importação em lote, pergunte se o usuário quer apenas os JSONs no formato da entidade ou também o importador seguindo o padrão de `monster-import.ts` / `spell-import.ts` + `import-compendium-modal.tsx`.
 
 ## 2. Extrair os dados da fonte com precisão
 
@@ -52,7 +53,7 @@ Antes de gravar os JSONs finais:
 Execute o validador embutido antes de responder ao usuário:
 
 ```bash
-node --experimental-strip-types .agents/skills/gerar-json-importacao/scripts/validate-json.mjs --type <monstros|tabelas|compendium> <arquivo-ou-pasta>
+node --experimental-strip-types .agents/skills/gerar-json-importacao/scripts/validate-json.mjs --type <monstros|feiticos|tabelas|compendium> <arquivo-ou-pasta>
 ```
 
 Confirme:

@@ -4,6 +4,7 @@ import {
   type AbilityEntity,
   type ClassEntity,
   type CompendiumEntity,
+  getSpellClasses,
   type ItemEntity,
   type MonsterEntity,
   type RaceEntity,
@@ -138,14 +139,27 @@ export function monsterEntityToLegacyMonster(entity: MonsterEntity): Monster {
 }
 
 export function spellEntityToLegacySpell(entity: SpellEntity): LegacySpell {
+  const primary = getSpellClasses(entity)[0];
   return {
     id: entity.id,
     name: entity.name,
-    level: entity.level,
+    level: primary.level,
     shortDescription: entity.shortDescription,
     completeDescription: entity.completeDescription,
-    type: entity.type,
+    type: primary.type,
   };
+}
+
+export function spellEntityToLegacySpells(entity: SpellEntity): LegacySpell[] {
+  const classes = getSpellClasses(entity);
+  return classes.map((cls, idx) => ({
+    id: idx === 0 ? entity.id : `${entity.id}-${cls.type}-${cls.level}`,
+    name: entity.name,
+    level: cls.level,
+    shortDescription: entity.shortDescription,
+    completeDescription: entity.completeDescription,
+    type: cls.type,
+  }));
 }
 
 export function raceEntitiesToLegacyRaces(

@@ -114,10 +114,19 @@ export interface ItemEntity extends BaseCompendiumEntity {
   ev: number | null;
 }
 
+export interface SpellClassLevel {
+  type: SpellType;
+  level: number;
+}
+
 export interface SpellEntity extends BaseCompendiumEntity {
   category: "feitiços";
+  /** Nível primário (derivado de classes[0].level para compatibilidade) */
   level: number;
+  /** Classe primária (derivada de classes[0].type para compatibilidade) */
   type: SpellType;
+  /** Todas as classes conjuradoras e níveis em que este feitiço está disponível */
+  classes: SpellClassLevel[];
 }
 
 export interface RaceEntity extends BaseCompendiumEntity {
@@ -260,6 +269,74 @@ export function isCompendiumCategory(
 
 export function isSpellType(value: string): value is SpellType {
   return SPELL_TYPES.includes(value as SpellType);
+}
+
+export function normalizeSpellType(value: unknown): SpellType | null {
+  if (typeof value !== "string") return null;
+  const norm = value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  if (norm === "clerigo") return "clerigo";
+  if (norm === "druida") return "druida";
+  if (norm === "mago") return "mago";
+  if (norm === "ilusionista") return "ilusionista";
+  return null;
+}
+
+export function normalizeSpellClasses(
+  rawClasses: unknown,
+  fallbackType?: unknown,
+  fallbackLevel?: unknown,
+): SpellClassLevel[] {
+  const byType = new Map<SpellType, number>();
+
+  if (Array.isArray(rawClasses)) {
+    for (const item of rawClasses) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as Record<string, unknown>;
+      const type = normalizeSpellType(record.type);
+      if (!type) continue;
+      const rawLvl =
+        typeof record.level === "number"
+          ? record.level
+          : typeof record.level === "string"
+            ? Number.parseInt(record.level, 10)
+            : 0;
+      const level = Number.isFinite(rawLvl)
+        ? Math.max(0, Math.min(9, Math.round(rawLvl)))
+        : 0;
+      if (!byType.has(type)) {
+        byType.set(type, level);
+      }
+    }
+  }
+
+  if (byType.size === 0) {
+    const type = normalizeSpellType(fallbackType) ?? "mago";
+    const rawLvl =
+      typeof fallbackLevel === "number"
+        ? fallbackLevel
+        : typeof fallbackLevel === "string"
+          ? Number.parseInt(fallbackLevel, 10)
+          : 0;
+    const level = Number.isFinite(rawLvl)
+      ? Math.max(0, Math.min(9, Math.round(rawLvl)))
+      : 0;
+    byType.set(type, level);
+  }
+
+  return Array.from(byType.entries()).map(([type, level]) => ({ type, level }));
+}
+
+export function getSpellClasses(
+  entity: Pick<SpellEntity, "type" | "level" | "classes">,
+): SpellClassLevel[] {
+  if (Array.isArray(entity.classes) && entity.classes.length > 0) {
+    return entity.classes;
+  }
+  return [{ type: entity.type, level: entity.level }];
 }
 
 export function normalizeTag(tag: string): string {

@@ -52,6 +52,7 @@ import { useIsAdmin } from "../data/use-compendium-catalog";
 import {
   COMPENDIUM_CATEGORY_LABELS,
   type CompendiumUpsertInput,
+  getSpellClasses,
   ITEM_TYPE_LABELS,
   type ItemType,
   resolveThumbnailSrc,
@@ -451,20 +452,25 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Detalhes do Feitiço</CardTitle>
               </CardHeader>
-              <CardContent className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <span className="text-muted-foreground block text-xs">
-                    Nível
-                  </span>
-                  <strong>
-                    {entry.level === 0 ? "Truque (0)" : `Nível ${entry.level}`}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-xs">
-                    Classe Conjuradora
-                  </span>
-                  <strong>{SPELL_TYPE_LABELS[entry.type] ?? entry.type}</strong>
+              <CardContent className="space-y-2 text-sm">
+                <span className="text-muted-foreground block text-xs">
+                  {getSpellClasses(entry).length > 1
+                    ? "Classes Conjuradoras e Níveis"
+                    : "Classe Conjuradora e Nível"}
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {getSpellClasses(entry).map((cls) => (
+                    <Badge
+                      key={`${cls.type}-${cls.level}`}
+                      variant="secondary"
+                      className="text-xs px-2.5 py-1 font-medium"
+                    >
+                      {SPELL_TYPE_LABELS[cls.type] ?? cls.type} —{" "}
+                      {cls.level === 0
+                        ? "Nível 0 (Truque)"
+                        : `Nível ${cls.level}`}
+                    </Badge>
+                  ))}
                 </div>
               </CardContent>
             </Card>

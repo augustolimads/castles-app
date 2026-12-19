@@ -31,7 +31,7 @@ import {
 import { CompendiumTable } from "./compendium-table";
 import { FiltersModal } from "./filters-modal";
 import { Header } from "./header";
-import { ImportMonstersModal } from "./import-monsters-modal";
+import { ImportCompendiumModal } from "./import-compendium-modal";
 
 export function CompendiumListContent() {
   const searchParams = useSearchParams();
@@ -210,9 +210,10 @@ export function CompendiumListContent() {
         canCreate={Boolean(user)}
       />
 
-      <ImportMonstersModal
+      <ImportCompendiumModal
         open={isImportMonstersOpen}
         onOpenChange={setIsImportMonstersOpen}
+        defaultKind={category === "feitiços" ? "feitiços" : "monstros"}
       />
 
       {/* Abas rápidas de categorias */}
