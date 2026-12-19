@@ -314,12 +314,16 @@ export function TablesListContent() {
   return (
     <div className="space-y-4 pt-2 pb-10">
       {/* Header fixo no mesmo padrão do Compêndio */}
-      <header className="sticky top-2 left-0 right-0 bg-secondary py-2 px-2 border rounded-lg flex flex-col gap-2 z-10">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 md:gap-4 flex-1">
-            <SidebarTrigger variant="outline" size="lg" className="p-4" />
+      <header className="sticky top-2 left-0 right-0 bg-secondary py-2 px-2 border rounded-lg flex flex-col gap-2 z-10 min-w-0">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 md:gap-4 flex-1 min-w-0">
+            <SidebarTrigger
+              variant="outline"
+              size="lg"
+              className="p-4 shrink-0"
+            />
 
-            <div className="relative w-full lg:max-w-md">
+            <div className="relative flex-1 min-w-0 lg:max-w-md">
               <Search
                 className="absolute top-2.5 left-2 pointer-events-none text-muted-foreground"
                 size={18}
@@ -327,26 +331,28 @@ export function TablesListContent() {
               <Input
                 name="search"
                 className="w-full pl-8 bg-white dark:bg-background"
-                placeholder="Buscar por nome, descrição, fórmula ou tag"
+                placeholder="Buscar tabelas..."
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"
               onClick={() => setIsFiltersOpen(true)}
-              className="cursor-pointer"
+              className="cursor-pointer px-2.5 sm:px-3 gap-1.5"
+              title="Filtros"
+              aria-label="Filtros"
             >
-              <Filter className="mr-2 h-4 w-4" />
-              Filtros
+              <Filter className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Filtros</span>
               {activeFilterCount > 0 && (
                 <Badge
                   variant="secondary"
-                  className="ml-1.5 h-5 min-w-5 px-1 text-[11px] tabular-nums"
+                  className="h-5 min-w-5 px-1 text-[11px] tabular-nums"
                 >
                   {activeFilterCount}
                 </Badge>
@@ -356,19 +362,22 @@ export function TablesListContent() {
               type="button"
               variant="outline"
               onClick={() => setIsImportOpen(true)}
-              className="cursor-pointer"
+              className="cursor-pointer px-2.5 sm:px-3 gap-1.5"
               title="Importar tabelas em lote via JSON"
+              aria-label="Importar JSON"
             >
-              <Upload className="mr-2 h-4 w-4" />
+              <Upload className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">Importar JSON</span>
             </Button>
             <Button
               type="button"
               onClick={() => router.push("/tabelas/new")}
-              className="cursor-pointer"
+              className="cursor-pointer px-2.5 sm:px-3 gap-1.5"
+              title="Nova Tabela"
+              aria-label="Nova Tabela"
             >
-              <Plus className="mr-2 h-4 w-4" />
-              Nova Tabela
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Nova Tabela</span>
             </Button>
           </div>
         </div>
@@ -377,7 +386,7 @@ export function TablesListContent() {
       {/* Banner de resultado de rolagem rápida */}
       {visibleQuickRollResult && (
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-3.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <Dices className="h-4 w-4 text-primary shrink-0" />
               <span className="text-sm font-semibold truncate">
@@ -696,9 +705,9 @@ export function TablesListContent() {
           </div>
 
           {/* Cards Mobile */}
-          <div className="grid gap-3 md:hidden">
+          <div className="grid gap-3 md:hidden min-w-0">
             {filteredTables.map((table) => (
-              <Card key={table.id}>
+              <Card key={table.id} className="overflow-hidden min-w-0">
                 <CardHeader className="p-3.5 pb-2">
                   <div className="flex items-start justify-between gap-2">
                     <button
@@ -764,7 +773,7 @@ export function TablesListContent() {
                       ))}
                     </div>
                   )}
-                  <div className="flex items-center justify-end gap-1 pt-1 border-t">
+                  <div className="flex flex-wrap items-center justify-end gap-1 pt-1 border-t">
                     <Button
                       type="button"
                       variant="ghost"

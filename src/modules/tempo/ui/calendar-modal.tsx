@@ -270,13 +270,13 @@ export function CalendarModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden">
-        <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <DialogHeader className="shrink-0 border-b px-4 sm:px-5 py-3.5 sm:py-4 pr-12">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
               <CalendarDays className="size-5 shrink-0 text-primary" />
-              <div className="min-w-0">
+              <div className="min-w-0 text-left">
                 <DialogTitle className="truncate">{config.name}</DialogTitle>
-                <DialogDescription className="truncate">
+                <DialogDescription className="text-balance">
                   Dia atual: {formatCalendarDate(config, currentDate)}
                 </DialogDescription>
               </div>
@@ -288,7 +288,7 @@ export function CalendarModal({
                   value={activeCalendarId}
                   onValueChange={onSelectCalendar}
                 >
-                  <SelectTrigger className="h-8 w-44 text-xs">
+                  <SelectTrigger className="h-8 flex-1 sm:w-44 text-xs">
                     <SelectValue placeholder="Trocar calendário" />
                   </SelectTrigger>
                   <SelectContent>
@@ -321,12 +321,12 @@ export function CalendarModal({
           <div className="flex flex-col gap-4 p-4 sm:p-5 md:overflow-y-auto">
             <div className="rounded-xl border bg-card p-3 sm:p-4 shadow-xs">
               {/* Navegação de mês + estação */}
-              <div className="flex items-center justify-between gap-2 pb-3">
+              <div className="grid grid-cols-2 items-center gap-2 pb-3 sm:grid-cols-[auto_1fr_auto]">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 cursor-pointer"
+                  className="h-8 w-8 justify-self-start cursor-pointer"
                   onClick={handlePrevMonth}
                   title="Mês anterior"
                   aria-label="Mês anterior"
@@ -334,8 +334,8 @@ export function CalendarModal({
                   <ChevronLeft className="size-5" />
                 </Button>
 
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <h3 className="text-lg sm:text-xl font-bold tracking-tight truncate">
+                <div className="col-span-2 row-start-2 flex flex-col items-center text-center min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                  <h3 className="w-full text-lg sm:text-xl font-bold tracking-tight text-balance">
                     {formatMonthYearHeader(
                       config,
                       view.year,
@@ -371,7 +371,7 @@ export function CalendarModal({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 cursor-pointer"
+                  className="h-8 w-8 justify-self-end cursor-pointer sm:col-start-3 sm:row-start-1"
                   onClick={handleNextMonth}
                   title="Próximo mês"
                   aria-label="Próximo mês"

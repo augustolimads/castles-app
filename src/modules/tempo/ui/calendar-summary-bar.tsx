@@ -50,8 +50,8 @@ export function CalendarSummaryBar({
       <Separator className="mb-4" />
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full min-w-0 sm:w-auto sm:flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               <span className="truncate font-medium">{config.name}</span>
               {season && (
@@ -90,67 +90,73 @@ export function CalendarSummaryBar({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-8 w-8 cursor-pointer"
-              onClick={() => onAdvanceDays(-1)}
-              title="Voltar 1 dia"
-              aria-label="Voltar 1 dia"
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-8 w-8 cursor-pointer"
-              onClick={() => onAdvanceDays(1)}
-              title="Avançar 1 dia"
-              aria-label="Avançar 1 dia"
-            >
-              <ChevronRight className="size-4" />
-            </Button>
+          <div className="flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-end shrink-0">
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 cursor-pointer"
+                onClick={() => onAdvanceDays(-1)}
+                title="Voltar 1 dia"
+                aria-label="Voltar 1 dia"
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 cursor-pointer"
+                onClick={() => onAdvanceDays(1)}
+                title="Avançar 1 dia"
+                aria-label="Avançar 1 dia"
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 px-2.5 cursor-pointer"
-              onClick={() =>
-                onOpenCalendar({ focusNewNote: todayNotes.length === 0 })
-              }
-              title="Notas do dia atual"
-            >
-              <StickyNote className="size-3.5" />
-              <span className="tabular-nums text-xs">{todayNotes.length}</span>
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 px-2.5 cursor-pointer"
+                onClick={() =>
+                  onOpenCalendar({ focusNewNote: todayNotes.length === 0 })
+                }
+                title="Notas do dia atual"
+              >
+                <StickyNote className="size-3.5" />
+                <span className="tabular-nums text-xs">
+                  {todayNotes.length}
+                </span>
+              </Button>
 
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="h-8 gap-1.5 px-2.5 cursor-pointer"
-              onClick={() => onOpenCalendar()}
-              title="Abrir calendário"
-            >
-              <CalendarDays className="size-3.5" />
-              <span className="hidden sm:inline text-xs">Calendário</span>
-            </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-8 gap-1.5 px-2.5 cursor-pointer"
+                onClick={() => onOpenCalendar()}
+                title="Abrir calendário"
+              >
+                <CalendarDays className="size-3.5" />
+                <span className="hidden sm:inline text-xs">Calendário</span>
+              </Button>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-8 w-8 cursor-pointer"
-              onClick={onOpenConfig}
-              title="Configurar calendário"
-              aria-label="Configurar calendário"
-            >
-              <Settings className="size-4" />
-            </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 cursor-pointer"
+                onClick={onOpenConfig}
+                title="Configurar calendário"
+                aria-label="Configurar calendário"
+              >
+                <Settings className="size-4" />
+              </Button>
+            </div>
           </div>
         </div>
 

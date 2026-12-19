@@ -1,8 +1,16 @@
 "use client";
 
-import { Coins, ListFilter, Scale, Shield, Tag } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  ListFilter,
+  Scale,
+  Shield,
+  Tag,
+} from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,6 +59,31 @@ export function CompendiumListContent() {
 
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [isImportMonstersOpen, setIsImportMonstersOpen] = useState(false);
+  const categoriesRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateCategoryScrollState = useCallback(() => {
+    const el = categoriesRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateCategoryScrollState();
+    const el = categoriesRef.current;
+    if (!el) return;
+    const handleResize = () => updateCategoryScrollState();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [updateCategoryScrollState]);
+
+  const scrollCategories = (direction: -1 | 1) => {
+    const el = categoriesRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * 200, behavior: "smooth" });
+  };
 
   const page = Number.parseInt(searchParams.get("page") ?? "1", 10) || 1;
   const search = searchParams.get("search") ?? "";
@@ -190,9 +223,13 @@ export function CompendiumListContent() {
   );
 
   const isListsView = category === "listas";
+  const activeFilterCount =
+    parseTagsInput(tags).length +
+    (scope === "global" || scope === "user" ? 1 : 0) +
+    (dmScreenOnly ? 1 : 0);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0">
       <Header
         search={search}
         onSearchChange={(value) =>
@@ -208,6 +245,7 @@ export function CompendiumListContent() {
           )
         }
         canCreate={Boolean(user)}
+        activeFilterCount={activeFilterCount}
       />
 
       <ImportCompendiumModal
@@ -216,25 +254,59 @@ export function CompendiumListContent() {
         defaultKind={category === "feitiços" ? "feitiços" : "monstros"}
       />
 
-      {/* Abas rápidas de categorias */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant={category === "" ? "default" : "outline"}
-          onClick={() => updateSearchParams({ category: "", page: 1 })}
-        >
-          Todas
-        </Button>
-        {COMPENDIUM_CATEGORIES.map((cat) => (
+      {/* Carrossel horizontal de categorias em 1 linha */}
+      <div className="relative flex items-center min-w-0">
+        {canScrollLeft && (
           <Button
-            key={cat}
-            size="sm"
-            variant={category === cat ? "default" : "outline"}
-            onClick={() => updateSearchParams({ category: cat, page: 1 })}
+            type="button"
+            variant="secondary"
+            size="icon"
+            onClick={() => scrollCategories(-1)}
+            aria-label="Rolar categorias para a esquerda"
+            className="absolute left-0 z-10 h-8 w-7 rounded-md shadow-sm cursor-pointer bg-background/95 border"
           >
-            {COMPENDIUM_CATEGORY_LABELS[cat]}
+            <ChevronLeft className="h-4 w-4" />
           </Button>
-        ))}
+        )}
+
+        <div
+          ref={categoriesRef}
+          onScroll={updateCategoryScrollState}
+          className="flex w-full flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth snap-x py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <Button
+            size="sm"
+            variant={category === "" ? "default" : "outline"}
+            className="shrink-0 whitespace-nowrap snap-start cursor-pointer"
+            onClick={() => updateSearchParams({ category: "", page: 1 })}
+          >
+            Todas
+          </Button>
+          {COMPENDIUM_CATEGORIES.map((cat) => (
+            <Button
+              key={cat}
+              size="sm"
+              variant={category === cat ? "default" : "outline"}
+              className="shrink-0 whitespace-nowrap snap-start cursor-pointer"
+              onClick={() => updateSearchParams({ category: cat, page: 1 })}
+            >
+              {COMPENDIUM_CATEGORY_LABELS[cat]}
+            </Button>
+          ))}
+        </div>
+
+        {canScrollRight && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            onClick={() => scrollCategories(1)}
+            aria-label="Rolar categorias para a direita"
+            className="absolute right-0 z-10 h-8 w-7 rounded-md shadow-sm cursor-pointer bg-background/95 border"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       {!user && initialized && (

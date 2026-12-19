@@ -50,12 +50,12 @@ export function CompendiumTable({
     sort === "category_asc" ? "category_desc" : "category_asc";
 
   return (
-    <div className="rounded-lg border bg-card">
+    <div className="rounded-lg border bg-card overflow-hidden">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-16">Thumb</TableHead>
-            <TableHead>
+            <TableHead className="w-14 sm:w-16 px-2 sm:px-4">Thumb</TableHead>
+            <TableHead className="px-2 sm:px-4">
               <button
                 type="button"
                 className="inline-flex items-center gap-1 hover:text-foreground"
@@ -69,7 +69,7 @@ export function CompendiumTable({
                 )}
               </button>
             </TableHead>
-            <TableHead className="w-36">
+            <TableHead className="w-28 sm:w-36 px-2 sm:px-4">
               <button
                 type="button"
                 className="inline-flex items-center gap-1 hover:text-foreground"
@@ -86,7 +86,9 @@ export function CompendiumTable({
             <TableHead className="hidden md:table-cell">
               Tags / Resumo
             </TableHead>
-            <TableHead className="w-20 text-right">Ações</TableHead>
+            <TableHead className="w-12 sm:w-20 px-2 sm:px-4 text-right">
+              Ações
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -95,7 +97,7 @@ export function CompendiumTable({
 
             return (
               <TableRow key={item.id} className="cursor-pointer">
-                <TableCell>
+                <TableCell className="px-2 sm:px-4">
                   {thumbSrc ? (
                     <Image
                       src={thumbSrc}
@@ -110,7 +112,7 @@ export function CompendiumTable({
                     </div>
                   )}
                 </TableCell>
-                <TableCell className="font-medium">
+                <TableCell className="font-medium px-2 sm:px-4">
                   <button
                     type="button"
                     onClick={() => onOpenItem(item.id)}
@@ -146,7 +148,7 @@ export function CompendiumTable({
                     )}
                   </button>
                 </TableCell>
-                <TableCell>
+                <TableCell className="px-2 sm:px-4">
                   <button
                     type="button"
                     onClick={() => onOpenItem(item.id)}
@@ -201,7 +203,7 @@ export function CompendiumTable({
                     )}
                   </button>
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="px-2 sm:px-4 text-right">
                   {canEdit && (
                     <Button
                       variant="ghost"
