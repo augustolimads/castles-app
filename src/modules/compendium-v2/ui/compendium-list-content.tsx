@@ -31,6 +31,7 @@ import {
 import { CompendiumTable } from "./compendium-table";
 import { FiltersModal } from "./filters-modal";
 import { Header } from "./header";
+import { ImportMonstersModal } from "./import-monsters-modal";
 
 export function CompendiumListContent() {
   const searchParams = useSearchParams();
@@ -49,6 +50,7 @@ export function CompendiumListContent() {
   );
 
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const [isImportMonstersOpen, setIsImportMonstersOpen] = useState(false);
 
   const page = Number.parseInt(searchParams.get("page") ?? "1", 10) || 1;
   const search = searchParams.get("search") ?? "";
@@ -197,6 +199,7 @@ export function CompendiumListContent() {
           updateSearchParams({ search: value, page: 1 })
         }
         onOpenFilters={() => setIsFiltersOpen(true)}
+        onOpenImportMonsters={() => setIsImportMonstersOpen(true)}
         onCreate={() =>
           router.push(
             category
@@ -205,6 +208,11 @@ export function CompendiumListContent() {
           )
         }
         canCreate={Boolean(user)}
+      />
+
+      <ImportMonstersModal
+        open={isImportMonstersOpen}
+        onOpenChange={setIsImportMonstersOpen}
       />
 
       {/* Abas rápidas de categorias */}

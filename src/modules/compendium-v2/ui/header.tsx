@@ -1,6 +1,6 @@
 "use client";
 
-import { Filter, Plus, Search } from "lucide-react";
+import { Filter, Plus, Search, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ interface HeaderProps {
   search: string;
   onSearchChange: (value: string) => void;
   onOpenFilters: () => void;
+  onOpenImportMonsters?: () => void;
   onCreate: () => void;
   canCreate: boolean;
 }
@@ -19,6 +20,7 @@ export function Header({
   search,
   onSearchChange,
   onOpenFilters,
+  onOpenImportMonsters,
   onCreate,
   canCreate,
 }: HeaderProps) {
@@ -65,8 +67,19 @@ export function Header({
             <Filter className="mr-2 h-4 w-4" />
             Filtros
           </Button>
+          {canCreate && onOpenImportMonsters && (
+            <Button
+              variant="outline"
+              onClick={onOpenImportMonsters}
+              className="cursor-pointer"
+              title="Importar monstros em lote via JSON"
+            >
+              <Upload className="mr-2 h-4 w-4" />
+              <span className="hidden sm:inline">Importar JSON</span>
+            </Button>
+          )}
           {canCreate && (
-            <Button onClick={onCreate}>
+            <Button onClick={onCreate} className="cursor-pointer">
               <Plus className="mr-2 h-4 w-4" />
               Novo
             </Button>

@@ -3,6 +3,10 @@ import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import type { ServerAuthUser } from "@/lib/firebase/server-auth";
 import type { TaleSpireMiniData } from "@/modules/talespire/types";
 import {
+  type MonsterImportItem,
+  normalizeMonsterLookupKey,
+} from "../domain/monster-import";
+import {
   type AbilityEntity,
   type ClassEntity,
   type ClassLevel,
@@ -1073,4 +1077,249 @@ export async function toggleEntityListTag(
   };
   await userCol.doc(currentGlobal.id).set(overrideEntity);
   return overrideEntity;
+}
+
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+export interface ImportMonstersBatchResult {
+  scope: "global" | "user";
+  createdCount: number;
+  updatedCount: number;
+  createdTraitsCount: number;
+  totalProcessed: number;
+}
+
+/**
+ * Importa um lote de monstros em modo upsert (atualiza por id ou nome, cria novos
+ * e cria automaticamente habilidades ausentes listadas em `traits`).
+ * Otimizado para cotas do Firestore: usa WriteBatch de até 400 operações e atualiza
+ * o snapshot global uma única vez por lote.
+ */
+export async function importMonstersBatch(
+  user: ServerAuthUser,
+  items: MonsterImportItem[],
+  options: { targetScope?: "global" | "user" } = {},
+): Promise<ImportMonstersBatchResult> {
+  const scope: "global" | "user" =
+    options.targetScope === "global" && user.isAdmin ? "global" : "user";
+
+  if (!isFirebaseAdminConfigured() || items.length === 0) {
+    return {
+      scope,
+      createdCount: 0,
+      updatedCount: 0,
+      createdTraitsCount: 0,
+      totalProcessed: 0,
+    };
+  }
+
+  const db = getAdminDb();
+  const targetCol =
+    scope === "global" ? getGlobalCollection() : getUserCollection(user.uid);
+  const nowIso = new Date().toISOString();
+
+  // Carrega catálogo via snapshot/lote (custo mínimo de leituras)
+  const globalBundle = await fetchGlobalEntriesWithVersionRaw();
+  const userBundle =
+    scope === "user"
+      ? await fetchUserEntriesWithVersionRaw(user.uid)
+      : { entries: [] as CompendiumEntity[], version: "0:empty" };
+
+  const targetEntries =
+    scope === "global" ? globalBundle.entries : userBundle.entries;
+
+  const existingMonstersById = new Map<string, MonsterEntity>();
+  const existingMonstersByName = new Map<string, MonsterEntity>();
+
+  for (const entry of targetEntries) {
+    if (entry.category === "monstros") {
+      existingMonstersById.set(entry.id, entry);
+      const nameKey = normalizeMonsterLookupKey(entry.name);
+      if (nameKey) existingMonstersByName.set(nameKey, entry);
+    }
+  }
+
+  // Habilidades disponíveis para vínculo (globais + pessoais quando scope === "user")
+  const abilitiesById = new Map<string, AbilityEntity>();
+  const abilitiesByName = new Map<string, AbilityEntity>();
+
+  for (const entry of [...globalBundle.entries, ...userBundle.entries]) {
+    if (entry.category === "habilidades") {
+      abilitiesById.set(entry.id, entry);
+      const nameKey = normalizeMonsterLookupKey(entry.name);
+      if (nameKey && !abilitiesByName.has(nameKey)) {
+        abilitiesByName.set(nameKey, entry);
+      }
+    }
+  }
+
+  const newAbilitiesToWrite = new Map<string, AbilityEntity>();
+  const monstersToWrite = new Map<string, MonsterEntity>();
+  const createdMonsterIds = new Set<string>();
+  const updatedMonsterIds = new Set<string>();
+
+  for (const item of items) {
+    // 1. Resolver traits (ID existente -> link; nome existente -> link; novo nome -> cria habilidade)
+    const resolvedTraitIds: string[] = [];
+    for (const rawTrait of item.traits) {
+      const trimmedTrait = rawTrait.trim();
+      if (!trimmedTrait) continue;
+
+      if (abilitiesById.has(trimmedTrait)) {
+        if (!resolvedTraitIds.includes(trimmedTrait)) {
+          resolvedTraitIds.push(trimmedTrait);
+        }
+        continue;
+      }
+
+      const traitKey = normalizeMonsterLookupKey(trimmedTrait);
+      const matchedAbility = traitKey
+        ? abilitiesByName.get(traitKey)
+        : undefined;
+      if (matchedAbility) {
+        if (!resolvedTraitIds.includes(matchedAbility.id)) {
+          resolvedTraitIds.push(matchedAbility.id);
+        }
+        continue;
+      }
+
+      const newAbilityId = generateEntityId("habilidades", trimmedTrait);
+      const newAbility: AbilityEntity = {
+        id: newAbilityId,
+        category: "habilidades",
+        dmScreen: false,
+        name: trimmedTrait,
+        shortDescription: `Habilidade de ${item.name}`,
+        type: item.name,
+        tags: normalizeTags([slugify(item.name), "monstro"]),
+        thumbnail: "",
+        completeDescription: "",
+        scope,
+        originId: null,
+        isModified: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      abilitiesById.set(newAbility.id, newAbility);
+      if (traitKey) abilitiesByName.set(traitKey, newAbility);
+      newAbilitiesToWrite.set(newAbility.id, newAbility);
+      resolvedTraitIds.push(newAbility.id);
+    }
+
+    // 2. Resolver upsert do monstro (por id ou nome normalizado no escopo alvo)
+    const nameKey = normalizeMonsterLookupKey(item.name);
+    const existing =
+      (item.id ? existingMonstersById.get(item.id) : undefined) ??
+      (nameKey ? existingMonstersByName.get(nameKey) : undefined);
+
+    const monsterId =
+      existing?.id ?? item.id ?? generateEntityId("monstros", item.name);
+
+    const mergedMini = item.taleSpireMini ?? existing?.taleSpireMini;
+    const mergedThumbnail = item.thumbnail || existing?.thumbnail || "";
+
+    const monsterEntity: MonsterEntity = {
+      id: monsterId,
+      category: "monstros",
+      dmScreen: item.dmScreen,
+      name: item.name,
+      shortDescription: item.shortDescription,
+      tags: normalizeTags(item.tags),
+      thumbnail: mergedThumbnail,
+      completeDescription: item.completeDescription,
+      scope,
+      originId: existing?.originId ?? null,
+      isModified: Boolean(existing?.isModified),
+      createdAt: existing?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+      level: item.level,
+      ac: item.ac,
+      hp: item.hp,
+      mr: item.mr,
+      savingThrow: item.savingThrow,
+      inteligencia: item.inteligencia,
+      movement: item.movement,
+      disposition: item.disposition,
+      sanity: item.sanity,
+      weather: item.weather,
+      biome: item.biome,
+      xp: item.xp,
+      treasure: item.treasure,
+      quantity: item.quantity,
+      traits: resolvedTraitIds,
+      ...(mergedMini ? { taleSpireMini: mergedMini } : {}),
+    };
+
+    existingMonstersById.set(monsterEntity.id, monsterEntity);
+    if (nameKey) existingMonstersByName.set(nameKey, monsterEntity);
+    monstersToWrite.set(monsterEntity.id, monsterEntity);
+
+    if (existing && !createdMonsterIds.has(monsterEntity.id)) {
+      updatedMonsterIds.add(monsterEntity.id);
+    } else {
+      createdMonsterIds.add(monsterEntity.id);
+    }
+  }
+
+  // 3. Gravar tudo em WriteBatches de 400 (limite do Firestore = 500)
+  const entitiesToCommit: CompendiumEntity[] = [
+    ...Array.from(newAbilitiesToWrite.values()),
+    ...Array.from(monstersToWrite.values()),
+  ];
+
+  for (let i = 0; i < entitiesToCommit.length; i += 400) {
+    const batch = db.batch();
+    const slice = entitiesToCommit.slice(i, i + 400);
+    for (const entity of slice) {
+      batch.set(targetCol.doc(entity.id), stripUndefinedDeep(entity));
+    }
+    await batch.commit();
+  }
+
+  // 4. Atualizar o snapshot global uma única vez para todo o lote
+  if (scope === "global" && entitiesToCommit.length > 0) {
+    const upsertedMap = new Map(entitiesToCommit.map((e) => [e.id, e]));
+    await patchGlobalSnapshot((entries) => {
+      const next: CompendiumEntity[] = [];
+      const seen = new Set<string>();
+      for (const existing of entries) {
+        const replacement = upsertedMap.get(existing.id);
+        if (replacement) {
+          next.push(replacement);
+          seen.add(existing.id);
+        } else {
+          next.push(existing);
+        }
+      }
+      for (const [id, entity] of upsertedMap) {
+        if (!seen.has(id)) {
+          next.push(entity);
+        }
+      }
+      return next;
+    });
+  }
+
+  return {
+    scope,
+    createdCount: createdMonsterIds.size,
+    updatedCount: updatedMonsterIds.size,
+    createdTraitsCount: newAbilitiesToWrite.size,
+    totalProcessed: items.length,
+  };
 }
