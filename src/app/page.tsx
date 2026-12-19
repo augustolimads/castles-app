@@ -230,32 +230,40 @@ export default function HomePage() {
       </div>
 
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/10 via-card to-card p-6 sm:p-10 shadow-xs">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-amber-500/15 blur-3xl"
+      <section className="relative overflow-hidden rounded-2xl border border-amber-500/35 bg-stone-950 p-6 sm:p-10 shadow-lg">
+        <Image
+          src="/hero.webp"
+          alt="Ilustração de fantasia medieval de Castles & Crusades"
+          fill
+          priority
+          sizes="(max-width: 1280px) 100vw, 1152px"
+          className="object-cover object-center"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-orange-500/10 blur-3xl"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-stone-950/90 via-stone-950/75 to-stone-950/50"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-stone-950/80 via-transparent to-stone-950/35"
         />
 
-        <div className="relative grid gap-8 lg:grid-cols-[1.25fr_0.75fr] lg:items-center">
+        <div className="relative z-10 grid gap-8 lg:grid-cols-[1.25fr_0.75fr] lg:items-center">
           <div className="space-y-5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground">
-              <Castle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-stone-950/65 backdrop-blur-sm px-3 py-1 text-xs font-medium text-amber-100">
+              <Castle className="h-3.5 w-3.5 text-amber-400" />
               <span>Castles & Crusades App (Não-oficial)</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-balance leading-[1.1]">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-balance leading-[1.1] text-white drop-shadow-xs">
               Tudo o que sua mesa de{" "}
-              <span className="bg-gradient-to-r from-amber-600 to-orange-600 dark:from-amber-400 dark:to-orange-300 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-amber-300 via-amber-400 to-orange-300 bg-clip-text text-transparent">
                 Castles & Crusades
               </span>{" "}
               precisa em um só lugar.
             </h1>
 
-            <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
+            <p className="text-sm sm:text-base text-stone-200/90 max-w-2xl leading-relaxed">
               Crie personagens em minutos seguindo o Livro do Jogador, gerencie
               fichas interativas, inventários e containers, consulte o
               Compendium e conduza explorações com relógio de turnos,
@@ -263,7 +271,11 @@ export default function HomePage() {
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Button asChild size="lg" className="gap-2 cursor-pointer">
+              <Button
+                asChild
+                size="lg"
+                className="gap-2 cursor-pointer shadow-md"
+              >
                 <Link href="/construtor-aventureiro">
                   <UserPlus className="h-4 w-4" />
                   Gerar Personagem
@@ -273,7 +285,7 @@ export default function HomePage() {
                 asChild
                 size="lg"
                 variant="outline"
-                className="gap-2 cursor-pointer bg-background/80"
+                className="gap-2 cursor-pointer border-white/25 bg-stone-950/55 text-white backdrop-blur-sm hover:bg-stone-900/80 hover:text-amber-200 hover:border-amber-400/50 dark:bg-stone-950/55 dark:border-white/25 dark:hover:bg-stone-900/80"
               >
                 <Link href="/fichas">
                   <FileSpreadsheet className="h-4 w-4" />
@@ -284,7 +296,7 @@ export default function HomePage() {
                 asChild
                 size="lg"
                 variant="ghost"
-                className="gap-1.5 cursor-pointer"
+                className="gap-1.5 cursor-pointer text-stone-100 hover:bg-white/10 hover:text-amber-200 dark:hover:bg-white/10"
               >
                 <Link href="/compendium">
                   <BookOpen className="h-4 w-4" />
@@ -298,7 +310,7 @@ export default function HomePage() {
           <div className="grid grid-cols-2 gap-3">
             <Link
               href="/construtor-aventureiro"
-              className="group rounded-xl border bg-background/80 p-3.5 hover:border-amber-500/50 transition-all"
+              className="group rounded-xl border border-white/15 bg-stone-950/60 backdrop-blur-md p-3.5 text-white hover:border-amber-400/60 hover:bg-stone-950/75 transition-all"
             >
               <div className="flex items-center gap-2.5">
                 <Image
@@ -306,20 +318,20 @@ export default function HomePage() {
                   alt="Construtor"
                   width={36}
                   height={36}
-                  className="h-9 w-9 rounded-md border object-cover"
+                  className="h-9 w-9 rounded-md border border-white/15 object-cover"
                 />
                 <div>
-                  <p className="text-sm font-bold leading-tight">13 Classes</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    7 Raças do PHB
+                  <p className="text-sm font-bold leading-tight text-white">
+                    13 Classes
                   </p>
+                  <p className="text-[11px] text-stone-300">7 Raças do PHB</p>
                 </div>
               </div>
             </Link>
 
             <Link
               href="/fichas"
-              className="group rounded-xl border bg-background/80 p-3.5 hover:border-amber-500/50 transition-all"
+              className="group rounded-xl border border-white/15 bg-stone-950/60 backdrop-blur-md p-3.5 text-white hover:border-amber-400/60 hover:bg-stone-950/75 transition-all"
             >
               <div className="flex items-center gap-2.5">
                 <Image
@@ -327,13 +339,13 @@ export default function HomePage() {
                   alt="Combate e Itens"
                   width={36}
                   height={36}
-                  className="h-9 w-9 rounded-md border object-cover"
+                  className="h-9 w-9 rounded-md border border-white/15 object-cover"
                 />
                 <div>
-                  <p className="text-sm font-bold leading-tight">
+                  <p className="text-sm font-bold leading-tight text-white">
                     Fichas & Loot
                   </p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-stone-300">
                     Equipar e transferir
                   </p>
                 </div>
@@ -342,7 +354,7 @@ export default function HomePage() {
 
             <Link
               href="/tempo"
-              className="group rounded-xl border bg-background/80 p-3.5 hover:border-amber-500/50 transition-all"
+              className="group rounded-xl border border-white/15 bg-stone-950/60 backdrop-blur-md p-3.5 text-white hover:border-amber-400/60 hover:bg-stone-950/75 transition-all"
             >
               <div className="flex items-center gap-2.5">
                 <Image
@@ -350,11 +362,13 @@ export default function HomePage() {
                   alt="Tempo e Calendário"
                   width={36}
                   height={36}
-                  className="h-9 w-9 rounded-md border object-cover"
+                  className="h-9 w-9 rounded-md border border-white/15 object-cover"
                 />
                 <div>
-                  <p className="text-sm font-bold leading-tight">Exploração</p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-sm font-bold leading-tight text-white">
+                    Exploração
+                  </p>
+                  <p className="text-[11px] text-stone-300">
                     Turnos & Calendário
                   </p>
                 </div>
@@ -363,7 +377,7 @@ export default function HomePage() {
 
             <Link
               href="/tabelas"
-              className="group rounded-xl border bg-background/80 p-3.5 hover:border-amber-500/50 transition-all"
+              className="group rounded-xl border border-white/15 bg-stone-950/60 backdrop-blur-md p-3.5 text-white hover:border-amber-400/60 hover:bg-stone-950/75 transition-all"
             >
               <div className="flex items-center gap-2.5">
                 <Image
@@ -371,13 +385,13 @@ export default function HomePage() {
                   alt="Tabelas e Dados"
                   width={36}
                   height={36}
-                  className="h-9 w-9 rounded-md border object-cover"
+                  className="h-9 w-9 rounded-md border border-white/15 object-cover"
                 />
                 <div>
-                  <p className="text-sm font-bold leading-tight">
+                  <p className="text-sm font-bold leading-tight text-white">
                     Tabelas & Dados
                   </p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-stone-300">
                     Rolagem & TaleSpire
                   </p>
                 </div>
