@@ -122,6 +122,13 @@ const KEEPER_FEATURES: FeatureItem[] = [
     iconSrc: "/new-icons/equipment/shield/heater-embossed-gold.webp",
   },
   {
+    title: "Wiki de Campanha",
+    description:
+      "Organize notas de campanhas e aventuras em Markdown com menções via @, preview ao passar o mouse e backlinks.",
+    href: "/wiki",
+    iconSrc: "/new-icons/sundries/books/book-open-brown.webp",
+  },
+  {
     title: "Tempo & Calendário",
     description:
       "Controle horas, turnos de exploração (tochas, lanternas, descanso e monstros errantes) e calendários customizáveis com notas.",

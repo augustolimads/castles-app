@@ -19,6 +19,8 @@ import {
   isTaleSpireDeeplink,
   taleSpireMarkdownSanitizeSchema,
 } from "@/modules/talespire";
+import { parseWikiNoteHref } from "@/modules/wiki/domain/types";
+import { WikiNoteLink } from "@/modules/wiki/ui/wiki-note-link";
 
 export interface RichMarkdownProps {
   content: string;
@@ -30,6 +32,19 @@ function buildMarkdownComponents(variant: "default" | "compact"): Components {
 
   return {
     a: ({ href, title, children, ...props }) => {
+      const wikiRef = parseWikiNoteHref(href);
+      if (href && wikiRef) {
+        return (
+          <WikiNoteLink
+            wikiId={wikiRef.wikiId}
+            noteId={wikiRef.noteId}
+            href={href}
+          >
+            {children}
+          </WikiNoteLink>
+        );
+      }
+
       if (href && isRollTableInternalHref(href)) {
         return (
           <Link
@@ -119,6 +134,36 @@ function buildMarkdownComponents(variant: "default" | "compact"): Components {
             ? "mb-2.5 list-decimal space-y-0.5 pl-5"
             : "mb-4 list-decimal space-y-1 pl-6"
         }
+      />
+    ),
+    blockquote: ({ ...props }) => (
+      <blockquote
+        {...props}
+        className="mb-4 border-l-3 border-primary/50 bg-muted/35 pl-4 pr-3 py-2 italic text-muted-foreground rounded-r-md"
+      />
+    ),
+    code: ({ className, children, ...props }) => {
+      const isBlock = Boolean(className);
+      if (isBlock) {
+        return (
+          <code {...props} className={className}>
+            {children}
+          </code>
+        );
+      }
+      return (
+        <code
+          {...props}
+          className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em]"
+        >
+          {children}
+        </code>
+      );
+    },
+    pre: ({ ...props }) => (
+      <pre
+        {...props}
+        className="mb-4 overflow-x-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed"
       />
     ),
     table: ({ ...props }) => (

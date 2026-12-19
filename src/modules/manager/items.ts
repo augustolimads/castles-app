@@ -1,5 +1,6 @@
 import {
   Backpack,
+  BookMarked,
   BookSearch,
   Clock,
   Dices,
@@ -71,6 +72,12 @@ export const items = [
     title: "Escudo do mestre",
     url: "/escudo-do-mestre",
     icon: BookSearch,
+    isBlocked: false,
+  },
+  {
+    title: "Wiki",
+    url: "/wiki",
+    icon: BookMarked,
     isBlocked: false,
   },
   {

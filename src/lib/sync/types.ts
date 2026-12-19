@@ -55,6 +55,7 @@ export const SYNCABLE_KEY_PATTERNS = [
   /^app-config$/, // Configurações
   /^tempo_/, // Dados de rastreamento de tempo e calendário
   /^roll-tables-data$/, // Tabelas de rolagem
+  /^wiki-data$/, // Wikis e notas de campanha
 ] as const;
 
 /**
