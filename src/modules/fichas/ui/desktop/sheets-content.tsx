@@ -1,34 +1,37 @@
-'use client';
+"use client";
 
+import { Pin, PinOff, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Pin, PinOff, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
-import type { CharacterSheet } from '../../types';
+import type { CharacterSheet } from "../../types";
 import {
   DEFAULT_SHEET_GROUP_ID,
   MAX_PINNED_SHEET_GROUPS,
   usePinnedSheetGroups,
   useSheetGroups,
-} from '../../use-sheet-groups';
-import { useSheets } from '../../use-sheets';
-import { CreateMonsterDialog } from './create-monster-dialog';
-import { CreateSheetDialog } from './create-sheet-dialog';
-import { SheetCard } from './sheet-card';
+} from "../../use-sheet-groups";
+import { useSheets } from "../../use-sheets";
+import { CreateMonsterDialog } from "./create-monster-dialog";
+import { CreateSheetDialog } from "./create-sheet-dialog";
+import { SheetCard } from "./sheet-card";
 
 export function SheetsContent() {
   const { sheets, addSheet, deleteSheet } = useSheets();
-  const { groups, createGroup, deleteGroup, renameGroup, assignSheetToGroup } = useSheetGroups();
+  const { groups, createGroup, deleteGroup, renameGroup, assignSheetToGroup } =
+    useSheetGroups();
   const { pinnedGroupIds, pinGroup, unpinGroup } = usePinnedSheetGroups();
-  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupName, setNewGroupName] = useState("");
   const [showNewGroupInput, setShowNewGroupInput] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-  const [editingGroupName, setEditingGroupName] = useState('');
+  const [editingGroupName, setEditingGroupName] = useState("");
   const [draggedSheetId, setDraggedSheetId] = useState<string | null>(null);
-  const [dropTargetGroupId, setDropTargetGroupId] = useState<string | null>(null);
+  const [dropTargetGroupId, setDropTargetGroupId] = useState<string | null>(
+    null,
+  );
 
   const sortedSheets = useMemo(() => {
     return [...sheets].sort((a, b) => b.createdAt - a.createdAt);
@@ -36,7 +39,7 @@ export function SheetsContent() {
 
   const sheetsById = useMemo(
     () => new Map(sortedSheets.map((sheet) => [sheet.id, sheet])),
-    [sortedSheets]
+    [sortedSheets],
   );
 
   const groupedSheets = useMemo(() => {
@@ -60,7 +63,7 @@ export function SheetsContent() {
     if (!newGroupName.trim()) return;
 
     createGroup(newGroupName);
-    setNewGroupName('');
+    setNewGroupName("");
     setShowNewGroupInput(false);
   };
 
@@ -73,13 +76,13 @@ export function SheetsContent() {
   const handleRenameGroup = () => {
     if (!editingGroupId || !editingGroupName.trim()) {
       setEditingGroupId(null);
-      setEditingGroupName('');
+      setEditingGroupName("");
       return;
     }
 
     renameGroup(editingGroupId, editingGroupName);
     setEditingGroupId(null);
-    setEditingGroupName('');
+    setEditingGroupName("");
   };
 
   const handleTogglePinGroup = (groupId: string, groupName: string) => {
@@ -91,11 +94,11 @@ export function SheetsContent() {
     }
 
     const result = pinGroup(groupId);
-    if (!result.ok && result.reason === 'limit_reached') {
+    if (!result.ok && result.reason === "limit_reached") {
       toast.warning(
         `Você pode fixar no máximo ${MAX_PINNED_SHEET_GROUPS} atalhos de grupo.`,
         {
-          description: 'Feche um dos botões flutuantes para fixar outro grupo.',
+          description: "Feche um dos botões flutuantes para fixar outro grupo.",
         },
       );
       return;
@@ -139,10 +142,10 @@ export function SheetsContent() {
 
   return (
     <div className="space-y-6">
-      <div className="sticky top-2 bg-secondary py-4 px-4 border rounded-lg">
+      <div className="sticky top-2 z-10 page-header-bar py-4 px-4">
         <div className="flex items-center justify-between mb-4 flex-wrap gap-4">
           <div className="flex items-center gap-2">
-            <SidebarTrigger variant='outline' size='lg' className="p-4" />
+            <SidebarTrigger variant="outline" size="lg" className="p-4" />
             <h1 className="text-2xl font-bold">Fichas de Personagens</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -160,20 +163,30 @@ export function SheetsContent() {
                 placeholder="Nome do grupo"
                 className="w-52"
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
+                  if (event.key === "Enter") {
                     event.preventDefault();
                     handleCreateGroup();
                   }
                 }}
                 autoFocus
               />
-              <Button className="cursor-pointer" onClick={handleCreateGroup}>Criar</Button>
-              <Button className="cursor-pointer" variant="outline" onClick={() => setShowNewGroupInput(false)}>
+              <Button className="cursor-pointer" onClick={handleCreateGroup}>
+                Criar
+              </Button>
+              <Button
+                className="cursor-pointer"
+                variant="outline"
+                onClick={() => setShowNewGroupInput(false)}
+              >
                 Cancelar
               </Button>
             </>
           ) : (
-            <Button className="cursor-pointer" variant="outline" onClick={() => setShowNewGroupInput(true)}>
+            <Button
+              className="cursor-pointer"
+              variant="outline"
+              onClick={() => setShowNewGroupInput(true)}
+            >
               <Plus size={16} className="mr-2" />
               Novo grupo
             </Button>
@@ -195,20 +208,22 @@ export function SheetsContent() {
               onDragOver={(event) => handleDragOverGroup(event, group.id)}
               onDragLeave={(event) => handleDragLeaveGroup(event, group.id)}
               onDrop={(event) => handleDropInGroup(event, group.id)}
-              className={`rounded-lg border bg-card/80 p-4 space-y-4 transition-colors ${dropTargetGroupId === group.id ? 'border-primary bg-primary/5' : ''}`}
+              className={`rounded-lg border bg-card/80 p-4 space-y-4 transition-colors ${dropTargetGroupId === group.id ? "border-primary bg-primary/5" : ""}`}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
                   {isEditing ? (
                     <Input
                       value={editingGroupName}
-                      onChange={(event) => setEditingGroupName(event.target.value)}
+                      onChange={(event) =>
+                        setEditingGroupName(event.target.value)
+                      }
                       onBlur={handleRenameGroup}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter') handleRenameGroup();
-                        if (event.key === 'Escape') {
+                        if (event.key === "Enter") handleRenameGroup();
+                        if (event.key === "Escape") {
                           setEditingGroupId(null);
-                          setEditingGroupName('');
+                          setEditingGroupName("");
                         }
                       }}
                       className="h-8 w-56"
@@ -281,7 +296,9 @@ export function SheetsContent() {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">Nenhuma ficha neste grupo.</p>
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma ficha neste grupo.
+                </p>
               )}
             </div>
           );
@@ -290,10 +307,14 @@ export function SheetsContent() {
         {legacyUngrouped.length > 0 && (
           // biome-ignore lint: drag and drop zone
           <div
-            onDragOver={(event) => handleDragOverGroup(event, DEFAULT_SHEET_GROUP_ID)}
-            onDragLeave={(event) => handleDragLeaveGroup(event, DEFAULT_SHEET_GROUP_ID)}
+            onDragOver={(event) =>
+              handleDragOverGroup(event, DEFAULT_SHEET_GROUP_ID)
+            }
+            onDragLeave={(event) =>
+              handleDragLeaveGroup(event, DEFAULT_SHEET_GROUP_ID)
+            }
             onDrop={(event) => handleDropInGroup(event, DEFAULT_SHEET_GROUP_ID)}
-            className={`rounded-lg border border-dashed p-4 space-y-3 transition-colors ${dropTargetGroupId === DEFAULT_SHEET_GROUP_ID ? 'border-primary bg-primary/5' : ''}`}
+            className={`rounded-lg border border-dashed p-4 space-y-3 transition-colors ${dropTargetGroupId === DEFAULT_SHEET_GROUP_ID ? "border-primary bg-primary/5" : ""}`}
           >
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-semibold">Sem grupo</h2>
@@ -317,7 +338,9 @@ export function SheetsContent() {
         {sortedSheets.length === 0 && (
           <div className="text-center py-12 text-muted-foreground">
             <p className="text-lg mb-2">Nenhuma ficha cadastrada</p>
-            <p className="text-sm">Clique em "Nova Ficha" para criar sua primeira ficha</p>
+            <p className="text-sm">
+              Clique em "Nova Ficha" para criar sua primeira ficha
+            </p>
           </div>
         )}
       </div>

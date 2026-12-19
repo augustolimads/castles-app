@@ -70,7 +70,11 @@ export default function RootLayout({
           >
             <SidebarProvider>
               <AppSidebar />
-              <main className="relative w-full min-w-0 flex-1">
+              <main className="relative isolate w-full min-w-0 flex-1">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(ellipse_80%_60%_at_50%_-15%,rgba(245,158,11,0.11),transparent_70%)] dark:bg-[radial-gradient(ellipse_80%_60%_at_50%_-15%,rgba(245,158,11,0.09),transparent_70%)]"
+                />
                 <div className="p-4 pt-0 md:p-10 md:pt-0 min-w-0">
                   {children}
                 </div>

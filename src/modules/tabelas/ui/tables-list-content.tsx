@@ -314,7 +314,7 @@ export function TablesListContent() {
   return (
     <div className="space-y-4 pt-2 pb-10">
       {/* Header fixo no mesmo padrão do Compêndio */}
-      <header className="sticky top-2 left-0 right-0 bg-secondary py-2 px-2 border rounded-lg flex flex-col gap-2 z-10 min-w-0">
+      <header className="sticky top-2 left-0 right-0 page-header-bar py-2 px-2 flex flex-col gap-2 z-10 min-w-0">
         <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           <div className="flex items-center gap-1.5 sm:gap-2 md:gap-4 flex-1 min-w-0">
             <SidebarTrigger
@@ -330,7 +330,7 @@ export function TablesListContent() {
               />
               <Input
                 name="search"
-                className="w-full pl-8 bg-white dark:bg-background"
+                className="w-full pl-8 bg-background/90"
                 placeholder="Buscar tabelas..."
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}

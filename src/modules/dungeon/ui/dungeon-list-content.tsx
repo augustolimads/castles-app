@@ -176,7 +176,7 @@ export function DungeonListContent() {
 
   return (
     <div className="space-y-4">
-      <header className="sticky top-2 z-10 rounded-lg border bg-secondary p-2.5 flex flex-wrap items-center justify-between gap-2">
+      <header className="sticky top-2 z-10 page-header-bar p-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 md:gap-3 flex-1 min-w-52">
           <SidebarTrigger variant="outline" size="lg" className="p-4" />
           <div className="relative flex-1 max-w-md">

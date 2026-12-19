@@ -65,8 +65,8 @@ function ClassesContent() {
 
   return (
     <div className="mt-4 space-y-6">
-      <header className="flex gap-4 items-center sticky top-0 z-10 bg-background/80 backdrop-blur-sm">
-        <SidebarTrigger />
+      <header className="sticky top-2 z-10 page-header-bar px-3 py-2 flex gap-3 items-center">
+        <SidebarTrigger variant="outline" size="lg" className="p-4 shrink-0" />
         <Select
           value={selectedClass?.slug ?? ""}
           onValueChange={handleClassChange}

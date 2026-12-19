@@ -1685,12 +1685,17 @@ export default function AdventurerConstructor() {
 
   return (
     <div className="flex flex-col gap-8 pt-8 max-w-4xl mx-auto">
-      <div className="flex gap-2">
-        <SidebarTrigger />
-        <h1 className="scroll-m-20 text-3xl font-extrabold tracking-tight text-balance">
-          Construtor de aventureiro
-        </h1>
-      </div>
+      <header className="page-header-bar flex items-center gap-3 px-4 py-3">
+        <SidebarTrigger variant="outline" size="lg" className="p-4 shrink-0" />
+        <div className="min-w-0">
+          <h1 className="scroll-m-20 text-2xl sm:text-3xl font-extrabold tracking-tight text-balance">
+            Construtor de aventureiro
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Crie personagens seguindo as regras do Livro do Jogador.
+          </p>
+        </div>
+      </header>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="grid w-full grid-cols-4">

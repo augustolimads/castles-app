@@ -1,19 +1,23 @@
-'use client';
+"use client";
 
+import { CloudOff, Download, Info, Trash2, Upload } from "lucide-react";
+import { useRef } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useConfig } from "@/hooks/use-config";
 import { isCloudSyncEnabled } from "@/lib/sync/feature-flags";
 import { useAuth } from "@/modules/auth/use-auth";
 import * as CharGen from "@/modules/char-gen/ui";
 import { Config } from "@/modules/config/ui";
 import { TaleSpireSettingsSection } from "@/modules/talespire/ui/talespire-settings-section";
-import { CloudOff, Download, Info, Trash2, Upload } from "lucide-react";
-import { useRef } from "react";
-import { toast } from "sonner";
 
 function Configuracoes() {
   const {
@@ -32,25 +36,25 @@ function Configuracoes() {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (key) {
-          data[key] = localStorage.getItem(key) || '';
+          data[key] = localStorage.getItem(key) || "";
         }
       }
 
       const jsonString = JSON.stringify(data, null, 2);
-      const blob = new Blob([jsonString], { type: 'application/json' });
+      const blob = new Blob([jsonString], { type: "application/json" });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = url;
-      link.download = `castles-backup-${new Date().toISOString().split('T')[0]}.json`;
+      link.download = `castles-backup-${new Date().toISOString().split("T")[0]}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      toast.success('Backup exportado com sucesso!');
+      toast.success("Backup exportado com sucesso!");
     } catch (error) {
-      console.error('Erro ao exportar backup:', error);
-      toast.error('Erro ao exportar backup');
+      console.error("Erro ao exportar backup:", error);
+      toast.error("Erro ao exportar backup");
     }
   };
 
@@ -65,8 +69,8 @@ function Configuracoes() {
         const data = JSON.parse(content);
 
         // Validar se é um objeto válido
-        if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-          toast.error('Arquivo inválido: formato não reconhecido');
+        if (typeof data !== "object" || data === null || Array.isArray(data)) {
+          toast.error("Arquivo inválido: formato não reconhecido");
           return;
         }
 
@@ -76,51 +80,62 @@ function Configuracoes() {
         // Importar dados
         let importedCount = 0;
         for (const [key, value] of Object.entries(data)) {
-          if (typeof value === 'string') {
+          if (typeof value === "string") {
             localStorage.setItem(key, value);
             importedCount++;
           }
         }
 
         if (importedCount > 0) {
-          toast.success(`Backup importado com sucesso! ${importedCount} itens restaurados.`);
+          toast.success(
+            `Backup importado com sucesso! ${importedCount} itens restaurados.`,
+          );
           // Recarregar a página para refletir as mudanças
           setTimeout(() => window.location.reload(), 1000);
         } else {
-          toast.warning('Nenhum dado válido encontrado no arquivo');
+          toast.warning("Nenhum dado válido encontrado no arquivo");
         }
       } catch (error) {
-        console.error('Erro ao importar backup:', error);
-        toast.error('Erro ao importar backup: arquivo inválido ou corrompido');
+        console.error("Erro ao importar backup:", error);
+        toast.error("Erro ao importar backup: arquivo inválido ou corrompido");
       }
     };
     reader.readAsText(file);
 
     // Limpar input para permitir reimportar o mesmo arquivo
-    event.target.value = '';
+    event.target.value = "";
   };
 
   const handleClearAllData = () => {
-    if (window.confirm('⚠️ ATENÇÃO: Esta ação irá apagar TODOS os dados salvos da aplicação. Tem certeza que deseja continuar?')) {
+    if (
+      window.confirm(
+        "⚠️ ATENÇÃO: Esta ação irá apagar TODOS os dados salvos da aplicação. Tem certeza que deseja continuar?",
+      )
+    ) {
       try {
         localStorage.clear();
-        toast.success('Todos os dados foram apagados');
+        toast.success("Todos os dados foram apagados");
         setTimeout(() => window.location.reload(), 1000);
       } catch (error) {
-        console.error('Erro ao limpar dados:', error);
-        toast.error('Erro ao limpar dados');
+        console.error("Erro ao limpar dados:", error);
+        toast.error("Erro ao limpar dados");
       }
     }
   };
 
   return (
     <div className="flex flex-col gap-8 pt-8 max-w-4xl mx-auto">
-      <div className="flex gap-2">
-        <SidebarTrigger />
-        <h1 className="scroll-m-20 text-3xl font-extrabold tracking-tight text-balance">
-          Configurações
-        </h1>
-      </div>
+      <header className="page-header-bar flex items-center gap-3 px-4 py-3">
+        <SidebarTrigger variant="outline" size="lg" className="p-4 shrink-0" />
+        <div className="min-w-0">
+          <h1 className="scroll-m-20 text-2xl sm:text-3xl font-extrabold tracking-tight text-balance">
+            Configurações
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Conta, integrações, backups e preferências do aplicativo.
+          </p>
+        </div>
+      </header>
 
       <div className="flex flex-col gap-4">
         <h2 className="scroll-m-20 text-2xl font-semibold tracking-tight">
@@ -140,7 +155,9 @@ function Configuracoes() {
               </strong>
             </p>
           ) : (
-            <p className="text-sm text-muted-foreground">Você não está logado.</p>
+            <p className="text-sm text-muted-foreground">
+              Você não está logado.
+            </p>
           )}
         </div>
         {!cloudSyncEnabled && (
@@ -154,12 +171,14 @@ function Configuracoes() {
                 </strong>
               </p>
               <p>
-                Nesta versão, todos os dados ficam salvos apenas neste dispositivo.
-                Fazer login <strong>não</strong> sincroniza nem migra dados locais automaticamente —
-                dados locais e da nuvem ficam separados.
+                Nesta versão, todos os dados ficam salvos apenas neste
+                dispositivo. Fazer login <strong>não</strong> sincroniza nem
+                migra dados locais automaticamente — dados locais e da nuvem
+                ficam separados.
               </p>
               <p>
-                Para fazer backup manual, use a seção <em>Gerenciar Backups</em> abaixo.
+                Para fazer backup manual, use a seção <em>Gerenciar Backups</em>{" "}
+                abaixo.
               </p>
             </div>
           </div>
@@ -174,15 +193,22 @@ function Configuracoes() {
           <Checkbox
             id="enableSecondaryAttributes"
             checked={enableSecondaryAttributes}
-            onCheckedChange={(checked) => setEnableSecondaryAttributes(checked === true)}
+            onCheckedChange={(checked) =>
+              setEnableSecondaryAttributes(checked === true)
+            }
             className="mt-1"
           />
           <div className="flex flex-col gap-1">
-            <Label htmlFor="enableSecondaryAttributes" className="cursor-pointer font-medium">
+            <Label
+              htmlFor="enableSecondaryAttributes"
+              className="cursor-pointer font-medium"
+            >
               Habilitar atributo secundário
             </Label>
             <p className="text-sm text-muted-foreground">
-              Exibe a opção de marcar atributos secundários além dos primários em Gerar Personagem e nas Fichas. Por padrão, apenas atributos primários ficam disponíveis.
+              Exibe a opção de marcar atributos secundários além dos primários
+              em Gerar Personagem e nas Fichas. Por padrão, apenas atributos
+              primários ficam disponíveis.
             </p>
           </div>
         </div>
@@ -201,7 +227,8 @@ function Configuracoes() {
           onChange={setDiscordWebhook}
         />
         <p className="text-sm text-muted-foreground">
-          Configure o webhook do Discord para enviar automaticamente os personagens gerados.
+          Configure o webhook do Discord para enviar automaticamente os
+          personagens gerados.
         </p>
       </div>
 
@@ -217,7 +244,8 @@ function Configuracoes() {
           Gerenciar Backups
         </h2>
         <p className="text-sm text-muted-foreground">
-          Faça backup dos seus dados ou restaure de um arquivo salvo anteriormente.
+          Faça backup dos seus dados ou restaure de um arquivo salvo
+          anteriormente.
         </p>
 
         <div className="flex flex-wrap gap-3">
@@ -226,7 +254,10 @@ function Configuracoes() {
             Exportar Backup
           </Button>
 
-          <Button onClick={() => fileInputRef.current?.click()} variant="outline">
+          <Button
+            onClick={() => fileInputRef.current?.click()}
+            variant="outline"
+          >
             <Upload className="size-4" />
             Importar Backup
           </Button>

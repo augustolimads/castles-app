@@ -54,7 +54,7 @@ function CompendiumNewInner() {
 
   return (
     <div className="space-y-4">
-      <header className="rounded-lg border bg-secondary p-4">
+      <header className="page-header-bar p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <SidebarTrigger variant="outline" size="lg" className="p-4" />

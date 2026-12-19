@@ -337,7 +337,7 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
     activeView === "kits";
 
   return (
-    <header className="sticky top-2 left-0 right-0 z-10 bg-secondary py-2 px-2 border rounded-lg flex flex-col gap-2">
+    <header className="sticky top-2 left-0 right-0 z-10 page-header-bar py-2 px-2 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
           <SidebarTrigger
@@ -353,7 +353,7 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
             />
             <Input
               name="search"
-              className="w-full pl-9 pr-8 bg-white dark:bg-background"
+              className="w-full pl-9 pr-8 bg-background/90"
               placeholder="Pesquise um item"
               value={searchInputValue}
               onChange={(e) => handleSearchChange(e.target.value)}
