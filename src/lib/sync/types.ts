@@ -46,14 +46,15 @@ export interface SyncResult {
 export const SYNCABLE_KEY_PATTERNS = [
   /^castles-character-data-/, // Fichas de personagens (dados completos)
   /^castles-character-sheets$/, // Lista/metadados de fichas
+  /^castles-sheet-groups$/, // Grupos de fichas
+  /^castles-pinned-sheet-groups$/, // Grupos fixados nos atalhos flutuantes
   /^containers-data$/, // Containers
   /^cart-kits$/, // Kits salvos do carrinho
   /^hidden_items$/, // Itens ocultos
   /^compendium-favorites$/, // Favoritos do compêndio
   /^app-config$/, // Configurações
-  /^tempo_/, // Dados de rastreamento de tempo
+  /^tempo_/, // Dados de rastreamento de tempo e calendário
   /^roll-tables-data$/, // Tabelas de rolagem
-	/^roll-tables-data$/, // Tabelas de rolagem
 ] as const;
 
 /**
@@ -61,6 +62,7 @@ export const SYNCABLE_KEY_PATTERNS = [
  */
 export const NON_SYNCABLE_KEYS = [
   "sync-queue", // Fila de sincronização
+  "sync-key-timestamps", // Metadados locais de timestamp por chave
   "storage-migration-completed", // Flag de migração local
   "cloud-migration-completed", // Flag de migração para nuvem
   "auth-store", // Estado de autenticação (gerenciado pelo Firebase Auth)

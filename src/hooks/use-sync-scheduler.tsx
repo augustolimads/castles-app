@@ -1,11 +1,11 @@
 "use client";
 
-import { processSyncQueue } from "@/lib/sync";
+import { useEffect } from "react";
+import { toast } from "sonner";
+import { flushScheduledSync, getQueue, processSyncQueue } from "@/lib/sync";
 import { isCloudSyncEnabled } from "@/lib/sync/feature-flags";
 import { useSyncStatusStore } from "@/lib/sync/sync-status-store";
 import { useAuthStore } from "@/modules/auth/use-auth";
-import { useEffect } from "react";
-import { toast } from "sonner";
 
 const SYNC_INTERVAL_MS = 3 * 60 * 1000; // 3 minutos
 
@@ -13,65 +13,87 @@ const SYNC_INTERVAL_MS = 3 * 60 * 1000; // 3 minutos
  * Hook que gerencia sincronização automática em background.
  *
  * Responsabilidades:
- * - Polling periódico a cada 3 minutos (apenas se online + autenticado)
+ * - Restaurar contador de fila pendente na montagem
+ * - Polling periódico da fila a cada 3 minutos (se online + autenticado)
  * - Processar fila pendente ao reconectar à internet
- * - Atualizar status offline/idle ao perder/recuperar conexão
+ * - Fazer flush do debounce ao ocultar a aba (visibilitychange)
+ * - Atualizar status offline ao perder conexão
  */
 export function useSyncScheduler() {
-    const user = useAuthStore((s) => s.user);
-    const setStatus = useSyncStatusStore((s) => s.setStatus);
-    const cloudSyncEnabled = isCloudSyncEnabled();
+  const user = useAuthStore((s) => s.user);
+  const setStatus = useSyncStatusStore((s) => s.setStatus);
+  const setPendingChanges = useSyncStatusStore((s) => s.setPendingChanges);
+  const cloudSyncEnabled = isCloudSyncEnabled();
 
-    useEffect(() => {
-        if (!cloudSyncEnabled) {
-            setStatus("idle");
-        }
-    }, [cloudSyncEnabled, setStatus]);
+  useEffect(() => {
+    if (!cloudSyncEnabled) {
+      setStatus("idle");
+      setPendingChanges(0);
+      return;
+    }
 
-    // Polling periódico
-    useEffect(() => {
-        if (!cloudSyncEnabled || !user) return;
+    const pendingCount = getQueue().length;
+    setPendingChanges(pendingCount);
+    if (!navigator.onLine) {
+      setStatus("offline");
+    } else if (pendingCount > 0) {
+      setStatus("pending");
+    }
+  }, [cloudSyncEnabled, setStatus, setPendingChanges]);
 
-      const interval = setInterval(() => {
-          if (!navigator.onLine) return;
-          processSyncQueue().catch((err) => {
-              console.error("[SyncScheduler] Erro no polling:", err);
-              toast.error("Erro ao sincronizar, tentando novamente...");
-          });
+  // Polling periódico da fila pendente
+  useEffect(() => {
+    if (!cloudSyncEnabled || !user) return;
+
+    const interval = setInterval(() => {
+      if (!navigator.onLine || getQueue().length === 0) return;
+      processSyncQueue().catch((err) => {
+        console.error("[SyncScheduler] Erro no polling:", err);
+        toast.error("Erro ao sincronizar, tentando novamente...");
+      });
     }, SYNC_INTERVAL_MS);
 
-      return () => clearInterval(interval);
+    return () => clearInterval(interval);
   }, [cloudSyncEnabled, user]);
 
-    // Listener de reconexão: processa fila ao voltar online.
-    // fullSync fica para gatilhos explícitos (ex.: login/migração/ação manual).
-    useEffect(() => {
-        if (!cloudSyncEnabled || !user) return;
+  // Listeners de reconexão e visibilidade da aba
+  useEffect(() => {
+    if (!cloudSyncEnabled || !user) return;
 
-      const handleOnline = () => {
-          console.log("[SyncScheduler] Voltou online — processando fila...");
-          setStatus("syncing");
+    const handleOnline = () => {
+      if (getQueue().length > 0) {
         processSyncQueue().catch((err) => {
-            console.error(
-                "[SyncScheduler] Erro ao sincronizar ao voltar online:",
-                err,
-            );
-            toast.error("Erro ao sincronizar, tentando novamente...");
-      });
+          console.error(
+            "[SyncScheduler] Erro ao sincronizar ao voltar online:",
+            err,
+          );
+          toast.error("Erro ao sincronizar, tentando novamente...");
+        });
+      } else {
+        const lastSync = useSyncStatusStore.getState().lastSync;
+        setStatus(lastSync ? "synced" : "idle");
+      }
     };
 
-      const handleOffline = () => {
-          console.log("[SyncScheduler] Ficou offline");
-          setStatus("offline");
-      };
+    const handleOffline = () => {
+      setStatus("offline");
+    };
 
-      window.addEventListener("online", handleOnline);
-      window.addEventListener("offline", handleOffline);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        flushScheduledSync();
+      }
+    };
 
-      return () => {
-          window.removeEventListener("online", handleOnline);
-          window.removeEventListener("offline", handleOffline);
-      };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [cloudSyncEnabled, user, setStatus]);
 }
 
@@ -79,6 +101,6 @@ export function useSyncScheduler() {
  * Componente wrapper para usar o hook no layout (Server Components não aceitam hooks).
  */
 export function SyncScheduler() {
-    useSyncScheduler();
-    return null;
+  useSyncScheduler();
+  return null;
 }

@@ -13,6 +13,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useConfig } from "@/hooks/use-config";
+import {
+  getAllSyncableKeys,
+  isSyncableKey,
+  processSyncQueue,
+  syncedLocalStorage,
+} from "@/lib/sync";
 import { isCloudSyncEnabled } from "@/lib/sync/feature-flags";
 import { useAuth } from "@/modules/auth/use-auth";
 import * as CharGen from "@/modules/char-gen/ui";
@@ -63,7 +69,7 @@ function Configuracoes() {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const content = e.target?.result as string;
         const data = JSON.parse(content);
@@ -74,19 +80,40 @@ function Configuracoes() {
           return;
         }
 
+        const previousSyncableKeys = getAllSyncableKeys();
+        const restoredSyncableKeys = new Set<string>();
+
         // Limpar localStorage atual
         localStorage.clear();
 
-        // Importar dados
+        // Importar dados (chaves sincronizáveis passam pelo syncedLocalStorage)
         let importedCount = 0;
         for (const [key, value] of Object.entries(data)) {
-          if (typeof value === "string") {
+          if (typeof value !== "string") continue;
+          if (key === "sync-queue" || key === "sync-key-timestamps") {
+            continue;
+          }
+
+          if (isSyncableKey(key)) {
+            syncedLocalStorage.setItem(key, value);
+            restoredSyncableKeys.add(key);
+          } else {
             localStorage.setItem(key, value);
-            importedCount++;
+          }
+          importedCount++;
+        }
+
+        // Marcar remoção na nuvem para chaves sincronizáveis que não existem no backup
+        for (const oldKey of previousSyncableKeys) {
+          if (!restoredSyncableKeys.has(oldKey)) {
+            syncedLocalStorage.removeItem(oldKey);
           }
         }
 
         if (importedCount > 0) {
+          if (cloudSyncEnabled && user && navigator.onLine) {
+            await processSyncQueue();
+          }
           toast.success(
             `Backup importado com sucesso! ${importedCount} itens restaurados.`,
           );

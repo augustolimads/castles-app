@@ -548,23 +548,32 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
 
         lastEnsuredUid = uid;
 
-        if (uidChanged && state.pendingOps.length === 0) {
-          // Se o usuário deslogou, volta instantaneamente para o catálogo global em cache
+        if (uidChanged) {
+          // Não transfere operações pendentes de uma conta autenticada anterior para outra conta/sessão
+          const switchedFromAuthenticatedUser = state.cacheUid !== null;
+          const nextPendingOps = switchedFromAuthenticatedUser
+            ? []
+            : state.pendingOps;
+
           if (!uid && state.globalEntities.length > 0) {
             set({
               cacheUid: null,
               userVersion: null,
+              pendingOps: nextPendingOps,
               entities: state.globalEntities,
             });
           } else {
-            set({ cacheUid: uid, userVersion: null });
+            set({
+              cacheUid: uid,
+              userVersion: null,
+              pendingOps: nextPendingOps,
+            });
           }
-          void get().syncNow({ forcePull: true });
-          return;
-        }
 
-        if (uidChanged) {
-          set({ cacheUid: uid, userVersion: null });
+          if (nextPendingOps.length === 0) {
+            void get().syncNow({ forcePull: true });
+            return;
+          }
         }
 
         if (!state.hasLoadedRemote || state.entities.length === 0) {

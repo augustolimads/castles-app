@@ -18,7 +18,7 @@ import {
   getFirebaseDb,
   isFirebaseConfigured,
 } from "@/lib/firebase/client";
-import { fullSync, processSyncQueue } from "@/lib/sync";
+import { fullSync } from "@/lib/sync";
 import { setIsAuthenticatedForSync } from "@/lib/sync/auth-state";
 import { needsCloudMigration } from "@/lib/sync/cloud-migration";
 import { isCloudSyncEnabled } from "@/lib/sync/feature-flags";
@@ -43,19 +43,31 @@ interface AuthActions {
   signOut: () => Promise<void>;
 }
 
+let lastSyncedIdToken: string | null = null;
+let lastEnsuredProfileUid: string | null = null;
+
 async function syncServerSession(user: User | null): Promise<void> {
   try {
     if (!user) {
+      lastSyncedIdToken = null;
+      lastEnsuredProfileUid = null;
       await fetch("/api/auth/session", { method: "DELETE" });
       return;
     }
 
     const idToken = await user.getIdToken();
-    await fetch("/api/auth/session", {
+    if (idToken === lastSyncedIdToken) {
+      return;
+    }
+
+    const response = await fetch("/api/auth/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ idToken }),
     });
+    if (response.ok) {
+      lastSyncedIdToken = idToken;
+    }
   } catch (error) {
     console.error("[Auth] Erro ao sincronizar cookie de sessão:", error);
   }
@@ -64,6 +76,7 @@ async function syncServerSession(user: User | null): Promise<void> {
 async function ensureUserProfile(user: User): Promise<void> {
   const db = getFirebaseDb();
   if (!db) return;
+  if (lastEnsuredProfileUid === user.uid) return;
 
   try {
     const userRef = doc(db, "users", user.uid);
@@ -87,6 +100,7 @@ async function ensureUserProfile(user: User): Promise<void> {
       },
       { merge: true },
     );
+    lastEnsuredProfileUid = user.uid;
   } catch (error) {
     console.error(
       "[Auth] Erro ao salvar perfil do usuário no Firestore:",
@@ -244,21 +258,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await syncServerSession(user);
 
         const justSignedIn = wasInitialized && previousUid !== user.uid;
+        const restoredInitialSession = !wasInitialized;
+
         if (justSignedIn) {
           void ensureUserProfile(user);
 
           if (isCloudSyncEnabled()) {
-            fullySync().catch(console.error);
-            needsCloudMigration()
-              .then((needs) => {
-                if (needs) setShowMigrationDialog(true);
-              })
-              .catch(console.error);
+            try {
+              const needsMigration = await needsCloudMigration();
+              if (needsMigration) {
+                setShowMigrationDialog(true);
+              } else {
+                void fullySync();
+              }
+            } catch (error) {
+              console.error("[Auth] Erro ao checar migração:", error);
+              void fullySync();
+            }
           } else {
             toast.info(
               "Nesta v1, dados locais e nuvem ficam separados (sem migração automática).",
             );
           }
+        } else if (restoredInitialSession && isCloudSyncEnabled()) {
+          // Sessão já autenticada ao abrir o app (ex.: outro dispositivo): puxa atualizações em background
+          void fullSync().catch((error) => {
+            console.error("[Auth] Erro no fullSync inicial:", error);
+          });
         }
       } else if (previousUid) {
         await syncServerSession(null);
@@ -298,10 +324,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 async function fullySync(): Promise<void> {
   const toastId = toast.loading("Sincronizando dados...");
   try {
-    useSyncStatusStore.getState().setStatus("syncing");
-    await processSyncQueue();
-    await fullSync();
-    toast.success("Sincronização concluída!", { id: toastId });
+    const result = await fullSync();
+    if (result.success) {
+      toast.success("Sincronização concluída!", { id: toastId });
+    } else {
+      toast.error(result.errors[0] ?? "Erro ao sincronizar dados.", {
+        id: toastId,
+      });
+    }
   } catch (error) {
     console.error("[Auth] Erro na sync após login:", error);
     toast.error("Erro ao sincronizar dados.", { id: toastId });

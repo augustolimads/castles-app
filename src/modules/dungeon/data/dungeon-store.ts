@@ -324,7 +324,20 @@ export const useDungeonStore = create<DungeonStoreState>()(
 
         if (!uid) {
           if (uidChanged) {
-            set({ cacheUid: null, syncStatus: "idle" });
+            const localOnlyMaps: Record<string, DungeonMap> = {};
+            for (const [id, map] of Object.entries(state.maps)) {
+              if (!map.ownerId) {
+                localOnlyMaps[id] = map;
+              }
+            }
+            set({
+              cacheUid: null,
+              maps: localOnlyMaps,
+              pendingUpsertIds: [],
+              pendingDeleteIds: [],
+              hasLoadedRemote: false,
+              syncStatus: "idle",
+            });
           }
           lastEnsuredUid = null;
           return;

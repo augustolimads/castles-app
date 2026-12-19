@@ -361,3 +361,17 @@ export const useRollTablesStore = create<RollTablesState>()(
     },
   ),
 );
+
+if (typeof window !== "undefined") {
+  const globalWindow = window as typeof window & {
+    __rollTablesStorageListener?: boolean;
+  };
+  if (!globalWindow.__rollTablesStorageListener) {
+    globalWindow.__rollTablesStorageListener = true;
+    window.addEventListener("storage", (event) => {
+      if (!event.key || event.key === STORAGE_KEY) {
+        void useRollTablesStore.persist.rehydrate();
+      }
+    });
+  }
+}

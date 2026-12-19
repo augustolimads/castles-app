@@ -6,8 +6,10 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Mapas de dungeon são servidos exclusivamente pelas rotas /api/dungeons
+    // via Firebase Admin SDK, que aplica sanitizeDungeonForPlayerView (ocultando gmOnly, névoa e portas secretas).
     match /dungeons/{mapId} {
-      allow read: if true;
+      allow read: if false;
       allow write: if false;
     }
 

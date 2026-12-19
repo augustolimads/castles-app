@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v4 } from "uuid";
 import { syncedLocalStorage } from "@/lib/sync";
 import {
@@ -178,14 +178,31 @@ export function useCalendar() {
     createDefaultCalendarStore(),
   );
   const [isLoaded, setIsLoaded] = useState(false);
+  const skipNextPersistRef = useRef(true);
 
   useEffect(() => {
-    setStore(loadCalendarStore());
-    setIsLoaded(true);
+    const hydrateFromStorage = () => {
+      skipNextPersistRef.current = true;
+      setStore(loadCalendarStore());
+      setIsLoaded(true);
+    };
+
+    hydrateFromStorage();
+    window.addEventListener("storage", hydrateFromStorage);
+    window.addEventListener("tempo-calendar-updated", hydrateFromStorage);
+
+    return () => {
+      window.removeEventListener("storage", hydrateFromStorage);
+      window.removeEventListener("tempo-calendar-updated", hydrateFromStorage);
+    };
   }, []);
 
   useEffect(() => {
     if (!isLoaded) return;
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
     syncedLocalStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(store));
   }, [store, isLoaded]);
 

@@ -1,11 +1,12 @@
 /**
  * Motor de sincronização entre localStorage e Cloud Firestore
  *
- * Implementa sincronização bidirecional com merge de dados:
- * - Upload: envia dados locais → Firestore
- * - Download: baixa dados Firestore → localStorage
- * - Merge: preserva dados únicos de ambos os lados
- * - Conflitos: resolve por timestamp (last-write-wins)
+ * Implementa sincronização bidirecional com fila persistente, debounce e
+ * resolução de conflitos last-write-wins:
+ * - Upload: envia dados locais → Firestore (com debounce e fila de retry)
+ * - Download: baixa dados Firestore → localStorage (e notifica stores/UI)
+ * - Deletes: fila é drenada antes do pull para nunca ressuscitar itens excluídos
+ * - Conflitos: compara timestamps (objeto + mapa local sync-key-timestamps)
  */
 
 import { signOut as firebaseSignOut } from "firebase/auth";
@@ -20,19 +21,40 @@ import {
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase/client";
 import { isAuthenticatedForSync } from "./auth-state";
 import { isCloudSyncEnabled } from "./feature-flags";
-import { resolveConflict } from "./sync-conflict-resolver";
+import { normalizeTimestamp, resolveConflict } from "./sync-conflict-resolver";
 import {
   addToQueue,
   getQueue,
   incrementRetries,
   removeFromQueue,
+  removeFromQueueByKey,
 } from "./sync-queue";
 import { useSyncStatusStore } from "./sync-status-store";
+import {
+  getLocalKeyTimestamp,
+  removeLocalKeyTimestamp,
+  setLocalKeyTimestamp,
+} from "./sync-timestamps";
 import type { SyncOperation, SyncResult } from "./types";
 import { getAllSyncableKeys, isSyncableKey } from "./types";
 
 const MAX_RETRY_DELAY = 5000; // 5 segundos
 const SYNC_OPERATION_TIMEOUT_MS = 15000; // 15 segundos
+const SAVE_DEBOUNCE_MS = 1500;
+const DELETE_DEBOUNCE_MS = 300;
+
+export const SYNC_DOWNLOADED_EVENT = "castles-sync-downloaded";
+
+const APP_REFRESH_EVENTS = [
+  "storage",
+  "sheets-updated",
+  "sheet-groups-updated",
+  "pinned-sheet-groups-updated",
+  "containers-updated",
+  "characters-updated",
+  "tempo-calendar-updated",
+  SYNC_DOWNLOADED_EVENT,
+] as const;
 
 class SyncTimeoutError extends Error {
   constructor(operation: string) {
@@ -46,6 +68,21 @@ interface RemoteUserDataDoc {
   dataValue: unknown;
   updatedAt?: string;
 }
+
+interface SyncToCloudOptions {
+  requeueOnFailure?: boolean;
+}
+
+interface SyncToCloudResult {
+  ok: boolean;
+  authError: boolean;
+  errorMessage?: string;
+}
+
+let scheduledFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let queueProcessingInFlight: Promise<void> | null = null;
+let fullSyncInFlight: Promise<SyncResult> | null = null;
+let needsQueueFollowUp = false;
 
 function isOnline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine;
@@ -65,11 +102,6 @@ async function getCurrentUser(): Promise<{
   if (!user) return null;
 
   return { uid: user.uid, email: user.email };
-}
-
-async function isAuthenticated(): Promise<boolean> {
-  const user = await getCurrentUser();
-  return !!user;
 }
 
 function delay(ms: number): Promise<void> {
@@ -152,29 +184,58 @@ function getFriendlySyncError(error: unknown): string {
   return "Erro ao sincronizar com a nuvem. Tentaremos novamente em breve.";
 }
 
-function normalizeLocalData(
-  key: string,
-  value: string,
-): {
-  dataKey: string;
-  dataValue: unknown;
-  timestamp: number;
-} {
-  try {
-    const parsed = JSON.parse(value);
-    const timestamp = parsed.lastModified ?? parsed.updated_at ?? Date.now();
+/**
+ * Remove valores `undefined` recursivamente, pois o Firestore SDK rejeita `undefined`.
+ */
+export function sanitizeForFirestore(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (value === null || typeof value !== "object") return value;
 
-    return {
-      dataKey: key,
-      dataValue: parsed,
-      timestamp,
-    };
+  if (Array.isArray(value)) {
+    return value.map((item) =>
+      item === undefined ? null : sanitizeForFirestore(item),
+    );
+  }
+
+  const sanitized: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v !== undefined) {
+      sanitized[k] = sanitizeForFirestore(v);
+    }
+  }
+  return sanitized;
+}
+
+/**
+ * Serializa um valor remoto/local para gravação no localStorage sem duplicar aspas
+ * em strings puras.
+ */
+export function serializeForLocalStorage(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  return JSON.stringify(value);
+}
+
+function parseLocalStorageValue(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
   } catch {
-    return {
-      dataKey: key,
-      dataValue: value,
-      timestamp: Date.now(),
-    };
+    return raw;
+  }
+}
+
+function areSerializedValuesEqual(
+  localRaw: string,
+  remoteValue: unknown,
+): boolean {
+  const remoteSerialized = serializeForLocalStorage(remoteValue);
+  if (localRaw === remoteSerialized) return true;
+
+  try {
+    return JSON.stringify(JSON.parse(localRaw)) === JSON.stringify(remoteValue);
+  } catch {
+    return false;
   }
 }
 
@@ -186,27 +247,72 @@ function getUserDataDocRef(uid: string, dataKey: string) {
   return doc(db, "users", uid, "userData", encodeURIComponent(dataKey));
 }
 
+function notifyLocalStoresAfterSync(): void {
+  if (typeof window === "undefined") return;
+
+  for (const eventName of APP_REFRESH_EVENTS) {
+    window.dispatchEvent(new Event(eventName));
+  }
+}
+
+function clearScheduledFlush(): void {
+  if (scheduledFlushTimer) {
+    clearTimeout(scheduledFlushTimer);
+    scheduledFlushTimer = null;
+  }
+}
+
 /**
- * UPLOAD: Envia um dado local para o Firestore
+ * Agenda processamento com debounce da fila de sincronização.
  */
-export async function syncToCloud(
+export function scheduleSyncQueueFlush(delayMs = SAVE_DEBOUNCE_MS): void {
+  if (typeof window === "undefined") return;
+  if (!isCloudSyncEnabled() || !isAuthenticatedForSync()) return;
+
+  if (!isOnline()) {
+    useSyncStatusStore.getState().setStatus("offline");
+    return;
+  }
+
+  clearScheduledFlush();
+  scheduledFlushTimer = setTimeout(() => {
+    scheduledFlushTimer = null;
+    void processSyncQueue();
+  }, delayMs);
+}
+
+/**
+ * Dispara imediatamente qualquer flush pendente em debounce (ex.: ao ocultar aba).
+ */
+export function flushScheduledSync(): void {
+  if (!scheduledFlushTimer) return;
+  clearScheduledFlush();
+  if (isCloudSyncEnabled() && isAuthenticatedForSync() && isOnline()) {
+    void processSyncQueue();
+  }
+}
+
+async function syncToCloudInternal(
   dataKey: string,
   data: unknown,
-): Promise<boolean> {
+  options: SyncToCloudOptions = {},
+): Promise<SyncToCloudResult> {
+  const { requeueOnFailure = true } = options;
+
   try {
     if (!isOnline()) {
-      console.log(`[SyncManager] Offline, adicionando à fila: ${dataKey}`);
-      queueChange(dataKey, data);
-      return false;
+      if (requeueOnFailure) {
+        queueChange(dataKey, data);
+      }
+      return { ok: false, authError: false, errorMessage: "Offline" };
     }
 
     const currentUser = await getCurrentUser();
     if (!currentUser) {
-      console.log(
-        `[SyncManager] Não autenticado, adicionando à fila: ${dataKey}`,
-      );
-      queueChange(dataKey, data);
-      return false;
+      if (requeueOnFailure) {
+        queueChange(dataKey, data);
+      }
+      return { ok: false, authError: true, errorMessage: "Não autenticado" };
     }
 
     useSyncStatusStore.getState().setCurrentOperation(`Enviando ${dataKey}`);
@@ -214,31 +320,57 @@ export async function syncToCloud(
 
     if (data === null || data === undefined) {
       await withTimeout(deleteDoc(docRef), `delete:${dataKey}`);
-      console.log(`[SyncManager] Deletado do servidor: ${dataKey}`);
-      return true;
+      return { ok: true, authError: false };
     }
+
+    const updatedAtIso = new Date().toISOString();
+    const sanitized = sanitizeForFirestore(data);
 
     await withTimeout(
       setDoc(docRef, {
         dataKey,
-        dataValue: data,
-        updatedAt: new Date().toISOString(),
+        dataValue: sanitized,
+        updatedAt: updatedAtIso,
       }),
       `upsert:${dataKey}`,
     );
 
-    console.log(`[SyncManager] Enviado para servidor: ${dataKey}`);
-    return true;
+    const updatedMs = normalizeTimestamp(updatedAtIso);
+    if (updatedMs > 0) {
+      setLocalKeyTimestamp(dataKey, updatedMs);
+    }
+
+    return { ok: true, authError: false };
   } catch (error) {
     console.error(`[SyncManager] Erro ao enviar ${dataKey}:`, error);
     const friendlyError = getFriendlySyncError(error);
+    const authErr = isAuthError(error);
     useSyncStatusStore.getState().setError(friendlyError);
     await signOutIfAuthError(error);
-    queueChange(dataKey, data);
-    return false;
+
+    if (requeueOnFailure && !authErr) {
+      queueChange(dataKey, data);
+    }
+
+    return { ok: false, authError: authErr, errorMessage: friendlyError };
   } finally {
     useSyncStatusStore.getState().setCurrentOperation(null);
   }
+}
+
+/**
+ * UPLOAD: Envia um dado local para o Firestore
+ */
+export async function syncToCloud(
+  dataKey: string,
+  data: unknown,
+  options?: SyncToCloudOptions,
+): Promise<boolean> {
+  const result = await syncToCloudInternal(dataKey, data, options);
+  if (result.ok) {
+    removeFromQueueByKey(dataKey);
+  }
+  return result.ok;
 }
 
 /**
@@ -247,13 +379,11 @@ export async function syncToCloud(
 export async function syncFromCloud(dataKey: string): Promise<unknown | null> {
   try {
     if (!isOnline()) {
-      console.log(`[SyncManager] Offline, não pode baixar: ${dataKey}`);
       return null;
     }
 
     const currentUser = await getCurrentUser();
     if (!currentUser) {
-      console.log(`[SyncManager] Não autenticado, não pode baixar: ${dataKey}`);
       return null;
     }
 
@@ -262,12 +392,10 @@ export async function syncFromCloud(dataKey: string): Promise<unknown | null> {
     const snap = await withTimeout(getDoc(docRef), `download:${dataKey}`);
 
     if (!snap.exists()) {
-      console.log(`[SyncManager] Não existe no servidor: ${dataKey}`);
       return null;
     }
 
     const data = snap.data() as RemoteUserDataDoc;
-    console.log(`[SyncManager] Baixado do servidor: ${dataKey}`);
     return data.dataValue;
   } catch (error) {
     console.error(`[SyncManager] Erro ao baixar ${dataKey}:`, error);
@@ -280,92 +408,138 @@ export async function syncFromCloud(dataKey: string): Promise<unknown | null> {
 }
 
 /**
- * SYNC COMPLETA: Sincroniza todos os dados (merge bidirecional)
+ * SYNC COMPLETA: Sincroniza todos os dados (push da fila + merge bidirecional)
  */
 export async function fullSync(): Promise<SyncResult> {
-  const result: SyncResult = {
-    success: false,
-    uploaded: 0,
-    downloaded: 0,
-    conflicts: 0,
-    errors: [],
-  };
+  if (fullSyncInFlight) {
+    return fullSyncInFlight;
+  }
 
-  try {
-    if (!isOnline()) {
-      throw new Error("Offline - não é possível sincronizar");
-    }
+  const run = async (): Promise<SyncResult> => {
+    const result: SyncResult = {
+      success: false,
+      uploaded: 0,
+      downloaded: 0,
+      conflicts: 0,
+      errors: [],
+    };
 
-    const currentUser = await getCurrentUser();
-    if (!currentUser) {
-      throw new Error("Não autenticado - faça login primeiro");
-    }
+    try {
+      if (!isOnline()) {
+        useSyncStatusStore.getState().setStatus("offline");
+        throw new Error("Offline - não é possível sincronizar");
+      }
 
-    const db = getFirebaseDb();
-    if (!db) {
-      throw new Error("Firebase Firestore não configurado");
-    }
+      const currentUser = await getCurrentUser();
+      if (!currentUser) {
+        throw new Error("Não autenticado - faça login primeiro");
+      }
 
-    useSyncStatusStore.getState().setStatus("syncing");
-    useSyncStatusStore.getState().setCurrentOperation("Sincronizando...");
+      const db = getFirebaseDb();
+      if (!db) {
+        throw new Error("Firebase Firestore não configurado");
+      }
 
-    // 1. Buscar TODOS os dados do usuário no Firestore
-    const snapshot = await withTimeout(
-      getDocs(collection(db, "users", currentUser.uid, "userData")),
-      "fullSync:fetchRemote",
-    );
+      // 0. Drenar qualquer debounce/fila pendente (edits e deletes locais)
+      // ANTES de puxar dados remotos, evitando ressuscitar itens excluídos.
+      clearScheduledFlush();
+      if (getQueue().length > 0) {
+        await processSyncQueue();
+      }
 
-    const remoteDocs = snapshot.docs.map((item) => {
-      const raw = item.data() as RemoteUserDataDoc;
-      return {
-        data_key: raw.dataKey || decodeURIComponent(item.id),
-        data_value: raw.dataValue,
-        updated_at: raw.updatedAt,
-      };
-    });
+      // Se ainda restaram chaves pendentes (falha de rede), não sobrescrevemos nem ressuscitamos essas chaves.
+      const pendingKeys = new Set(getQueue().map((item) => item.dataKey));
 
-    // 2. Buscar TODAS as chaves locais sincronizáveis
-    const localKeys = getAllSyncableKeys();
-    const processedKeys = new Set<string>();
+      useSyncStatusStore.getState().setStatus("syncing");
+      useSyncStatusStore.getState().setCurrentOperation("Sincronizando...");
 
-    // 3. DOWNLOAD: Para cada dado remoto
-    for (const remote of remoteDocs) {
-      processedKeys.add(remote.data_key);
+      // 1. Buscar TODOS os dados do usuário no Firestore
+      const snapshot = await withTimeout(
+        getDocs(collection(db, "users", currentUser.uid, "userData")),
+        "fullSync:fetchRemote",
+      );
 
-      const localValue = localStorage.getItem(remote.data_key);
+      const remoteDocs = snapshot.docs.map((item) => {
+        const raw = item.data() as RemoteUserDataDoc;
+        return {
+          data_key: raw.dataKey || decodeURIComponent(item.id),
+          data_value: raw.dataValue,
+          updated_at: raw.updatedAt,
+        };
+      });
 
-      if (!localValue) {
-        localStorage.setItem(
-          remote.data_key,
-          JSON.stringify(remote.data_value),
-        );
-        result.downloaded++;
-        console.log(`[FullSync] Baixado: ${remote.data_key}`);
-      } else {
+      // 2. Buscar TODAS as chaves locais sincronizáveis
+      const localKeys = getAllSyncableKeys();
+      const processedKeys = new Set<string>();
+
+      // 3. DOWNLOAD / MERGE: Para cada dado remoto
+      for (const remote of remoteDocs) {
+        if (!isSyncableKey(remote.data_key)) {
+          continue;
+        }
+
+        processedKeys.add(remote.data_key);
+
+        if (pendingKeys.has(remote.data_key)) {
+          continue;
+        }
+
+        const localRaw = localStorage.getItem(remote.data_key);
+        const remoteTs = normalizeTimestamp(remote.updated_at);
+
+        if (localRaw === null) {
+          localStorage.setItem(
+            remote.data_key,
+            serializeForLocalStorage(remote.data_value),
+          );
+          if (remoteTs > 0) {
+            setLocalKeyTimestamp(remote.data_key, remoteTs);
+          }
+          result.downloaded++;
+          continue;
+        }
+
+        // Se o conteúdo já é idêntico, apenas sincroniza o timestamp local e pula
+        if (areSerializedValuesEqual(localRaw, remote.data_value)) {
+          if (remoteTs > 0) {
+            const existingLocalTs = getLocalKeyTimestamp(remote.data_key) ?? 0;
+            setLocalKeyTimestamp(
+              remote.data_key,
+              Math.max(existingLocalTs, remoteTs),
+            );
+          }
+          continue;
+        }
+
         try {
-          const localData = JSON.parse(localValue);
-          const localTs =
-            localData?.lastModified ?? localData?.updated_at ?? null;
-          const remoteTs = remote?.updated_at ?? null;
-          const winner = resolveConflict(localData, remote);
+          const localData = parseLocalStorageValue(localRaw);
+          const localKeyTs = getLocalKeyTimestamp(remote.data_key);
+          const winner = resolveConflict(localData, remote, localKeyTs);
 
           if (winner === "remote") {
             localStorage.setItem(
               remote.data_key,
-              JSON.stringify(remote.data_value),
+              serializeForLocalStorage(remote.data_value),
             );
+            if (remoteTs > 0) {
+              setLocalKeyTimestamp(remote.data_key, remoteTs);
+            }
             result.conflicts++;
             result.downloaded++;
-            console.log(
-              `[FullSync] Conflito resolvido (remoto vence): ${remote.data_key} | localTs=${String(localTs)} remoteTs=${String(remoteTs)}`,
-            );
           } else {
-            await syncToCloud(remote.data_key, localData);
-            result.conflicts++;
-            result.uploaded++;
-            console.log(
-              `[FullSync] Conflito resolvido (local vence): ${remote.data_key} | localTs=${String(localTs)} remoteTs=${String(remoteTs)}`,
+            const uploaded = await syncToCloudInternal(
+              remote.data_key,
+              localData,
+              { requeueOnFailure: true },
             );
+            result.conflicts++;
+            if (uploaded.ok) {
+              result.uploaded++;
+            } else {
+              result.errors.push(
+                `Falha ao enviar conflito de ${remote.data_key}`,
+              );
+            }
           }
         } catch (error) {
           console.error(
@@ -375,77 +549,92 @@ export async function fullSync(): Promise<SyncResult> {
           result.errors.push(`Erro em ${remote.data_key}: ${String(error)}`);
         }
       }
-    }
 
-    // 4. UPLOAD: Para cada chave local que NÃO está no servidor
-    for (const localKey of localKeys) {
-      if (processedKeys.has(localKey)) {
-        continue;
-      }
-
-      const localValue = localStorage.getItem(localKey);
-      if (!localValue) continue;
-
-      try {
-        const { dataValue } = normalizeLocalData(localKey, localValue);
-        const success = await syncToCloud(localKey, dataValue);
-
-        if (success) {
-          result.uploaded++;
-          console.log(`[FullSync] Enviado: ${localKey}`);
-        } else {
-          result.errors.push(`Falha ao enviar: ${localKey}`);
+      // 4. UPLOAD: Para cada chave local que NÃO está no servidor
+      for (const localKey of localKeys) {
+        if (processedKeys.has(localKey) || pendingKeys.has(localKey)) {
+          continue;
         }
-      } catch (error) {
-        console.error(`[FullSync] Erro ao enviar ${localKey}:`, error);
-        result.errors.push(`Erro em ${localKey}: ${String(error)}`);
+
+        const localRaw = localStorage.getItem(localKey);
+        if (localRaw === null) continue;
+
+        try {
+          const dataValue = parseLocalStorageValue(localRaw);
+          const uploaded = await syncToCloudInternal(localKey, dataValue, {
+            requeueOnFailure: true,
+          });
+
+          if (uploaded.ok) {
+            result.uploaded++;
+          } else {
+            result.errors.push(`Falha ao enviar: ${localKey}`);
+          }
+        } catch (error) {
+          console.error(`[FullSync] Erro ao enviar ${localKey}:`, error);
+          result.errors.push(`Erro em ${localKey}: ${String(error)}`);
+        }
       }
+
+      // 5. Notificar hooks e stores em memória quando houver novos dados baixados
+      if (result.downloaded > 0) {
+        notifyLocalStoresAfterSync();
+      }
+
+      // 6. Atualizar timestamp de última sincronização no perfil do usuário
+      await withTimeout(
+        setDoc(
+          doc(db, "users", currentUser.uid),
+          {
+            email: currentUser.email ?? "",
+            lastSyncAt: new Date().toISOString(),
+          },
+          { merge: true },
+        ),
+        "fullSync:updateProfile",
+      );
+
+      const remainingCount = getQueue().length;
+      result.success = result.errors.length === 0 && remainingCount === 0;
+
+      if (result.success) {
+        useSyncStatusStore.getState().setLastSync(Date.now());
+        useSyncStatusStore.getState().setStatus("synced");
+      } else if (remainingCount > 0) {
+        useSyncStatusStore.getState().setStatus("pending");
+      } else {
+        useSyncStatusStore
+          .getState()
+          .setError(result.errors[0] ?? "Erro ao sincronizar");
+      }
+
+      return result;
+    } catch (error) {
+      console.error("[FullSync] Erro:", error);
+      result.errors.push(String(error));
+      if (!isOnline()) {
+        useSyncStatusStore.getState().setStatus("offline");
+      } else {
+        useSyncStatusStore.getState().setError(getFriendlySyncError(error));
+      }
+      await signOutIfAuthError(error);
+      return result;
+    } finally {
+      useSyncStatusStore.getState().setCurrentOperation(null);
+      fullSyncInFlight = null;
     }
+  };
 
-    // Atualizar timestamp de última sincronização no perfil do usuário
-    await withTimeout(
-      setDoc(
-        doc(db, "users", currentUser.uid),
-        {
-          email: currentUser.email ?? "",
-          lastSyncAt: new Date().toISOString(),
-        },
-        { merge: true },
-      ),
-      "fullSync:updateProfile",
-    );
-
-    result.success = result.errors.length === 0;
-
-    useSyncStatusStore.getState().setLastSync(Date.now());
-    useSyncStatusStore.getState().setStatus("synced");
-
-    console.log(
-      `[FullSync] Concluída: ${result.uploaded} enviados, ${result.downloaded} baixados, ${result.conflicts} conflitos, ${result.errors.length} erros`,
-    );
-
-    return result;
-  } catch (error) {
-    console.error("[FullSync] Erro:", error);
-    result.errors.push(String(error));
-    useSyncStatusStore.getState().setError(getFriendlySyncError(error));
-    await signOutIfAuthError(error);
-    return result;
-  } finally {
-    useSyncStatusStore.getState().setCurrentOperation(null);
-  }
+  fullSyncInFlight = run();
+  return fullSyncInFlight;
 }
 
 export function queueChange(dataKey: string, data: unknown): void {
   if (!isSyncableKey(dataKey)) {
-    console.log(`[SyncManager] Chave não sincronizável: ${dataKey}`);
     return;
   }
 
   if (!isCloudSyncEnabled() || !isAuthenticatedForSync()) {
-    console.log(
-      `[SyncManager] Cloud sync inativa ou não autenticado, ignorando fila: ${dataKey}`,
-    );
     return;
   }
 
@@ -458,88 +647,185 @@ export function queueChange(dataKey: string, data: unknown): void {
   };
 
   addToQueue(operation);
-  useSyncStatusStore.getState().setStatus("pending");
-  console.log(`[SyncManager] Operação adicionada à fila: ${dataKey}`);
+
+  if (queueProcessingInFlight) {
+    needsQueueFollowUp = true;
+  }
+
+  const currentStatus = useSyncStatusStore.getState().status;
+  if (currentStatus !== "syncing") {
+    useSyncStatusStore.getState().setStatus(isOnline() ? "pending" : "offline");
+  }
 }
 
 export async function processSyncQueue(): Promise<void> {
-  const queue = getQueue();
-
-  if (queue.length === 0) {
-    console.log("[SyncManager] Fila vazia, nada a processar");
-    return;
+  if (queueProcessingInFlight) {
+    needsQueueFollowUp = true;
+    return queueProcessingInFlight;
   }
 
-  if (!isOnline()) {
-    console.log("[SyncManager] Offline, não pode processar fila");
-    return;
-  }
+  const run = async (): Promise<void> => {
+    const queue = getQueue();
 
-  if (!(await isAuthenticated())) {
-    console.log("[SyncManager] Não autenticado, não pode processar fila");
-    return;
-  }
+    if (queue.length === 0) {
+      const store = useSyncStatusStore.getState();
+      if (store.status === "syncing" || store.status === "pending") {
+        store.setStatus(store.lastSync ? "synced" : "idle");
+      }
+      return;
+    }
 
-  console.log(`[SyncManager] Processando fila: ${queue.length} operações`);
-  useSyncStatusStore.getState().setStatus("syncing");
+    if (!isOnline()) {
+      useSyncStatusStore.getState().setStatus("offline");
+      return;
+    }
 
-  for (const item of queue) {
-    try {
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return;
+    }
+
+    useSyncStatusStore.getState().setStatus("syncing");
+    let hadAuthFailure = false;
+
+    for (const item of queue) {
+      if (!isOnline()) {
+        break;
+      }
+
+      try {
+        useSyncStatusStore
+          .getState()
+          .setCurrentOperation(`Sincronizando ${item.dataKey}`);
+
+        const payload = item.action === "delete" ? null : item.data;
+        const uploadResult = await syncToCloudInternal(item.dataKey, payload, {
+          requeueOnFailure: false,
+        });
+
+        if (uploadResult.ok) {
+          // Remove somente se ainda for o mesmo operationId (preserva edições mais novas feitas durante o upload)
+          removeFromQueue(item.id);
+        } else if (uploadResult.authError) {
+          hadAuthFailure = true;
+          break;
+        } else {
+          const retryDelay = getRetryDelay(item.retries);
+          incrementRetries(
+            item.id,
+            uploadResult.errorMessage ?? "Falha ao sincronizar",
+          );
+          await delay(retryDelay);
+        }
+      } catch (error) {
+        console.error(
+          `[SyncManager] Erro ao processar operação ${item.id}:`,
+          error,
+        );
+        incrementRetries(item.id, String(error));
+      }
+    }
+
+    const remainingQueue = getQueue();
+
+    if (hadAuthFailure) {
       useSyncStatusStore
         .getState()
-        .setCurrentOperation(`Sincronizando ${item.dataKey}`);
-
-      const success = await syncToCloud(item.dataKey, item.data);
-
-      if (success) {
-        removeFromQueue(item.id);
-      } else {
-        const retryDelay = getRetryDelay(item.retries);
-        await delay(retryDelay);
-        incrementRetries(item.id, "Falha ao sincronizar");
-      }
-    } catch (error) {
-      console.error(
-        `[SyncManager] Erro ao processar operação ${item.id}:`,
-        error,
-      );
-      incrementRetries(item.id, String(error));
+        .setError(
+          "Sessão expirada. Faça login novamente para continuar sincronizando.",
+        );
+    } else if (!isOnline()) {
+      useSyncStatusStore.getState().setStatus("offline");
+    } else if (remainingQueue.length === 0) {
+      useSyncStatusStore.getState().setStatus("synced");
+      useSyncStatusStore.getState().setLastSync(Date.now());
+    } else {
+      useSyncStatusStore.getState().setStatus("pending");
     }
-  }
 
-  const remainingQueue = getQueue();
+    useSyncStatusStore.getState().setCurrentOperation(null);
+  };
 
-  if (remainingQueue.length === 0) {
-    useSyncStatusStore.getState().setStatus("synced");
-    useSyncStatusStore.getState().setLastSync(Date.now());
-    console.log("[SyncManager] Fila processada com sucesso");
-  } else {
-    useSyncStatusStore.getState().setStatus("pending");
-    console.log(
-      `[SyncManager] Fila parcialmente processada, ${remainingQueue.length} operações restantes`,
-    );
-  }
+  queueProcessingInFlight = run().finally(() => {
+    queueProcessingInFlight = null;
+    if (needsQueueFollowUp) {
+      needsQueueFollowUp = false;
+      if (
+        isCloudSyncEnabled() &&
+        isAuthenticatedForSync() &&
+        isOnline() &&
+        getQueue().length > 0
+      ) {
+        scheduleSyncQueueFlush(400);
+      }
+    }
+  });
 
-  useSyncStatusStore.getState().setCurrentOperation(null);
+  return queueProcessingInFlight;
 }
 
 export async function deleteData(dataKey: string): Promise<boolean> {
-  localStorage.removeItem(dataKey);
-  return await syncToCloud(dataKey, null);
+  if (typeof window !== "undefined") {
+    localStorage.removeItem(dataKey);
+    removeLocalKeyTimestamp(dataKey);
+  }
+
+  if (!isCloudSyncEnabled() || !isAuthenticatedForSync()) {
+    return true;
+  }
+
+  if (isOnline()) {
+    return await syncToCloud(dataKey, null, { requeueOnFailure: true });
+  }
+
+  queueChange(dataKey, null);
+  return false;
 }
 
-export function saveData(dataKey: string, data: unknown): void {
-  localStorage.setItem(dataKey, JSON.stringify(data));
+export function saveData(
+  dataKey: string,
+  data: unknown,
+  rawSerializedValue?: string,
+): void {
+  if (typeof window !== "undefined") {
+    const serialized =
+      rawSerializedValue !== undefined
+        ? rawSerializedValue
+        : serializeForLocalStorage(data);
+    localStorage.setItem(dataKey, serialized);
+    if (isSyncableKey(dataKey)) {
+      setLocalKeyTimestamp(dataKey, Date.now());
+    }
+  }
 
   if (!isCloudSyncEnabled() || !isAuthenticatedForSync()) {
     return;
   }
 
+  queueChange(dataKey, data);
+
   if (isOnline()) {
-    syncToCloud(dataKey, data).catch((error) => {
-      console.error(`[SyncManager] Erro ao sincronizar ${dataKey}:`, error);
-    });
-  } else {
-    queueChange(dataKey, data);
+    scheduleSyncQueueFlush(SAVE_DEBOUNCE_MS);
+  }
+}
+
+export function scheduleDeleteSync(dataKey: string): void {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem(dataKey);
+    removeLocalKeyTimestamp(dataKey);
+  }
+
+  if (!isSyncableKey(dataKey)) {
+    return;
+  }
+
+  if (!isCloudSyncEnabled() || !isAuthenticatedForSync()) {
+    return;
+  }
+
+  queueChange(dataKey, null);
+
+  if (isOnline()) {
+    scheduleSyncQueueFlush(DELETE_DEBOUNCE_MS);
   }
 }

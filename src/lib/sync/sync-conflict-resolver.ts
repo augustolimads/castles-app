@@ -8,7 +8,7 @@
  * - Ambos foram modificados em dispositivos diferentes
  */
 
-interface DataWithTimestamp {
+export interface DataWithTimestamp {
   lastModified?: number;
   updated_at?: number | string | { toMillis: () => number };
   updatedAt?: number | string | { toMillis: () => number };
@@ -18,8 +18,8 @@ interface DataWithTimestamp {
 /**
  * Converte timestamp para número (aceita Date, Firestore Timestamp, string ISO, ou number)
  */
-function normalizeTimestamp(value: unknown): number {
-  if (typeof value === "number") {
+export function normalizeTimestamp(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
     return value;
   }
 
@@ -29,7 +29,8 @@ function normalizeTimestamp(value: unknown): number {
   }
 
   if (value instanceof Date) {
-    return value.getTime();
+    const time = value.getTime();
+    return Number.isNaN(time) ? 0 : time;
   }
 
   if (
@@ -38,27 +39,42 @@ function normalizeTimestamp(value: unknown): number {
     "toMillis" in value &&
     typeof (value as { toMillis?: unknown }).toMillis === "function"
   ) {
-    return (value as { toMillis: () => number }).toMillis();
+    const time = (value as { toMillis: () => number }).toMillis();
+    return Number.isFinite(time) ? time : 0;
   }
 
   return 0; // Timestamp inválido
 }
 
+function extractObjectTimestamp(value: unknown): number {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return 0;
+  }
+
+  const obj = value as DataWithTimestamp;
+  return normalizeTimestamp(
+    obj.lastModified ?? obj.updatedAt ?? obj.updated_at ?? 0,
+  );
+}
+
 /**
  * Resolve conflito entre dados local e remoto
  *
- * @param local - Dados locais (localStorage)
+ * @param local - Dados locais (localStorage) — pode ser objeto, array ou primitivo
  * @param remote - Dados remotos (Firestore)
+ * @param localFallbackTimestamp - Timestamp local auxiliar (ex.: sync-key-timestamps)
  * @returns "local" | "remote" - qual versão deve prevalecer
  */
 export function resolveConflict(
-  local: DataWithTimestamp,
+  local: unknown,
   remote: DataWithTimestamp,
+  localFallbackTimestamp?: number | null,
 ): "local" | "remote" {
-  // Obter timestamps normalizados
-  const localTimestamp = normalizeTimestamp(
-    local.lastModified ?? local.updatedAt ?? local.updated_at ?? 0,
-  );
+  // Prioriza o timestamp mais recente entre o campo interno do objeto e o fallback local
+  const embeddedLocalTs = extractObjectTimestamp(local);
+  const fallbackLocalTs = normalizeTimestamp(localFallbackTimestamp ?? 0);
+  const localTimestamp = Math.max(embeddedLocalTs, fallbackLocalTs);
+
   const remoteTimestamp = normalizeTimestamp(
     remote.updatedAt ?? remote.updated_at ?? remote.lastModified ?? 0,
   );
@@ -96,18 +112,20 @@ export function resolveConflict(
  * (ambos existem e têm timestamps diferentes)
  */
 export function hasConflict(
-  local: DataWithTimestamp | null,
+  local: unknown,
   remote: DataWithTimestamp | null,
+  localFallbackTimestamp?: number | null,
 ): boolean {
-  if (!local || !remote) {
-    return false; // Sem conflito se um dos lados não existe
+  if (local === null || local === undefined || !remote) {
+    return false;
   }
 
-  const localTimestamp = normalizeTimestamp(
-    local.lastModified ?? local.updated_at ?? 0,
+  const localTimestamp = Math.max(
+    extractObjectTimestamp(local),
+    normalizeTimestamp(localFallbackTimestamp ?? 0),
   );
   const remoteTimestamp = normalizeTimestamp(
-    remote.updated_at ?? remote.lastModified ?? 0,
+    remote.updatedAt ?? remote.updated_at ?? remote.lastModified ?? 0,
   );
 
   return localTimestamp !== remoteTimestamp;
@@ -115,16 +133,11 @@ export function hasConflict(
 
 /**
  * Mescla dados locais e remotos (merge profundo simples)
- *
- * NOTA: Por enquanto não é usado (last-write-wins prevalece),
- * mas pode ser útil para merge mais sofisticado no futuro.
  */
 export function mergeData<T extends Record<string, unknown>>(
   local: T,
   remote: T,
 ): T {
-  // Merge superficial: campos do remote sobrescrevem local
-  // Preserva campos únicos de ambos os lados
   return {
     ...local,
     ...remote,
