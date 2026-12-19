@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { v4 } from "uuid";
+import { AccordionContent, AccordionItem } from "@/components/ui/accordion";
 import {
   type SpellEntity,
   slugify,
@@ -20,6 +21,7 @@ import SpellTitle from "./spell-title";
 interface SpellBlockProps {
   spellLevel: string;
   catalogSpells: SpellEntity[];
+  onEnsureOpen: () => void;
 }
 
 function reorderLevelSpells(
@@ -46,7 +48,11 @@ function reorderLevelSpells(
   );
 }
 
-function SpellBlock({ spellLevel, catalogSpells }: SpellBlockProps) {
+function SpellBlock({
+  spellLevel,
+  catalogSpells,
+  onEnsureOpen,
+}: SpellBlockProps) {
   const spells = useSpellsStore();
   const updateSpells = useSpellsStore((state) => state.updateSpells);
   const charClass = useCharacterStore((state) => state.info.charClass);
@@ -106,6 +112,7 @@ function SpellBlock({ spellLevel, catalogSpells }: SpellBlockProps) {
       known: [...current.known, created],
     });
     saveCharacter();
+    onEnsureOpen();
     toast.success(`"${catalogSpell.name}" adicionado ao Nível ${lv}!`);
   }
 
@@ -122,6 +129,9 @@ function SpellBlock({ spellLevel, catalogSpells }: SpellBlockProps) {
       known: nextKnown,
     });
     saveCharacter();
+    if (isNew) {
+      onEnsureOpen();
+    }
   }
 
   function handleUpdateSlots(id: string, slots: number) {
@@ -175,9 +185,10 @@ function SpellBlock({ spellLevel, catalogSpells }: SpellBlockProps) {
   }
 
   return (
-    <div className="space-y-1.5">
+    <AccordionItem value={spellLevel} className="border-none">
       <SpellTitle
         name={`Nível ${lv}`}
+        spellCount={spellsByLv.length}
         lv={lv}
         search={{
           title: `Buscar feitiço de Nível ${lv} no Compendium`,
@@ -185,7 +196,10 @@ function SpellBlock({ spellLevel, catalogSpells }: SpellBlockProps) {
         }}
         secondary={{
           title: isDeleteMode ? "voltar" : "deletar",
-          action: () => setIsDeleteMode((prev) => !prev),
+          action: () => {
+            setIsDeleteMode((prev) => !prev);
+            onEnsureOpen();
+          },
         }}
         primary={{
           title: `Novo feitiço manual (Nível ${lv})`,
@@ -193,29 +207,37 @@ function SpellBlock({ spellLevel, catalogSpells }: SpellBlockProps) {
         }}
       />
 
-      <div className="flex flex-col gap-1.5 pt-0.5 min-w-0 w-full">
-        {spellsByLv.length > 0 && (
-          <div className="flex items-center gap-2 text-left pl-7 pr-3 text-xs text-muted-foreground">
-            <span className="w-12 text-center shrink-0">Espaço</span>
-            <span className="flex-1">Feitiço</span>
-          </div>
-        )}
+      <AccordionContent className="pb-1 pt-1.5">
+        <div className="flex flex-col gap-1.5 min-w-0 w-full">
+          {spellsByLv.length > 0 ? (
+            <>
+              <div className="flex items-center gap-2 text-left pl-7 pr-3 text-xs text-muted-foreground">
+                <span className="w-12 text-center shrink-0">Espaço</span>
+                <span className="flex-1">Feitiço</span>
+              </div>
 
-        {spellsByLv.map((data) => (
-          <Spell
-            key={data.id}
-            data={data}
-            iconSrc={resolveSpellIcon(data, catalogSpells)}
-            isDeleteMode={isDeleteMode}
-            onSelect={(entry) => setDetailTarget({ entry })}
-            onUpdateSlots={handleUpdateSlots}
-            onDelete={deleteSpell}
-            onDragStart={handleDragStart}
-            onDrop={handleDrop}
-            onDragEnd={handleDragEnd}
-          />
-        ))}
-      </div>
+              {spellsByLv.map((data) => (
+                <Spell
+                  key={data.id}
+                  data={data}
+                  iconSrc={resolveSpellIcon(data, catalogSpells)}
+                  isDeleteMode={isDeleteMode}
+                  onSelect={(entry) => setDetailTarget({ entry })}
+                  onUpdateSlots={handleUpdateSlots}
+                  onDelete={deleteSpell}
+                  onDragStart={handleDragStart}
+                  onDrop={handleDrop}
+                  onDragEnd={handleDragEnd}
+                />
+              ))}
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground text-center py-3">
+              Nenhum feitiço de Nível {lv} cadastrado.
+            </p>
+          )}
+        </div>
+      </AccordionContent>
 
       <SpellSearchModal
         open={isSearchOpen}
@@ -236,7 +258,7 @@ function SpellBlock({ spellLevel, catalogSpells }: SpellBlockProps) {
         onSave={handleSaveSpell}
         onDelete={deleteSpell}
       />
-    </div>
+    </AccordionItem>
   );
 }
 

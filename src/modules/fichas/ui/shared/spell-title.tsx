@@ -1,6 +1,8 @@
 "use client";
 
-import { Plus, Search } from "lucide-react";
+import * as AccordionPrimitive from "@radix-ui/react-accordion";
+import { ChevronDown, Plus, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { handleInputChange } from "../../appChanges";
 import { saveCharacter } from "../../stores/character";
 import { useSpellsStore } from "../../stores/spell";
@@ -13,13 +15,21 @@ interface IAction {
 
 interface SpellTitleProps {
   name: string;
+  spellCount?: number;
   primary?: IAction;
   secondary?: IAction;
   search?: IAction;
   lv: number;
 }
 
-function SpellTitle({ name, primary, secondary, search, lv }: SpellTitleProps) {
+function SpellTitle({
+  name,
+  spellCount = 0,
+  primary,
+  secondary,
+  search,
+  lv,
+}: SpellTitleProps) {
   const spells = useSpellsStore();
   const updateSpells = useSpellsStore((state) => state.updateSpells);
 
@@ -39,9 +49,21 @@ function SpellTitle({ name, primary, secondary, search, lv }: SpellTitleProps) {
   }
 
   return (
-    <div className="flex items-center justify-between gap-2 pl-3 pr-2 py-1 rounded-md bg-amber-50/15 border border-border/40">
-      <h2 className="font-bold text-lg text-left shrink-0">{name}</h2>
-      <div className="flex items-center gap-2 min-w-0">
+    <AccordionPrimitive.Header className="flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-amber-50/15 border border-border/40">
+      <AccordionPrimitive.Trigger className="flex flex-1 min-w-0 items-center gap-1.5 py-0.5 text-left cursor-pointer group">
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
+        <span className="font-bold text-base sm:text-lg truncate">{name}</span>
+        {spellCount > 0 && (
+          <Badge
+            variant="secondary"
+            className="h-5 px-1.5 text-[11px] tabular-nums shrink-0"
+          >
+            {spellCount}
+          </Badge>
+        )}
+      </AccordionPrimitive.Trigger>
+
+      <div className="flex items-center gap-2 shrink-0">
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>espaços</span>
           <div className="w-12">
@@ -90,7 +112,7 @@ function SpellTitle({ name, primary, secondary, search, lv }: SpellTitleProps) {
           </button>
         )}
       </div>
-    </div>
+    </AccordionPrimitive.Header>
   );
 }
 
