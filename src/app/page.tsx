@@ -9,7 +9,6 @@ import {
   Send,
   Shield,
   Smartphone,
-  Sparkles,
   Swords,
   UserPlus,
 } from "lucide-react";
@@ -223,20 +222,11 @@ export default function HomePage() {
   return (
     <div className="mx-auto max-w-6xl space-y-12 py-4 sm:py-6 pb-16">
       {/* Barra superior leve com trigger da sidebar */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <SidebarTrigger variant="outline" size="lg" className="p-4" />
-          <span className="text-xs font-medium text-muted-foreground hidden sm:inline">
-            Suíte para mesas de Castles & Crusades
-          </span>
-        </div>
-        <Badge
-          variant="outline"
-          className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 gap-1.5"
-        >
-          <Sparkles className="h-3 w-3" />
-          10ª Impressão · Gratuito
-        </Badge>
+      <div className="flex items-center gap-2">
+        <SidebarTrigger variant="outline" size="lg" className="p-4" />
+        <span className="text-xs font-medium text-muted-foreground hidden sm:inline">
+          Suíte para mesas de Castles & Crusades
+        </span>
       </div>
 
       {/* Hero */}
