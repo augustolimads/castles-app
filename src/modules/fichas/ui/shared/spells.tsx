@@ -28,16 +28,6 @@ function computeDefaultOpenLevels(known: Array<{ level: number }>): string[] {
   return withSpells.length > 0 ? [...withSpells] : ["lv0", "lv1"];
 }
 
-function computeDefaultOpenLevels(
-  known: Array<{ level: number }>,
-): string[] {
-  const withSpells = ORDERED_SPELL_LEVELS.filter((key) => {
-    const lv = Number.parseInt(key.slice(2), 10);
-    return known.some((s) => s.level === lv);
-  });
-  return withSpells.length > 0 ? [...withSpells] : ["lv0", "lv1"];
-}
-
 function Spells() {
   const characterId = useCharacterStore((state) => state.id);
   const knownSpells = useSpellsStore((state) => state.known);
