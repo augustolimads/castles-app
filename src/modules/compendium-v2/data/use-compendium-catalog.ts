@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/modules/auth/use-auth";
-import type { AbilityEntity, ListEntity, MonsterEntity } from "../domain/types";
+import type {
+  AbilityEntity,
+  ListEntity,
+  MonsterEntity,
+  SpellEntity,
+} from "../domain/types";
 import {
   classEntitiesToLegacyClasses,
   type LegacyCharClass,
@@ -113,6 +118,25 @@ export function useCompendiumAbilities(): {
   );
 
   return { abilities, loading };
+}
+
+export function useCompendiumSpells(): {
+  spells: SpellEntity[];
+  loading: boolean;
+} {
+  const { entities, loading } = useSyncedCompendiumEntities();
+
+  const spells = useMemo(
+    () =>
+      entities
+        .filter((item): item is SpellEntity => item.category === "feitiços")
+        .sort((a, b) =>
+          a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+        ),
+    [entities],
+  );
+
+  return { spells, loading };
 }
 
 export function useCompendiumRacesAndClasses(): {

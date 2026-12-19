@@ -41,6 +41,9 @@ export interface ISpell {
   level: number;
   slots: number;
   description: string;
+  shortDescription?: string;
+  icon?: string;
+  sourceSpellId?: string;
 }
 
 export interface SpellsData {
