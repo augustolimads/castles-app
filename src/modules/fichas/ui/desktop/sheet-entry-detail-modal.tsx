@@ -1,9 +1,10 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { ArrowRightLeft, Hand, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { IconPickerButton } from "@/components/icon-picker";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,10 +16,22 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { Item as CatalogItem } from "@/modules/itens/use-items";
+import { inferEquipSlot } from "../../inventory-utils";
 import { resolveSheetEntryIcon } from "../../item-icon";
-import type { IEquipment, IItem, IWeapon } from "../../types";
+import type { CombatEquipSlot, IEquipment, IItem, IWeapon } from "../../types";
+import {
+  ItemTransferModal,
+  type TransferSource,
+} from "../shared/item-transfer-modal";
 
 export type SheetDetailTarget =
   | { kind: "equipment"; entry: IEquipment; isNew?: boolean }
@@ -32,7 +45,11 @@ interface SheetEntryDetailModalProps {
   onSaveEquipment?: (updated: IEquipment, isNew?: boolean) => void;
   onSaveWeapon?: (updated: IWeapon, isNew?: boolean) => void;
   onSaveItem?: (updated: IItem, isNew?: boolean) => void;
+  onToggleEquip?: (updated: IItem) => void;
   onDelete?: (kind: SheetDetailTarget["kind"], id: string) => void;
+  allowEquip?: boolean;
+  showGoldField?: boolean;
+  transferSource?: TransferSource;
 }
 
 function parseNumberOr(value: string, fallback = 0): number {
@@ -54,7 +71,11 @@ export function SheetEntryDetailModal({
   onSaveEquipment,
   onSaveWeapon,
   onSaveItem,
+  onToggleEquip,
   onDelete,
+  allowEquip = true,
+  showGoldField = false,
+  transferSource,
 }: SheetEntryDetailModalProps) {
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("");
@@ -64,13 +85,18 @@ export function SheetEntryDetailModal({
   const [bth, setBth] = useState("");
   const [dmg, setDmg] = useState("");
   const [qtd, setQtd] = useState("1");
+  const [gold, setGold] = useState("0");
   const [itemBa, setItemBa] = useState("");
   const [itemDmg, setItemDmg] = useState("");
   const [itemAc, setItemAc] = useState("");
+  const [equipped, setEquipped] = useState(false);
+  const [equipSlot, setEquipSlot] = useState<CombatEquipSlot>("equipment");
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
 
   useEffect(() => {
     if (!target) return;
 
+    setIsTransferOpen(false);
     setName(target.entry.name ?? "");
     setIcon(target.entry.icon ?? "");
     setDescription(target.entry.description ?? "");
@@ -83,6 +109,11 @@ export function SheetEntryDetailModal({
       setDmg(target.entry.dmg ?? "");
     } else {
       setQtd(String(target.entry.qtd ?? 1));
+      setGold(
+        target.entry.gold !== undefined && target.entry.gold !== null
+          ? String(target.entry.gold)
+          : "0",
+      );
       setItemBa(
         target.entry.attackBonus !== undefined &&
           target.entry.attackBonus !== null
@@ -96,6 +127,8 @@ export function SheetEntryDetailModal({
           ? String(target.entry.customArmorClass)
           : "",
       );
+      setEquipped(Boolean(target.entry.equipped));
+      setEquipSlot(inferEquipSlot(target.entry));
     }
   }, [target]);
 
@@ -106,7 +139,7 @@ export function SheetEntryDetailModal({
   const previewSrc = resolveSheetEntryIcon(
     { name, icon },
     catalogItems,
-    target.kind,
+    target.kind === "item" ? equipSlot : target.kind,
   );
 
   const modalTitle =
@@ -121,6 +154,38 @@ export function SheetEntryDetailModal({
         : target.isNew
           ? "Novo Item"
           : "Detalhes do Item";
+
+  function buildUpdatedItem(overrideEquipped?: boolean): IItem {
+    if (!target || target.kind !== "item") {
+      throw new Error("Target is not an item");
+    }
+    const nextEquipped =
+      overrideEquipped !== undefined ? overrideEquipped : equipped;
+    return {
+      ...target.entry,
+      name: name.trim(),
+      qtd: Math.max(1, parseNumberOr(qtd, 1)),
+      ev: parseNumberOr(ev, 0),
+      icon: icon.trim(),
+      description: description.trim(),
+      attackBonus: parseOptionalNumber(itemBa),
+      customDamage: itemDmg.trim() || undefined,
+      customArmorClass: parseOptionalNumber(itemAc),
+      equipped: allowEquip ? nextEquipped : false,
+      equipSlot,
+      ...(showGoldField ? { gold: Math.max(0, parseNumberOr(gold, 0)) } : {}),
+    };
+  }
+
+  function handleToggleEquipClick() {
+    if (!target || target.kind !== "item") return;
+    const nextEquipped = !equipped;
+    setEquipped(nextEquipped);
+
+    if (!target.isNew && onToggleEquip) {
+      onToggleEquip(buildUpdatedItem(nextEquipped));
+    }
+  }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -157,20 +222,7 @@ export function SheetEntryDetailModal({
         target.isNew,
       );
     } else {
-      onSaveItem?.(
-        {
-          ...target.entry,
-          name: trimmedName,
-          qtd: Math.max(1, parseNumberOr(qtd, 1)),
-          ev: parsedEv,
-          icon: trimmedIcon,
-          description: trimmedDesc,
-          attackBonus: parseOptionalNumber(itemBa),
-          customDamage: itemDmg.trim() || undefined,
-          customArmorClass: parseOptionalNumber(itemAc),
-        },
-        target.isNew,
-      );
+      onSaveItem?.(buildUpdatedItem(), target.isNew);
     }
 
     onOpenChange(false);
@@ -182,248 +234,367 @@ export function SheetEntryDetailModal({
     onOpenChange(false);
   }
 
-  return (
-    <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="h-14 w-14 shrink-0 rounded-lg border bg-accent/50 overflow-hidden flex items-center justify-center">
-              <Image
-                src={previewSrc}
-                alt={name || modalTitle}
-                width={56}
-                height={56}
-                className="h-14 w-14 object-cover"
-              />
-            </div>
-            <div className="min-w-0 text-left">
-              <DialogTitle className="truncate">
-                {name.trim() || modalTitle}
-              </DialogTitle>
-              <DialogDescription>{modalTitle}</DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
+  const showItemActionsBar =
+    target.kind === "item" &&
+    (allowEquip || (!target.isNew && Boolean(transferSource)));
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Nome e Quantidade (para Itens) */}
-          {target.kind === "item" ? (
-            <div className="grid grid-cols-4 gap-3">
-              <div className="col-span-3 space-y-1.5">
+  return (
+    <>
+      <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <div className="flex items-center gap-3">
+              <div className="h-14 w-14 shrink-0 rounded-lg border bg-accent/50 overflow-hidden flex items-center justify-center">
+                <Image
+                  src={previewSrc}
+                  alt={name || modalTitle}
+                  width={56}
+                  height={56}
+                  unoptimized={previewSrc.startsWith("http://")}
+                  className="h-14 w-14 object-cover"
+                />
+              </div>
+              <div className="min-w-0 flex-1 text-left space-y-0.5">
+                <div className="flex items-center gap-1.5">
+                  <DialogTitle className="truncate">
+                    {name.trim() || modalTitle}
+                  </DialogTitle>
+                  {target.kind === "item" && allowEquip && equipped && (
+                    <Badge
+                      variant="default"
+                      className="h-5 gap-1 px-1.5 text-[10px] shrink-0"
+                    >
+                      <Hand className="h-3 w-3" />
+                      Equipado
+                    </Badge>
+                  )}
+                </div>
+                <DialogDescription>{modalTitle}</DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          {showItemActionsBar && target.kind === "item" && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2">
+              {allowEquip && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={equipped ? "secondary" : "default"}
+                  onClick={handleToggleEquipClick}
+                  className="flex-1 gap-1.5 cursor-pointer"
+                >
+                  <Hand className="h-4 w-4" />
+                  {equipped ? "Desequipar" : "Equipar"}
+                </Button>
+              )}
+
+              {!target.isNew && transferSource && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsTransferOpen(true)}
+                  className="flex-1 gap-1.5 cursor-pointer"
+                >
+                  <ArrowRightLeft className="h-4 w-4" />
+                  Transferir
+                </Button>
+              )}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Nome e Quantidade (para Itens) */}
+            {target.kind === "item" ? (
+              <div className="grid grid-cols-4 gap-3">
+                <div className="col-span-3 space-y-1.5">
+                  <Label htmlFor="detail-name">Nome</Label>
+                  <Input
+                    id="detail-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Nome do item"
+                    autoFocus={target.isNew}
+                  />
+                </div>
+                <div className="col-span-1 space-y-1.5">
+                  <Label htmlFor="detail-qtd">Qtd</Label>
+                  <Input
+                    id="detail-qtd"
+                    type="number"
+                    min={1}
+                    value={qtd}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setQtd(e.target.value)}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
                 <Label htmlFor="detail-name">Nome</Label>
                 <Input
                   id="detail-name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Nome do item"
+                  placeholder={
+                    target.kind === "equipment"
+                      ? "Nome do equipamento"
+                      : "Nome da arma"
+                  }
                   autoFocus={target.isNew}
                 />
               </div>
-              <div className="col-span-1 space-y-1.5">
-                <Label htmlFor="detail-qtd">Qtd</Label>
-                <Input
-                  id="detail-qtd"
-                  type="number"
-                  min={1}
-                  value={qtd}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setQtd(e.target.value)}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <Label htmlFor="detail-name">Nome</Label>
-              <Input
-                id="detail-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={
-                  target.kind === "equipment"
-                    ? "Nome do equipamento"
-                    : "Nome da arma"
-                }
-                autoFocus={target.isNew}
-              />
-            </div>
-          )}
-
-          {/* Campos específicos por tipo */}
-          {target.kind === "equipment" && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-ac">CA</Label>
-                <Input
-                  id="detail-ac"
-                  type="number"
-                  value={ac}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setAc(e.target.value)}
-                  placeholder="0"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-ev">EV</Label>
-                <Input
-                  id="detail-ev"
-                  type="number"
-                  step="any"
-                  value={ev}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setEv(e.target.value)}
-                  placeholder="0"
-                />
-              </div>
-            </div>
-          )}
-
-          {target.kind === "weapon" && (
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-bth">BA</Label>
-                <Input
-                  id="detail-bth"
-                  value={bth}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setBth(e.target.value)}
-                  placeholder="+0"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-dmg">Dano</Label>
-                <Input
-                  id="detail-dmg"
-                  value={dmg}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setDmg(e.target.value)}
-                  placeholder="1d8"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-ev">EV</Label>
-                <Input
-                  id="detail-ev"
-                  type="number"
-                  step="any"
-                  value={ev}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setEv(e.target.value)}
-                  placeholder="0"
-                />
-              </div>
-            </div>
-          )}
-
-          {target.kind === "item" && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-ev">EV</Label>
-                <Input
-                  id="detail-ev"
-                  type="number"
-                  step="any"
-                  value={ev}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setEv(e.target.value)}
-                  placeholder="0"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-item-ba">BA</Label>
-                <Input
-                  id="detail-item-ba"
-                  type="number"
-                  value={itemBa}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setItemBa(e.target.value)}
-                  placeholder="-"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-item-dmg">Dano</Label>
-                <Input
-                  id="detail-item-dmg"
-                  value={itemDmg}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setItemDmg(e.target.value)}
-                  placeholder="ex: 1d6"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="detail-item-ac">CA</Label>
-                <Input
-                  id="detail-item-ac"
-                  type="number"
-                  value={itemAc}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => setItemAc(e.target.value)}
-                  placeholder="-"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Imagem */}
-          <div className="space-y-1.5">
-            <Label htmlFor="detail-icon">Imagem (ícone ou URL)</Label>
-            <div className="flex items-center gap-2">
-              <Input
-                id="detail-icon"
-                value={icon}
-                onChange={(e) => setIcon(e.target.value)}
-                placeholder="/new-icons/weapons/daggers/dagger-black.webp ou https://..."
-              />
-              <IconPickerButton
-                value={icon}
-                onSelect={(iconPath) => setIcon(iconPath)}
-                modalTitle="Escolher ícone"
-              />
-            </div>
-          </div>
-
-          {/* Descrição */}
-          <div className="space-y-1.5">
-            <Label htmlFor="detail-description">Descrição</Label>
-            <Textarea
-              id="detail-description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Efeitos, propriedades ou observações..."
-              className="min-h-20"
-            />
-          </div>
-
-          <DialogFooter className="flex flex-row items-center justify-between gap-2 sm:justify-between">
-            {!target.isNew && onDelete ? (
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={handleDelete}
-                className="cursor-pointer"
-              >
-                <Trash2 className="h-4 w-4 mr-1" />
-                Excluir
-              </Button>
-            ) : (
-              <div />
             )}
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                className="cursor-pointer"
+
+            {/* Categoria em Combate (Equipamento vs Arma) + Preço PO (se container) */}
+            {target.kind === "item" && (allowEquip || showGoldField) && (
+              <div
+                className={
+                  allowEquip && showGoldField
+                    ? "grid grid-cols-2 gap-3"
+                    : "grid grid-cols-1 gap-3"
+                }
               >
-                Cancelar
-              </Button>
-              <Button type="submit" className="cursor-pointer">
-                Salvar
-              </Button>
+                {allowEquip && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="detail-equip-slot">
+                      Seção em Combate (quando equipado)
+                    </Label>
+                    <Select
+                      value={equipSlot}
+                      onValueChange={(value) =>
+                        setEquipSlot(value as CombatEquipSlot)
+                      }
+                    >
+                      <SelectTrigger id="detail-equip-slot">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="equipment">
+                          Equipamentos (armadura, escudo, acessório)
+                        </SelectItem>
+                        <SelectItem value="weapon">
+                          Armas (ataque e dano)
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {showGoldField && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="detail-gold">Preço (PO)</Label>
+                    <Input
+                      id="detail-gold"
+                      type="number"
+                      step="any"
+                      min={0}
+                      value={gold}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setGold(e.target.value)}
+                      placeholder="0"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Campos específicos por tipo */}
+            {target.kind === "equipment" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-ac">CA</Label>
+                  <Input
+                    id="detail-ac"
+                    type="number"
+                    value={ac}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setAc(e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-ev">EV</Label>
+                  <Input
+                    id="detail-ev"
+                    type="number"
+                    step="any"
+                    value={ev}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setEv(e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+            )}
+
+            {target.kind === "weapon" && (
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-bth">BA</Label>
+                  <Input
+                    id="detail-bth"
+                    value={bth}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setBth(e.target.value)}
+                    placeholder="+0"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-dmg">Dano</Label>
+                  <Input
+                    id="detail-dmg"
+                    value={dmg}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setDmg(e.target.value)}
+                    placeholder="1d8"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-ev">EV</Label>
+                  <Input
+                    id="detail-ev"
+                    type="number"
+                    step="any"
+                    value={ev}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setEv(e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+            )}
+
+            {target.kind === "item" && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-ev">EV</Label>
+                  <Input
+                    id="detail-ev"
+                    type="number"
+                    step="any"
+                    value={ev}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setEv(e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-item-ba">BA</Label>
+                  <Input
+                    id="detail-item-ba"
+                    type="number"
+                    value={itemBa}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setItemBa(e.target.value)}
+                    placeholder="-"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-item-dmg">Dano</Label>
+                  <Input
+                    id="detail-item-dmg"
+                    value={itemDmg}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setItemDmg(e.target.value)}
+                    placeholder="ex: 1d6"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="detail-item-ac">CA</Label>
+                  <Input
+                    id="detail-item-ac"
+                    type="number"
+                    value={itemAc}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setItemAc(e.target.value)}
+                    placeholder="-"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Imagem */}
+            <div className="space-y-1.5">
+              <Label htmlFor="detail-icon">Imagem (ícone ou URL)</Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="detail-icon"
+                  value={icon}
+                  onChange={(e) => setIcon(e.target.value)}
+                  placeholder="/new-icons/weapons/daggers/dagger-black.webp ou https://..."
+                />
+                <IconPickerButton
+                  value={icon}
+                  onSelect={(iconPath) => setIcon(iconPath)}
+                  modalTitle="Escolher ícone"
+                />
+              </div>
             </div>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+
+            {/* Descrição */}
+            <div className="space-y-1.5">
+              <Label htmlFor="detail-description">Descrição</Label>
+              <Textarea
+                id="detail-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Efeitos, propriedades ou observações..."
+                className="min-h-20"
+              />
+            </div>
+
+            <DialogFooter className="flex flex-row items-center justify-between gap-2 sm:justify-between">
+              {!target.isNew && onDelete ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleDelete}
+                  className="cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4 mr-1" />
+                  Excluir
+                </Button>
+              ) : (
+                <div />
+              )}
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenChange(false)}
+                  className="cursor-pointer"
+                >
+                  Cancelar
+                </Button>
+                <Button type="submit" className="cursor-pointer">
+                  Salvar
+                </Button>
+              </div>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {target.kind === "item" && !target.isNew && transferSource && (
+        <ItemTransferModal
+          open={isTransferOpen}
+          onOpenChange={setIsTransferOpen}
+          source={transferSource}
+          item={{
+            id: target.entry.id,
+            name: name.trim() || target.entry.name,
+            iconSrc: previewSrc,
+            maxQuantity: Math.max(1, target.entry.qtd || 1),
+            equipped,
+          }}
+          onTransferred={() => {
+            onOpenChange(false);
+          }}
+        />
+      )}
+    </>
   );
 }

@@ -4,10 +4,15 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  buildItemFromCatalogData,
+  calculateInventoryEncumbranceTotal,
+  normalizeInventoryForSheet,
+} from "@/modules/fichas/inventory-utils";
+import {
   loadCharacterData,
   saveCharacterToStorage,
 } from "@/modules/fichas/stores/character";
-import type { IEquipment, IItem, IWeapon } from "@/modules/fichas/types";
+import type { IItem } from "@/modules/fichas/types";
 import type { CartItem } from "@/modules/itens/use-cart";
 
 type LinkedCharacter = {
@@ -16,64 +21,18 @@ type LinkedCharacter = {
   availableGold: number;
 };
 
-function buildEntryId() {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return crypto.randomUUID();
-  }
-
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function extractAC(effect: string): number {
-  const match = effect.match(/CA\s*\+?\s*(\d+)/i);
-  return match ? Number.parseInt(match[1], 10) : 0;
-}
-
-function extractDamage(effect: string): string {
-  const match = effect.match(/dano\s+(\d+d\d+)/i);
-  return match ? match[1] : "";
-}
-
-function asEquipment(item: CartItem): IEquipment[] {
-  return Array.from({ length: item.quantity }, () => ({
-    id: buildEntryId(),
-    name: item.name,
-    ac: extractAC(item.effect || ""),
-    ev: item.ev ?? 0,
-    icon: item.image || item.icon || "",
-    description: item.obs || item.effect || "",
-  }));
-}
-
-function asWeapon(item: CartItem): IWeapon[] {
-  return Array.from({ length: item.quantity }, () => ({
-    id: buildEntryId(),
-    name: item.name,
-    bth: "",
-    dmg: extractDamage(item.effect || ""),
-    ev: item.ev ?? 0,
-    icon: item.image || item.icon || "",
-    description: item.obs || item.effect || "",
-  }));
-}
-
 function asInventoryItem(item: CartItem): IItem {
-  const parsedAc = extractAC(item.effect || "");
-  const parsedDmg = extractDamage(item.effect || "");
-  return {
-    id: buildEntryId(),
-    qtd: item.quantity,
+  return buildItemFromCatalogData({
     name: item.name,
-    description: item.effect || item.obs || "",
+    type: item.type,
+    effect: item.effect || "",
+    obs: item.obs || "",
     ev: item.ev ?? 0,
-    icon: item.image || item.icon || "",
-    itemType: item.type,
-    ...(parsedDmg ? { customDamage: parsedDmg } : {}),
-    ...(parsedAc ? { customArmorClass: parsedAc } : {}),
-  };
+    gold: item.gold,
+    image: item.image,
+    icon: item.icon,
+    quantity: item.quantity,
+  });
 }
 
 type PurchaseResult =
@@ -101,41 +60,38 @@ function purchaseForCharacter(
     };
   }
 
+  const isMonster = data.character.sheetType === "monstro";
+  const { inventory: baseInventory } = normalizeInventoryForSheet(
+    data.inventory,
+    isMonster,
+  );
+  const nextItems = [...baseInventory.items];
+
+  for (const item of items) {
+    nextItems.push(asInventoryItem(item));
+  }
+
+  const nextInventory = {
+    ...baseInventory,
+    items: nextItems,
+  };
+
   const nextCharacter = {
     ...data.character,
     treasure: {
       ...data.character.treasure,
       gold: Number((availableGold - totalGold).toFixed(2)),
     },
+    encumbrance: {
+      ...data.character.encumbrance,
+      total: calculateInventoryEncumbranceTotal(nextInventory, {
+        ...data.character.treasure,
+        gold: Number((availableGold - totalGold).toFixed(2)),
+      }),
+    },
   };
 
-  const nextWeapons = [...(data.inventory.weapons || [])];
-  const nextEquipments = [...(data.inventory.equipments || [])];
-  const nextItems = [...(data.inventory.items || [])];
-
-  for (const item of items) {
-    if (
-      item.type === "armadura" ||
-      item.type === "elmo" ||
-      item.type === "escudo"
-    ) {
-      nextEquipments.push(...asEquipment(item));
-      continue;
-    }
-
-    if (item.type === "arma" || item.type === "distancia") {
-      nextWeapons.push(...asWeapon(item));
-      continue;
-    }
-
-    nextItems.push(asInventoryItem(item));
-  }
-
-  saveCharacterToStorage(nextCharacter, data.spells, {
-    weapons: nextWeapons,
-    equipments: nextEquipments,
-    items: nextItems,
-  });
+  saveCharacterToStorage(nextCharacter, data.spells, nextInventory);
 
   return {
     success: true,

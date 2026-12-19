@@ -3,6 +3,7 @@ import { syncedLocalStorage } from "@/lib/sync";
 import { getActiveMiniBoardAssetId } from "@/modules/talespire/talespire-creatures-utils";
 import { handleInputChange } from "../appChanges";
 import { updateEncumbraceRating } from "../attributeLogic";
+import { normalizeInventoryForSheet } from "../inventory-utils";
 import type {
   CharacterData,
   CharacterSheet,
@@ -466,35 +467,30 @@ export function loadCharacter(charId: string): CharacterState | null {
       console.error("Erro ao carregar spells:", error);
     }
 
-    // Carregar inventory do formato unificado
+    // Carregar inventory do formato unificado (migrando armas/equipamentos legados para itens equipados em personagens/NPCs)
     try {
       const { useInventoryStore } = require("./inventory");
       const inventory = fullData.inventory;
 
-      // Garantir que todos os arrays existam
-      const completeInventory = {
-        weapons: inventory.weapons || [],
-        equipments: inventory.equipments || [],
-        items: inventory.items || [],
-      };
+      const { inventory: normalizedInventory, migrated } =
+        normalizeInventoryForSheet(
+          {
+            weapons: inventory.weapons || [],
+            equipments: inventory.equipments || [],
+            items: inventory.items || [],
+          },
+          isMonster,
+        );
 
-      // Adicionar ev em weapons se não existir (migração de versões antigas)
-      if (completeInventory.weapons.length > 0) {
-        completeInventory.weapons = completeInventory.weapons.map(
-          (weapon: {
-            id: string;
-            name: string;
-            bth: string;
-            dmg: string;
-            ev?: number;
-          }) => ({
-            ...weapon,
-            ev: weapon.ev ?? 0,
-          }),
+      useInventoryStore.getState().setInventory(normalizedInventory);
+
+      if (migrated) {
+        saveCharacterToStorage(
+          mergedData,
+          fullData.spells,
+          normalizedInventory,
         );
       }
-
-      useInventoryStore.getState().setInventory(completeInventory);
     } catch (error) {
       console.error("Erro ao carregar inventory:", error);
     }

@@ -90,6 +90,8 @@ export type ItemClassification =
   | "magica"
   | "prateada";
 
+export type CombatEquipSlot = "equipment" | "weapon";
+
 export interface IItem {
   id: string;
   qtd: number;
@@ -103,6 +105,9 @@ export interface IItem {
   customDamage?: string;
   customArmorClass?: number;
   classification?: ItemClassification;
+  equipped?: boolean;
+  equipSlot?: CombatEquipSlot;
+  gold?: number;
 }
 
 export interface InventoryData {

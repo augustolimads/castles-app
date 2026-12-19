@@ -1,16 +1,15 @@
 "use client";
 
-import { GripVertical, X } from "lucide-react";
+import { GripVertical, Hand } from "lucide-react";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
-import { useItemsStore } from "../../stores/inventory";
+import { cn } from "@/lib/utils";
 import type { IItem } from "../../types";
 
 interface ItemProps {
   data: IItem;
   iconSrc: string;
   onSelect: (item: IItem) => void;
-  onDelete: (id: string) => void;
   onDragStart: (id: string) => void;
   onDrop: (id: string) => void;
   onDragEnd: () => void;
@@ -20,53 +19,45 @@ function Item({
   data,
   iconSrc,
   onSelect,
-  onDelete,
   onDragStart,
   onDrop,
   onDragEnd,
 }: ItemProps) {
-  const itemsStore = useItemsStore();
+  const isEquipped = Boolean(data.equipped);
 
   return (
     <div id={data.id} className="flex items-center gap-1.5">
-      {itemsStore.isDeleteMode ? (
-        <button
-          type="button"
-          aria-label={`Excluir ${data.name || "item"}`}
-          className="w-7 h-7 shrink-0 flex items-center justify-center rounded text-destructive hover:bg-destructive/10 cursor-pointer"
-          onClick={() => onDelete(data.id)}
-        >
-          <X size={14} />
-        </button>
-      ) : (
-        <button
-          type="button"
-          aria-label="Mover item"
-          draggable
-          onDragStart={() => onDragStart(data.id)}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => {
-            event.preventDefault();
-            onDrop(data.id);
-          }}
-          onDragEnd={onDragEnd}
-          className="w-6 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70 hover:text-foreground"
-        >
-          <GripVertical size={14} />
-        </button>
-      )}
+      <button
+        type="button"
+        aria-label="Mover item"
+        draggable
+        onDragStart={() => onDragStart(data.id)}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          onDrop(data.id);
+        }}
+        onDragEnd={onDragEnd}
+        className="w-6 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70 hover:text-foreground"
+      >
+        <GripVertical size={14} />
+      </button>
 
       <button
         type="button"
         onClick={() => onSelect(data)}
         title={data.name || "Clique para ver detalhes"}
-        className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
+        className={cn(
+          "flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer",
+          isEquipped && "border-primary/45 bg-primary/5 hover:bg-primary/10",
+        )}
       >
         <Image
           src={iconSrc}
           alt={data.name || "Item"}
           width={28}
           height={28}
+          unoptimized={iconSrc.startsWith("http://")}
           className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
         />
         <Badge
@@ -78,6 +69,15 @@ function Item({
         <span className="flex-1 truncate text-sm font-medium">
           {data.name || "Sem nome"}
         </span>
+        {isEquipped && (
+          <span
+            title="Item equipado"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
+          >
+            <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="sr-only">Item equipado</span>
+          </span>
+        )}
       </button>
     </div>
   );

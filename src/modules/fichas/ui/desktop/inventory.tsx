@@ -2,21 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { v4 } from "uuid";
 import type { Item as ItemType } from "@/modules/itens/use-items";
 import { useItems } from "@/modules/itens/use-items";
 import { handleInputChange } from "../../appChanges";
 import {
-  extractACFromEffect,
-  extractDamageFromEffect,
-  resolveSheetEntryIcon,
-} from "../../item-icon";
+  buildItemFromCatalogData,
+  calculateInventoryEncumbranceTotal,
+  inferEquipSlot,
+} from "../../inventory-utils";
+import { resolveSheetEntryIcon } from "../../item-icon";
 import { saveCharacter, useCharacterStore } from "../../stores/character";
-import {
-  setDeleteItems,
-  useInventoryStore,
-  useItemsStore,
-} from "../../stores/inventory";
+import { useInventoryStore } from "../../stores/inventory";
 import type { IItem } from "../../types";
 import Item from "./item";
 import { ItemSearchModal } from "./item-search-modal";
@@ -33,7 +31,6 @@ function Inventory() {
   const updateCharacter = useCharacterStore((state) => state.updateCharacter);
   const inventory = useInventoryStore();
   const updateInventory = useInventoryStore((state) => state.updateInventory);
-  const itemsStore = useItemsStore();
   const { items } = useItems();
   const router = useRouter();
   const [isItemSearchOpen, setIsItemSearchOpen] = useState(false);
@@ -44,19 +41,17 @@ function Inventory() {
 
   function handleSelectItem(item: ItemType) {
     handleInputChange();
-    const parsedAc = extractACFromEffect(item.effect);
-    const parsedDmg = extractDamageFromEffect(item.effect);
-    const created: IItem = {
-      id: v4(),
+    const created = buildItemFromCatalogData({
       name: item.name,
-      qtd: 1,
-      description: item.effect || item.obs || "",
+      type: item.type,
+      effect: item.effect,
+      obs: item.obs,
       ev: item.ev ?? 0,
-      icon: item.image || item.icon || "",
-      itemType: item.type,
-      ...(parsedDmg ? { customDamage: parsedDmg } : {}),
-      ...(parsedAc ? { customArmorClass: parsedAc } : {}),
-    };
+      gold: item.gold,
+      image: item.image,
+      icon: item.icon,
+      quantity: 1,
+    });
     updateInventory({
       ...inventory,
       items: [...inventory.items, created],
@@ -69,26 +64,9 @@ function Inventory() {
   useEffect(() => {
     if (!character.id) return;
 
-    const itemsTotal = inventory.items.reduce((sum, item) => {
-      return sum + Number(item.ev || 0) * Number(item.qtd || 1);
-    }, 0);
-
-    const equipmentsTotal = inventory.equipments.reduce((sum, equipment) => {
-      return sum + Number(equipment.ev || 0);
-    }, 0);
-
-    const weaponsTotal = inventory.weapons.reduce((sum, weapon) => {
-      return sum + Number(weapon.ev || 0);
-    }, 0);
-
-    const coinWeight =
-      Math.floor(character.treasure.platinum / 160) +
-      Math.floor(character.treasure.gold / 160) +
-      Math.floor(character.treasure.silver / 160) +
-      Math.floor(character.treasure.copper / 160);
-
-    const total = Number(
-      (itemsTotal + equipmentsTotal + weaponsTotal + coinWeight).toFixed(2),
+    const total = calculateInventoryEncumbranceTotal(
+      inventory,
+      character.treasure,
     );
 
     if (character.encumbrance.total !== total) {
@@ -129,17 +107,19 @@ function Inventory() {
     }
   }
 
-  function openNewItemModal() {
+  function openNewItemModal(initialName = "") {
     setDetailTarget({
       kind: "item",
       isNew: true,
       entry: {
         id: v4(),
-        name: "",
+        name: initialName.trim(),
         qtd: 1,
         description: "",
         ev: 0,
         icon: "",
+        equipped: false,
+        equipSlot: "equipment",
       },
     });
   }
@@ -155,6 +135,25 @@ function Inventory() {
     saveCharacter();
   }
 
+  function handleToggleEquip(updated: IItem) {
+    handleInputChange();
+    const current = useInventoryStore.getState().items;
+    updateInventory({
+      items: current.map((entry) =>
+        entry.id === updated.id ? updated : entry,
+      ),
+    });
+    saveCharacter();
+
+    const sectionLabel =
+      inferEquipSlot(updated) === "weapon" ? "Armas" : "Equipamentos";
+    toast.success(
+      updated.equipped
+        ? `"${updated.name || "Item"}" equipado em ${sectionLabel}.`
+        : `"${updated.name || "Item"}" desequipado.`,
+    );
+  }
+
   function deleteItem(id: string) {
     handleInputChange();
     const nextItems = useInventoryStore
@@ -164,10 +163,6 @@ function Inventory() {
       items: nextItems,
     });
     saveCharacter();
-  }
-
-  function modeToggleDeleteItem() {
-    setDeleteItems(!itemsStore.isDeleteMode);
   }
 
   function reorderById<T extends { id: string }>(
@@ -223,14 +218,6 @@ function Inventory() {
       <div className="flex flex-col gap-2 flex-1">
         <Title
           name="Itens"
-          primary={{
-            title: "Novo Item",
-            action: openNewItemModal,
-          }}
-          secondary={{
-            title: itemsStore.isDeleteMode ? "voltar" : "deletar",
-            action: modeToggleDeleteItem,
-          }}
           cart={
             character.id
               ? {
@@ -241,7 +228,7 @@ function Inventory() {
               : undefined
           }
           search={{
-            title: "Buscar Item",
+            title: "Buscar ou criar item",
             action: () => setIsItemSearchOpen(true),
           }}
         />
@@ -253,16 +240,20 @@ function Inventory() {
 
           {inventory.items.length === 0 ? (
             <p className="text-xs text-muted-foreground text-center py-6">
-              Nenhum item cadastrado.
+              Nenhum item cadastrado. Use a busca para adicionar itens ou criar
+              um item personalizado.
             </p>
           ) : (
             inventory.items.map((data) => (
               <Item
                 key={data.id}
                 data={data}
-                iconSrc={resolveSheetEntryIcon(data, items, "item")}
+                iconSrc={resolveSheetEntryIcon(
+                  data,
+                  items,
+                  inferEquipSlot(data),
+                )}
                 onSelect={(entry) => setDetailTarget({ kind: "item", entry })}
-                onDelete={deleteItem}
                 onDragStart={handleItemDragStart}
                 onDrop={handleItemDrop}
                 onDragEnd={handleItemDragEnd}
@@ -354,6 +345,10 @@ function Inventory() {
         open={isItemSearchOpen}
         onOpenChange={setIsItemSearchOpen}
         onSelectItem={handleSelectItem}
+        onCreateCustomItem={(initialName) => {
+          setIsItemSearchOpen(false);
+          openNewItemModal(initialName);
+        }}
         items={items}
         title="Buscar Item"
       />
@@ -365,7 +360,11 @@ function Inventory() {
           if (!open) setDetailTarget(null);
         }}
         onSaveItem={handleSaveItem}
+        onToggleEquip={handleToggleEquip}
         onDelete={(_kind, entryId) => deleteItem(entryId)}
+        transferSource={
+          character.id ? { kind: "sheet", sheetId: character.id } : undefined
+        }
       />
     </div>
   );

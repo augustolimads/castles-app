@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -18,6 +19,7 @@ interface ItemSearchModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelectItem: (item: Item) => void;
+  onCreateCustomItem?: (initialName?: string) => void;
   items: Item[];
   typeFilter?: string[];
   title?: string;
@@ -27,6 +29,7 @@ export function ItemSearchModal({
   open,
   onOpenChange,
   onSelectItem,
+  onCreateCustomItem,
   items,
   typeFilter,
   title = "Buscar e Adicionar Itens",
@@ -130,6 +133,32 @@ export function ItemSearchModal({
             </div>
           )}
         </div>
+
+        {onCreateCustomItem && (
+          <DialogFooter className="flex flex-row items-center justify-between gap-2 pt-2 border-t sm:justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const draftName = searchTerm.trim();
+                setSearchTerm("");
+                onCreateCustomItem(draftName);
+              }}
+              className="gap-1.5 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Adicionar item vazio
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => onOpenChange(false)}
+              className="cursor-pointer"
+            >
+              Fechar
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );
