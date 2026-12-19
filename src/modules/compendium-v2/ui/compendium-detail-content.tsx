@@ -35,7 +35,10 @@ import { useConfig } from "@/hooks/use-config";
 import { formatNumber } from "@/lib/utils";
 import { useAuth } from "@/modules/auth/use-auth";
 import { createMonsterSheetFromCompendium } from "@/modules/fichas/monster-factory";
-import { ItemQualityBadge } from "@/modules/fichas/ui/shared/item-quality-visuals";
+import {
+  ItemQualityBadge,
+  ItemQualityThumbnail,
+} from "@/modules/fichas/ui/shared/item-quality-visuals";
 import { TaleSpireMiniThumbnail } from "@/modules/fichas/ui/shared/talespire-mini-thumbnail";
 import {
   getActiveMiniBoardAssetId,
@@ -309,6 +312,13 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                       ) : null
                     }
                   />
+                ) : entry.category === "itens" && thumbSrc ? (
+                  <ItemQualityThumbnail
+                    src={thumbSrc}
+                    alt={entry.name}
+                    classification={entry.classification}
+                    size="lg"
+                  />
                 ) : (
                   thumbSrc && (
                     <Image
@@ -323,6 +333,9 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-bold">{entry.name}</h1>
+                    {entry.category === "itens" && (
+                      <ItemQualityBadge classification={entry.classification} />
+                    )}
                     {entry.isModified && (
                       <Badge variant="default">(modificado)</Badge>
                     )}

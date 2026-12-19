@@ -2,8 +2,7 @@
 
 import { Coins, GripVertical, Minus, Plus, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn, formatNumber } from "@/lib/utils";
-import { getItemQualityCardVisuals } from "@/modules/fichas/item-quality";
+import { formatNumber } from "@/lib/utils";
 import {
   ItemQualityBadge,
   ItemQualityThumbnail,
@@ -36,18 +35,13 @@ export function ContainerItem({
 
   const totalWeight = (item.ev || 0) * item.quantity;
   const totalPrice = (item.gold || 0) * item.quantity;
-  const qualityCard = getItemQualityCardVisuals(item.classification);
 
   return (
     // biome-ignore lint: draggable item
     <div
       draggable
       onDragStart={handleDragStart}
-      style={qualityCard.style}
-      className={cn(
-        "bg-accent/30 hover:bg-accent/50 rounded p-2 border border-border/50 transition-colors",
-        qualityCard.className,
-      )}
+      className="bg-accent/30 hover:bg-accent/50 rounded p-2 border border-border/50 transition-colors"
     >
       <div className="flex items-start gap-2">
         <div className="cursor-grab active:cursor-grabbing mt-1 shrink-0 text-muted-foreground">

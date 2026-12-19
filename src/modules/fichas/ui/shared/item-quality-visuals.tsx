@@ -24,15 +24,16 @@ export function ItemQualityThumbnail({
   className,
 }: ItemQualityThumbnailProps) {
   const quality = getItemQualityMeta(classification);
-  const pixelSize = size === "lg" ? 56 : 28;
+  const pixelSize = size === "lg" ? 56 : 32;
   const isHttp = src.startsWith("http://");
 
   if (!quality) {
     return (
       <span
+        style={{ borderRadius: size === "lg" ? "10px" : "7px" }}
         className={cn(
           "relative inline-flex shrink-0 items-center justify-center overflow-hidden border bg-accent/40",
-          size === "lg" ? "h-14 w-14 rounded-lg" : "h-7 w-7 rounded",
+          size === "lg" ? "h-14 w-14" : "h-7 w-7",
           className,
         )}
       >
@@ -42,28 +43,33 @@ export function ItemQualityThumbnail({
           width={pixelSize}
           height={pixelSize}
           unoptimized={isHttp}
-          className="h-full w-full object-cover"
+          className="block h-full w-full object-cover"
         />
       </span>
     );
   }
 
+  const outerRadius = size === "lg" ? "10px" : "8px";
+  const innerRadius = size === "lg" ? "7px" : "5.5px";
+
   return (
     <span
       title={quality.label}
-      style={quality.thumbFrameStyle}
+      style={{
+        padding: size === "lg" ? "3px" : "2.5px",
+        borderRadius: outerRadius,
+        ...quality.thumbFrameStyle,
+      }}
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center",
-        size === "lg" ? "h-14 w-14 rounded-lg" : "h-7 w-7 rounded-md",
+        "relative inline-flex shrink-0 items-center justify-center overflow-visible box-border",
+        size === "lg" ? "h-14 w-14" : "h-8 w-8",
         quality.thumbFrameClass,
         className,
       )}
     >
       <span
-        className={cn(
-          "flex h-full w-full items-center justify-center overflow-hidden bg-background/90",
-          size === "lg" ? "rounded-[6px]" : "rounded-[4px]",
-        )}
+        style={{ borderRadius: innerRadius }}
+        className="block h-full w-full min-h-0 min-w-0 overflow-hidden bg-background/90"
       >
         <Image
           src={src}
@@ -71,7 +77,8 @@ export function ItemQualityThumbnail({
           width={pixelSize}
           height={pixelSize}
           unoptimized={isHttp}
-          className="h-full w-full object-cover"
+          style={{ borderRadius: innerRadius }}
+          className="block h-full w-full object-cover"
         />
       </span>
     </span>

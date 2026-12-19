@@ -14,10 +14,6 @@ export interface ItemQualityDefinition {
   thumbFrameStyle: CSSProperties;
   /** Borda sólida/destacada para slots quadrados (ex.: inventário mobile) */
   slotBorderClass: string;
-  /** Classe extra para cards/linhas de item, equipamento e arma */
-  cardClass: string;
-  /** Estilos inline garantidos (borderColor + aura box-shadow) para cards/linhas */
-  cardStyle: CSSProperties;
   /** Badge curta exibida ao lado do nome do item */
   badgeClass: string;
   /** Estilos inline garantidos (gradiente, borda, texto e aura) para a badge */
@@ -45,19 +41,14 @@ export const ITEM_QUALITIES: Record<ItemClassification, ItemQualityDefinition> =
       shortLabel: "Mágica",
       ruleHint:
         "Item encantado (+1 a +5 e/ou propriedades mágicas). Ajuste os bônus nos campos abaixo.",
-      thumbFrameClass: "p-[2px]",
+      thumbFrameClass: "",
       thumbFrameStyle: {
         background:
-          "linear-gradient(135deg, #c084fc 0%, #a855f7 50%, #c026d3 100%)",
-        boxShadow: "0 0 8px rgba(168, 85, 247, 0.75)",
+          "linear-gradient(135deg, #d8b4fe 0%, #a855f7 50%, #c026d3 100%)",
+        boxShadow:
+          "0 0 0 1px rgba(192, 132, 252, 0.95), 0 0 10px 2px rgba(168, 85, 247, 0.8)",
       },
       slotBorderClass: "border-purple-500",
-      cardClass: "bg-purple-500/8 hover:bg-purple-500/14",
-      cardStyle: {
-        borderColor: "rgba(168, 85, 247, 0.85)",
-        boxShadow:
-          "0 0 10px rgba(168, 85, 247, 0.4), inset 0 0 8px rgba(168, 85, 247, 0.12)",
-      },
       badgeClass: "font-semibold",
       badgeStyle: {
         background: "linear-gradient(135deg, #9333ea 0%, #c026d3 100%)",
@@ -73,19 +64,14 @@ export const ITEM_QUALITIES: Record<ItemClassification, ItemQualityDefinition> =
       shortLabel: "Obra-prima",
       ruleHint:
         "Regra C&C: +1 no ataque OU +1 no dano (+1 CA em armadura/escudo). Custo típico: 10×.",
-      thumbFrameClass: "p-[2px]",
+      thumbFrameClass: "",
       thumbFrameStyle: {
         background:
           "linear-gradient(135deg, #fcd34d 0%, #a8a29e 50%, #d97706 100%)",
-        boxShadow: "0 0 8px rgba(202, 168, 94, 0.72)",
+        boxShadow:
+          "0 0 0 1px rgba(217, 169, 92, 0.95), 0 0 10px 2px rgba(202, 168, 94, 0.78)",
       },
       slotBorderClass: "border-amber-400/80",
-      cardClass: "bg-amber-500/8 hover:bg-amber-500/14",
-      cardStyle: {
-        borderColor: "rgba(202, 168, 94, 0.85)",
-        boxShadow:
-          "0 0 9px rgba(202, 168, 94, 0.38), inset 0 0 7px rgba(202, 168, 94, 0.12)",
-      },
       badgeClass: "font-semibold",
       badgeStyle: {
         background:
@@ -103,19 +89,14 @@ export const ITEM_QUALITIES: Record<ItemClassification, ItemQualityDefinition> =
       shortLabel: "Superior",
       ruleHint:
         "Regra C&C: +1 no ataque E +1 no dano (+1 CA e absorve 1 de dano em armadura). Custo típico: 25×.",
-      thumbFrameClass: "p-[2px]",
+      thumbFrameClass: "",
       thumbFrameStyle: {
         background:
           "linear-gradient(135deg, #fef08a 0%, #fbbf24 50%, #ca8a04 100%)",
-        boxShadow: "0 0 9px rgba(245, 158, 11, 0.85)",
+        boxShadow:
+          "0 0 0 1px rgba(251, 191, 36, 0.95), 0 0 11px 2px rgba(245, 158, 11, 0.85)",
       },
       slotBorderClass: "border-amber-400",
-      cardClass: "bg-amber-400/10 hover:bg-amber-400/16",
-      cardStyle: {
-        borderColor: "rgba(245, 158, 11, 0.9)",
-        boxShadow:
-          "0 0 11px rgba(245, 158, 11, 0.45), inset 0 0 9px rgba(245, 158, 11, 0.14)",
-      },
       badgeClass: "font-semibold",
       badgeStyle: {
         background:
@@ -133,19 +114,14 @@ export const ITEM_QUALITIES: Record<ItemClassification, ItemQualityDefinition> =
       shortLabel: "Prata",
       ruleHint:
         "Regra C&C: acerta criaturas imunes a armas comuns; dano dobrado contra licantropos e poltergeists.",
-      thumbFrameClass: "p-[2px]",
+      thumbFrameClass: "",
       thumbFrameStyle: {
         background:
-          "linear-gradient(135deg, #f4f4f5 0%, #d4d4d8 50%, #94a3b8 100%)",
-        boxShadow: "0 0 8px rgba(212, 212, 216, 0.85)",
+          "linear-gradient(135deg, #ffffff 0%, #d4d4d8 50%, #94a3b8 100%)",
+        boxShadow:
+          "0 0 0 1px rgba(226, 232, 240, 0.95), 0 0 10px 2px rgba(203, 213, 225, 0.85)",
       },
       slotBorderClass: "border-zinc-300",
-      cardClass: "bg-slate-300/10 hover:bg-slate-300/18",
-      cardStyle: {
-        borderColor: "rgba(203, 213, 225, 0.9)",
-        boxShadow:
-          "0 0 10px rgba(203, 213, 225, 0.45), inset 0 0 8px rgba(226, 232, 240, 0.14)",
-      },
       badgeClass: "font-semibold",
       badgeStyle: {
         background:
@@ -162,19 +138,14 @@ export const ITEM_QUALITIES: Record<ItemClassification, ItemQualityDefinition> =
       shortLabel: "Ferro frio",
       ruleHint:
         "Regra C&C: ferro ou cobre batido a frio; permitido a druidas e eficaz contra certas criaturas extraplanares.",
-      thumbFrameClass: "p-[2px]",
+      thumbFrameClass: "",
       thumbFrameStyle: {
         background:
-          "linear-gradient(135deg, #71717a 0%, #3f3f46 50%, #27272a 100%)",
-        boxShadow: "0 0 8px rgba(82, 82, 91, 0.85)",
+          "linear-gradient(135deg, #a1a1aa 0%, #52525b 50%, #27272a 100%)",
+        boxShadow:
+          "0 0 0 1px rgba(113, 113, 122, 0.95), 0 0 10px 2px rgba(82, 82, 91, 0.85)",
       },
       slotBorderClass: "border-zinc-600",
-      cardClass: "bg-zinc-600/12 hover:bg-zinc-600/20",
-      cardStyle: {
-        borderColor: "rgba(113, 113, 122, 0.9)",
-        boxShadow:
-          "0 0 9px rgba(82, 82, 91, 0.5), inset 0 0 8px rgba(82, 82, 91, 0.16)",
-      },
       badgeClass: "font-semibold",
       badgeStyle: {
         background:
@@ -191,19 +162,14 @@ export const ITEM_QUALITIES: Record<ItemClassification, ItemQualityDefinition> =
       shortLabel: "Adam.",
       ruleHint:
         "Regra C&C: bônus natural (não mágico) de +4 no ataque/dano ou +4 na CA e resistência contra quebra.",
-      thumbFrameClass: "p-[2px]",
+      thumbFrameClass: "",
       thumbFrameStyle: {
         background:
-          "linear-gradient(135deg, #fef9c3 0%, #fef08a 50%, #fde68a 100%)",
-        boxShadow: "0 0 9px rgba(253, 224, 71, 0.85)",
+          "linear-gradient(135deg, #fef9c3 0%, #fef08a 50%, #facc15 100%)",
+        boxShadow:
+          "0 0 0 1px rgba(254, 240, 138, 0.95), 0 0 11px 2px rgba(250, 204, 21, 0.85)",
       },
       slotBorderClass: "border-yellow-200",
-      cardClass: "bg-yellow-200/12 hover:bg-yellow-200/20",
-      cardStyle: {
-        borderColor: "rgba(250, 204, 21, 0.85)",
-        boxShadow:
-          "0 0 11px rgba(253, 224, 71, 0.45), inset 0 0 8px rgba(254, 240, 138, 0.15)",
-      },
       badgeClass: "font-semibold",
       badgeStyle: {
         background:
@@ -220,19 +186,14 @@ export const ITEM_QUALITIES: Record<ItemClassification, ItemQualityDefinition> =
       shortLabel: "Mitral",
       ruleHint:
         "Regra C&C: metal raríssimo e leve; bônus natural (não mágico) de +5 no ataque/dano ou +5 na CA.",
-      thumbFrameClass: "p-[2px]",
+      thumbFrameClass: "",
       thumbFrameStyle: {
         background:
-          "linear-gradient(135deg, #2dd4bf 0%, #0891b2 50%, #115e59 100%)",
-        boxShadow: "0 0 9px rgba(20, 184, 166, 0.82)",
+          "linear-gradient(135deg, #5eead4 0%, #06b6d4 50%, #0f766e 100%)",
+        boxShadow:
+          "0 0 0 1px rgba(45, 212, 191, 0.95), 0 0 11px 2px rgba(20, 184, 166, 0.85)",
       },
       slotBorderClass: "border-teal-500",
-      cardClass: "bg-teal-500/8 hover:bg-teal-500/14",
-      cardStyle: {
-        borderColor: "rgba(20, 184, 166, 0.88)",
-        boxShadow:
-          "0 0 11px rgba(20, 184, 166, 0.42), inset 0 0 8px rgba(20, 184, 166, 0.14)",
-      },
       badgeClass: "font-semibold",
       badgeStyle: {
         background:
@@ -249,19 +210,14 @@ export const ITEM_QUALITIES: Record<ItemClassification, ItemQualityDefinition> =
       shortLabel: "Plumad.",
       ruleHint:
         "Regra C&C: madeira mágica tão dura quanto carvalho com metade do peso (+25% no custo; itens de madeira).",
-      thumbFrameClass: "p-[2px]",
+      thumbFrameClass: "",
       thumbFrameStyle: {
         background:
-          "linear-gradient(135deg, #d9a87c 0%, #b98252 50%, #966134 100%)",
-        boxShadow: "0 0 8px rgba(185, 130, 82, 0.8)",
+          "linear-gradient(135deg, #e5b88f 0%, #b98252 50%, #8c5628 100%)",
+        boxShadow:
+          "0 0 0 1px rgba(217, 168, 124, 0.95), 0 0 10px 2px rgba(185, 130, 82, 0.82)",
       },
       slotBorderClass: "border-[#b98252]",
-      cardClass: "bg-[#b98252]/10 hover:bg-[#b98252]/16",
-      cardStyle: {
-        borderColor: "rgba(185, 130, 82, 0.88)",
-        boxShadow:
-          "0 0 10px rgba(185, 130, 82, 0.42), inset 0 0 8px rgba(185, 130, 82, 0.14)",
-      },
       badgeClass: "font-semibold",
       badgeStyle: {
         background:
@@ -326,22 +282,6 @@ export function getItemQualityMeta(
 ): ItemQualityDefinition | null {
   const normalized = normalizeItemClassification(classification);
   return normalized ? ITEM_QUALITIES[normalized] : null;
-}
-
-export function getItemQualityCardVisuals(classification?: string | null): {
-  className?: string;
-  style?: CSSProperties;
-  hasQuality: boolean;
-} {
-  const quality = getItemQualityMeta(classification);
-  if (!quality) {
-    return { hasQuality: false };
-  }
-  return {
-    className: quality.cardClass,
-    style: quality.cardStyle,
-    hasQuality: true,
-  };
 }
 
 export function toQualitySelectValue(

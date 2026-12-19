@@ -34,7 +34,6 @@ import {
   inferEquipSlot,
 } from "../../inventory-utils";
 import { resolveSheetEntryIcon } from "../../item-icon";
-import { getItemQualityCardVisuals } from "../../item-quality";
 import { saveCharacter, useCharacterStore } from "../../stores/character";
 import { useInventoryStore } from "../../stores/inventory";
 import { buildD20Formula, setRollDice } from "../../stores/rollDice";
@@ -363,9 +362,6 @@ function Inventory() {
                       items,
                       "weapon",
                     );
-                    const qualityCard = getItemQualityCardVisuals(
-                      entry.classification,
-                    );
                     const baStr =
                       entry.attackBonus !== undefined &&
                       entry.attackBonus !== null
@@ -391,13 +387,7 @@ function Inventory() {
                           <GripVertical size={13} />
                         </button>
 
-                        <div
-                          style={qualityCard.style}
-                          className={cn(
-                            "flex-1 min-w-0 flex items-center gap-1.5 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition",
-                            qualityCard.className,
-                          )}
-                        >
+                        <div className="flex-1 min-w-0 flex items-center gap-1.5 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition">
                           <button
                             type="button"
                             onClick={() =>
@@ -505,9 +495,6 @@ function Inventory() {
                       items,
                       "equipment",
                     );
-                    const qualityCard = getItemQualityCardVisuals(
-                      entry.classification,
-                    );
                     const hasCapacity =
                       entry.capacity !== undefined &&
                       entry.capacity !== null &&
@@ -540,11 +527,7 @@ function Inventory() {
                             entry.name ||
                             "Clique para ver detalhes ou desequipar"
                           }
-                          style={qualityCard.style}
-                          className={cn(
-                            "flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition cursor-pointer",
-                            qualityCard.className,
-                          )}
+                          className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition cursor-pointer"
                         >
                           <ItemQualityThumbnail
                             src={iconSrc}

@@ -4,8 +4,6 @@ import { useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
-import { getItemQualityCardVisuals } from "@/modules/fichas/item-quality";
 import type { ItemClassification } from "@/modules/fichas/types";
 import {
   ItemQualityBadge,
@@ -57,16 +55,11 @@ export function ItemHorizontalCard({ item }: ItemHorizontalCardProps) {
       ? item.thumbnail
       : `/icons/${item.icon || "torch"}.webp`;
 
-  const qualityCard = getItemQualityCardVisuals(item.classification);
-
   return (
-    <Card
-      style={qualityCard.style}
-      className={cn("p-2", qualityCard.className)}
-    >
+    <Card className="p-2">
       <div className="gap-4 flex flex-row">
         <div className="rounded-lg shrink-0">
-          {qualityCard.hasQuality ? (
+          {item.classification ? (
             <ItemQualityThumbnail
               src={imageSrc}
               alt={item.name}

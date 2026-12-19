@@ -3,7 +3,6 @@
 import { GripVertical, Hand } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { getItemQualityCardVisuals } from "../../item-quality";
 import type { IItem } from "../../types";
 import {
   ItemQualityBadge,
@@ -30,7 +29,6 @@ function Item({
   disableDrag = false,
 }: ItemProps) {
   const isEquipped = Boolean(data.equipped);
-  const qualityCard = getItemQualityCardVisuals(data.classification);
   const hasCapacity =
     data.capacity !== undefined &&
     data.capacity !== null &&
@@ -63,11 +61,7 @@ function Item({
         type="button"
         onClick={() => onSelect(data)}
         title={data.name || "Clique para ver detalhes"}
-        style={qualityCard.style}
-        className={cn(
-          "flex-1 min-w-0 flex items-center gap-2 rounded-lg border bg-background/70 hover:bg-accent/60 px-2.5 py-1.5 text-left transition cursor-pointer",
-          qualityCard.className,
-        )}
+        className="flex-1 min-w-0 flex items-center gap-2 rounded-lg border bg-background/70 hover:bg-accent/60 px-2.5 py-1.5 text-left transition cursor-pointer"
       >
         <ItemQualityThumbnail
           src={iconSrc}
