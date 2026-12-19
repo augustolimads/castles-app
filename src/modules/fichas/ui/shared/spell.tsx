@@ -1,16 +1,14 @@
 "use client";
 
-import { GripVertical, X } from "lucide-react";
+import { GripVertical } from "lucide-react";
 import Image from "next/image";
 import type { ISpell } from "../../types";
 
 interface SpellProps {
   data: ISpell;
   iconSrc: string;
-  isDeleteMode: boolean;
   onSelect: (spell: ISpell) => void;
   onUpdateSlots: (id: string, slots: number) => void;
-  onDelete: (id: string) => void;
   onDragStart: (id: string) => void;
   onDrop: (id: string) => void;
   onDragEnd: () => void;
@@ -37,10 +35,8 @@ function getPreviewSummary(data: ISpell): string {
 function Spell({
   data,
   iconSrc,
-  isDeleteMode,
   onSelect,
   onUpdateSlots,
-  onDelete,
   onDragStart,
   onDrop,
   onDragEnd,
@@ -50,39 +46,28 @@ function Spell({
 
   return (
     <div id={data.id} className="flex items-center gap-1.5 min-w-0 w-full">
-      {isDeleteMode ? (
-        <button
-          type="button"
-          aria-label={`Excluir ${name || "feitiço"}`}
-          className="w-7 h-7 shrink-0 flex items-center justify-center rounded text-destructive hover:bg-destructive/10 cursor-pointer"
-          onClick={() => onDelete(data.id)}
-        >
-          <X size={14} />
-        </button>
-      ) : (
-        <button
-          type="button"
-          aria-label="Mover feitiço"
-          draggable
-          onDragStart={() => onDragStart(data.id)}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => {
-            event.preventDefault();
-            onDrop(data.id);
-          }}
-          onDragEnd={onDragEnd}
-          className="w-6 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70 hover:text-foreground"
-        >
-          <GripVertical size={14} />
-        </button>
-      )}
+      <button
+        type="button"
+        aria-label="Mover feitiço"
+        draggable
+        onDragStart={() => onDragStart(data.id)}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          onDrop(data.id);
+        }}
+        onDragEnd={onDragEnd}
+        className="w-6 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70 hover:text-foreground"
+      >
+        <GripVertical size={14} />
+      </button>
 
-      {/* Input de Espaço mantido fora do modal à esquerda do card */}
+      {/* Input de Slots mantido fora do modal à esquerda do card */}
       <input
         type="number"
         min={0}
-        aria-label={`Espaços de ${name || "feitiço"}`}
-        title="Espaços preparados"
+        aria-label={`Slots de ${name || "feitiço"}`}
+        title="Slots preparados"
         value={data.slots ?? 0}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => {

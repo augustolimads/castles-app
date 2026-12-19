@@ -57,7 +57,6 @@ function SpellBlock({
   const updateSpells = useSpellsStore((state) => state.updateSpells);
   const charClass = useCharacterStore((state) => state.info.charClass);
 
-  const [isDeleteMode, setIsDeleteMode] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [detailTarget, setDetailTarget] = useState<SpellDetailTarget | null>(
     null,
@@ -79,12 +78,12 @@ function SpellBlock({
     [spellsByLv],
   );
 
-  function openNewSpellModal() {
+  function openNewSpellModal(initialName = "") {
     setDetailTarget({
       isNew: true,
       entry: {
         id: v4(),
-        name: "",
+        name: initialName.trim(),
         level: lv,
         slots: 0,
         shortDescription: "",
@@ -113,7 +112,7 @@ function SpellBlock({
     });
     saveCharacter();
     onEnsureOpen();
-    toast.success(`"${catalogSpell.name}" adicionado ao Nível ${lv}!`);
+    toast.success(`"${catalogSpell.name}" adicionado ao Nv. ${lv}!`);
   }
 
   function handleSaveSpell(updated: ISpell, isNew?: boolean) {
@@ -187,23 +186,12 @@ function SpellBlock({
   return (
     <AccordionItem value={spellLevel} className="border-none">
       <SpellTitle
-        name={`Nível ${lv}`}
+        name={`Nv. ${lv}`}
         spellCount={spellsByLv.length}
         lv={lv}
         search={{
-          title: `Buscar feitiço de Nível ${lv} no Compendium`,
+          title: `Buscar feitiço de Nv. ${lv} no Compendium`,
           action: () => setIsSearchOpen(true),
-        }}
-        secondary={{
-          title: isDeleteMode ? "voltar" : "deletar",
-          action: () => {
-            setIsDeleteMode((prev) => !prev);
-            onEnsureOpen();
-          },
-        }}
-        primary={{
-          title: `Novo feitiço manual (Nível ${lv})`,
-          action: openNewSpellModal,
         }}
       />
 
@@ -212,7 +200,7 @@ function SpellBlock({
           {spellsByLv.length > 0 ? (
             <>
               <div className="flex items-center gap-2 text-left pl-7 pr-3 text-xs text-muted-foreground">
-                <span className="w-12 text-center shrink-0">Espaço</span>
+                <span className="w-12 text-center shrink-0">Slots</span>
                 <span className="flex-1">Feitiço</span>
               </div>
 
@@ -221,10 +209,8 @@ function SpellBlock({
                   key={data.id}
                   data={data}
                   iconSrc={resolveSpellIcon(data, catalogSpells)}
-                  isDeleteMode={isDeleteMode}
                   onSelect={(entry) => setDetailTarget({ entry })}
                   onUpdateSlots={handleUpdateSlots}
-                  onDelete={deleteSpell}
                   onDragStart={handleDragStart}
                   onDrop={handleDrop}
                   onDragEnd={handleDragEnd}
@@ -233,7 +219,7 @@ function SpellBlock({
             </>
           ) : (
             <p className="text-xs text-muted-foreground text-center py-3">
-              Nenhum feitiço de Nível {lv} cadastrado.
+              Nenhum feitiço de Nv. {lv} cadastrado.
             </p>
           )}
         </div>
@@ -247,6 +233,10 @@ function SpellBlock({
         catalogSpells={catalogSpells}
         existingSpellNamesInLevel={existingSpellNamesInLevel}
         onSelectSpell={handleSelectCatalogSpell}
+        onCreateCustomSpell={(initialName) => {
+          setIsSearchOpen(false);
+          openNewSpellModal(initialName);
+        }}
       />
 
       <SpellDetailModal

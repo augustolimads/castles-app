@@ -9,6 +9,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -41,6 +42,7 @@ interface SpellSearchModalProps {
   catalogSpells: SpellEntity[];
   existingSpellNamesInLevel: Set<string>;
   onSelectSpell: (spell: SpellEntity) => void;
+  onCreateCustomSpell?: (initialName?: string) => void;
 }
 
 export function SpellSearchModal({
@@ -51,6 +53,7 @@ export function SpellSearchModal({
   catalogSpells,
   existingSpellNamesInLevel,
   onSelectSpell,
+  onCreateCustomSpell,
 }: SpellSearchModalProps) {
   const detectedClass = useMemo(
     () => normalizeSpellType(defaultClassName ?? ""),
@@ -112,10 +115,10 @@ export function SpellSearchModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
-            Buscar Feitiços — Nível {targetLevel}
+            Buscar Feitiços — Nv. {targetLevel}
           </DialogTitle>
           <DialogDescription>
-            Busque no Compendium e clique para adicionar feitiços ao Nível{" "}
+            Busque no Compendium e clique para adicionar feitiços ao Nv.{" "}
             {targetLevel} da ficha. O modal permanece aberto para adicionar
             vários em sequência.
           </DialogDescription>
@@ -154,13 +157,13 @@ export function SpellSearchModal({
 
             <Select value={levelFilter} onValueChange={setLevelFilter}>
               <SelectTrigger aria-label="Filtrar por nível">
-                <SelectValue placeholder="Nível" />
+                <SelectValue placeholder="Nv." />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos níveis</SelectItem>
                 {SPELL_LEVELS.map((lvl) => (
                   <SelectItem key={lvl} value={String(lvl)}>
-                    Nível {lvl}
+                    Nv. {lvl}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -264,7 +267,7 @@ export function SpellSearchModal({
                       variant={isInSheet ? "outline" : "secondary"}
                       onClick={() => onSelectSpell(spell)}
                       className="shrink-0 h-8 gap-1 cursor-pointer"
-                      title={`Adicionar "${spell.name}" ao Nível ${targetLevel}`}
+                      title={`Adicionar "${spell.name}" ao Nv. ${targetLevel}`}
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">Adicionar</span>
@@ -275,6 +278,28 @@ export function SpellSearchModal({
             )}
           </div>
         </div>
+
+        {onCreateCustomSpell && (
+          <DialogFooter className="flex flex-row items-center justify-between gap-2 pt-2 border-t sm:justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onCreateCustomSpell(searchTerm)}
+              className="gap-1.5 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Adicionar feitiço vazio
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => onOpenChange(false)}
+              className="cursor-pointer"
+            >
+              Fechar
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -121,10 +121,10 @@ export function SpellDetailModal({
               <DialogDescription asChild>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <Badge variant="secondary" className="text-[11px]">
-                    Nível {parsedLevel}
+                    Nv. {parsedLevel}
                   </Badge>
                   <Badge variant="outline" className="text-[11px] tabular-nums">
-                    Espaços: {parsedSlots}
+                    Slots: {parsedSlots}
                   </Badge>
                 </div>
               </DialogDescription>
@@ -221,7 +221,7 @@ export function SpellDetailModal({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="spell-detail-level">Nível (0 a 9)</Label>
+                  <Label htmlFor="spell-detail-level">Nv. (0 a 9)</Label>
                   <Input
                     id="spell-detail-level"
                     type="number"
@@ -233,7 +233,7 @@ export function SpellDetailModal({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="spell-detail-slots">Espaços</Label>
+                  <Label htmlFor="spell-detail-slots">Slots</Label>
                   <Input
                     id="spell-detail-slots"
                     type="number"

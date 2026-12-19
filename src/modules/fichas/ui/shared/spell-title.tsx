@@ -1,7 +1,7 @@
 "use client";
 
 import * as AccordionPrimitive from "@radix-ui/react-accordion";
-import { ChevronDown, Plus, Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { handleInputChange } from "../../appChanges";
 import { saveCharacter } from "../../stores/character";
@@ -16,20 +16,11 @@ interface IAction {
 interface SpellTitleProps {
   name: string;
   spellCount?: number;
-  primary?: IAction;
-  secondary?: IAction;
   search?: IAction;
   lv: number;
 }
 
-function SpellTitle({
-  name,
-  spellCount = 0,
-  primary,
-  secondary,
-  search,
-  lv,
-}: SpellTitleProps) {
+function SpellTitle({ name, spellCount = 0, search, lv }: SpellTitleProps) {
   const spells = useSpellsStore();
   const updateSpells = useSpellsStore((state) => state.updateSpells);
 
@@ -65,7 +56,7 @@ function SpellTitle({
 
       <div className="flex items-center gap-2 shrink-0">
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span>espaços</span>
+          <span>slots</span>
           <div className="w-12">
             <TextInput
               id={id}
@@ -86,29 +77,6 @@ function SpellTitle({
             aria-label={search.title}
           >
             <Search size={14} />
-          </button>
-        )}
-
-        {secondary?.action && (
-          <button
-            type="button"
-            className="btn-xs cursor-pointer flex justify-center"
-            onClick={() => secondary.action?.()}
-            title={secondary.title}
-          >
-            {secondary.title}
-          </button>
-        )}
-
-        {primary?.action && (
-          <button
-            type="button"
-            className="cursor-pointer flex items-center justify-center"
-            onClick={() => primary.action?.()}
-            title={primary.title}
-            aria-label={primary.title}
-          >
-            <Plus size={18} />
           </button>
         )}
       </div>
