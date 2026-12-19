@@ -12,7 +12,10 @@ export interface CharacterSheet {
   level: number;
   createdAt: number;
   ac?: number;
+  hpCurrent?: number;
   hpMax?: number;
+  hpTemp?: number;
+  speed?: string;
   hasTaleSpireMini?: boolean;
   taleSpireMiniAssetId?: string;
 }
