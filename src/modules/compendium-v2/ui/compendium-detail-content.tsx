@@ -16,10 +16,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import rehypeSanitize from "rehype-sanitize";
-import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
+import { RichMarkdown } from "@/components/rich-markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,8 +39,6 @@ import { TaleSpireMiniThumbnail } from "@/modules/fichas/ui/shared/talespire-min
 import {
   getActiveMiniBoardAssetId,
   invokeTaleSpireMini,
-  isTaleSpireDeeplink,
-  taleSpireMarkdownSanitizeSchema,
 } from "@/modules/talespire";
 import {
   getLocalEntryDetail,
@@ -911,84 +907,7 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
           {entry.completeDescription && (
             <article className="rounded-lg border bg-card p-4">
               <div className="max-w-none text-sm leading-7 text-foreground sm:text-base">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  rehypePlugins={[
-                    [rehypeSanitize, taleSpireMarkdownSanitizeSchema],
-                  ]}
-                  components={{
-                    a: ({ href, children, ...props }) => {
-                      const isTs = isTaleSpireDeeplink(href);
-                      return (
-                        <a
-                          {...props}
-                          href={href}
-                          target={isTs ? undefined : "_blank"}
-                          rel={isTs ? undefined : "noreferrer"}
-                          className={
-                            isTs
-                              ? "inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary underline decoration-primary/50 hover:bg-primary/20"
-                              : "text-primary underline hover:opacity-80"
-                          }
-                        >
-                          {children}
-                        </a>
-                      );
-                    },
-                    h1: ({ ...props }) => (
-                      <h1
-                        {...props}
-                        className="mb-4 border-b pb-2 text-3xl font-extrabold tracking-tight"
-                      />
-                    ),
-                    h2: ({ ...props }) => (
-                      <h2 {...props} className="mb-3 mt-6 text-2xl font-bold" />
-                    ),
-                    h3: ({ ...props }) => (
-                      <h3
-                        {...props}
-                        className="mb-2 mt-4 text-xl font-semibold"
-                      />
-                    ),
-                    p: ({ ...props }) => (
-                      <p
-                        {...props}
-                        className="mb-4 leading-7 text-foreground/95"
-                      />
-                    ),
-                    ul: ({ ...props }) => (
-                      <ul
-                        {...props}
-                        className="mb-4 list-disc space-y-1 pl-6"
-                      />
-                    ),
-                    ol: ({ ...props }) => (
-                      <ol
-                        {...props}
-                        className="mb-4 list-decimal space-y-1 pl-6"
-                      />
-                    ),
-                    table: ({ ...props }) => (
-                      <div className="mb-4 overflow-x-auto rounded border">
-                        <table
-                          {...props}
-                          className="w-full border-collapse text-left"
-                        />
-                      </div>
-                    ),
-                    th: ({ ...props }) => (
-                      <th
-                        {...props}
-                        className="border-b bg-muted/40 px-3 py-2 font-semibold"
-                      />
-                    ),
-                    td: ({ ...props }) => (
-                      <td {...props} className="border-b px-3 py-2 align-top" />
-                    ),
-                  }}
-                >
-                  {entry.completeDescription}
-                </ReactMarkdown>
+                <RichMarkdown content={entry.completeDescription} />
               </div>
             </article>
           )}

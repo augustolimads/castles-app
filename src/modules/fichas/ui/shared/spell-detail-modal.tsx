@@ -3,10 +3,8 @@
 import { Eye, Pencil, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import rehypeSanitize from "rehype-sanitize";
-import remarkGfm from "remark-gfm";
 import { IconPickerButton } from "@/components/icon-picker";
+import { RichMarkdown } from "@/components/rich-markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,10 +20,6 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { SpellEntity } from "@/modules/compendium-v2/domain/types";
-import {
-  isTaleSpireDeeplink,
-  taleSpireMarkdownSanitizeSchema,
-} from "@/modules/talespire";
 import { resolveSpellIcon } from "../../item-icon";
 import type { ISpell } from "../../types";
 
@@ -166,84 +160,7 @@ export function SpellDetailModal({
 
             {description.trim() ? (
               <div className="rounded-lg border bg-muted/20 px-4 py-3 text-sm leading-relaxed max-h-[50vh] overflow-y-auto">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  rehypePlugins={[
-                    [rehypeSanitize, taleSpireMarkdownSanitizeSchema],
-                  ]}
-                  components={{
-                    h1: ({ ...props }) => (
-                      <h1
-                        {...props}
-                        className="text-base font-bold mt-3 mb-2"
-                      />
-                    ),
-                    h2: ({ ...props }) => (
-                      <h2
-                        {...props}
-                        className="text-sm font-bold mt-3 mb-1.5"
-                      />
-                    ),
-                    h3: ({ ...props }) => (
-                      <h3
-                        {...props}
-                        className="text-sm font-semibold mt-2.5 mb-1"
-                      />
-                    ),
-                    p: ({ ...props }) => (
-                      <p {...props} className="mb-2.5 last:mb-0" />
-                    ),
-                    ul: ({ ...props }) => (
-                      <ul
-                        {...props}
-                        className="list-disc pl-5 mb-2.5 space-y-0.5"
-                      />
-                    ),
-                    ol: ({ ...props }) => (
-                      <ol
-                        {...props}
-                        className="list-decimal pl-5 mb-2.5 space-y-0.5"
-                      />
-                    ),
-                    a: ({ href, children, ...props }) => {
-                      const isTs = isTaleSpireDeeplink(href);
-                      return (
-                        <a
-                          {...props}
-                          href={href}
-                          target={isTs ? undefined : "_blank"}
-                          rel={isTs ? undefined : "noreferrer"}
-                          className={
-                            isTs
-                              ? "inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary underline decoration-primary/50 hover:bg-primary/20"
-                              : "text-primary underline hover:opacity-80"
-                          }
-                        >
-                          {children}
-                        </a>
-                      );
-                    },
-                    table: ({ ...props }) => (
-                      <div className="overflow-x-auto mb-2.5 rounded border">
-                        <table
-                          {...props}
-                          className="w-full border-collapse text-left text-xs"
-                        />
-                      </div>
-                    ),
-                    th: ({ ...props }) => (
-                      <th
-                        {...props}
-                        className="border-b bg-muted px-2 py-1 font-semibold"
-                      />
-                    ),
-                    td: ({ ...props }) => (
-                      <td {...props} className="border-b px-2 py-1" />
-                    ),
-                  }}
-                >
-                  {description}
-                </ReactMarkdown>
+                <RichMarkdown content={description} variant="compact" />
               </div>
             ) : (
               <p className="text-sm text-muted-foreground text-center py-6 rounded-lg border border-dashed">
