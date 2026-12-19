@@ -5,6 +5,7 @@ import { useAuth } from "@/modules/auth/use-auth";
 import { itemEntityToStoreItem } from "@/modules/compendium-v2/data/adapters";
 import { useCompendiumStore } from "@/modules/compendium-v2/data/compendium-store";
 import type { ItemEntity } from "@/modules/compendium-v2/domain/types";
+import type { ItemClassification } from "@/modules/fichas/types";
 
 export interface Item {
   id: string;
@@ -18,6 +19,7 @@ export interface Item {
   icon: string;
   tags: string;
   image: string;
+  classification?: ItemClassification;
 }
 
 export function useItems() {

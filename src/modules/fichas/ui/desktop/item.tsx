@@ -3,6 +3,7 @@
 import { GripVertical, Hand } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { getItemQualityCardVisuals } from "../../item-quality";
 import type { IItem } from "../../types";
 import {
   ItemQualityBadge,
@@ -16,6 +17,7 @@ interface ItemProps {
   onDragStart: (id: string) => void;
   onDrop: (id: string) => void;
   onDragEnd: () => void;
+  disableDrag?: boolean;
 }
 
 function Item({
@@ -25,34 +27,46 @@ function Item({
   onDragStart,
   onDrop,
   onDragEnd,
+  disableDrag = false,
 }: ItemProps) {
   const isEquipped = Boolean(data.equipped);
+  const qualityCard = getItemQualityCardVisuals(data.classification);
+  const hasCapacity =
+    data.capacity !== undefined &&
+    data.capacity !== null &&
+    Number(data.capacity) !== 0;
+  const totalEv = Number(
+    (Number(data.ev || 0) * Number(data.qtd || 1)).toFixed(2),
+  );
 
   return (
-    <div id={data.id} className="flex items-center gap-1.5">
-      <button
-        type="button"
-        aria-label="Mover item"
-        draggable
-        onDragStart={() => onDragStart(data.id)}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          onDrop(data.id);
-        }}
-        onDragEnd={onDragEnd}
-        className="w-6 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/70 hover:text-foreground"
-      >
-        <GripVertical size={14} />
-      </button>
+    <div id={data.id} className="flex items-center gap-1">
+      {!disableDrag && (
+        <button
+          type="button"
+          aria-label="Mover item"
+          draggable
+          onDragStart={() => onDragStart(data.id)}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            onDrop(data.id);
+          }}
+          onDragEnd={onDragEnd}
+          className="w-5 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground"
+        >
+          <GripVertical size={14} />
+        </button>
+      )}
 
       <button
         type="button"
         onClick={() => onSelect(data)}
         title={data.name || "Clique para ver detalhes"}
+        style={qualityCard.style}
         className={cn(
-          "flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer",
-          isEquipped && "border-primary/45 bg-primary/5 hover:bg-primary/10",
+          "flex-1 min-w-0 flex items-center gap-2 rounded-lg border bg-background/70 hover:bg-accent/60 px-2.5 py-1.5 text-left transition cursor-pointer",
+          qualityCard.className,
         )}
       >
         <ItemQualityThumbnail
@@ -62,7 +76,7 @@ function Item({
         />
         <Badge
           variant="secondary"
-          className="shrink-0 text-xs font-semibold tabular-nums min-w-8 justify-center"
+          className="shrink-0 text-[11px] font-semibold tabular-nums min-w-7 justify-center px-1.5"
         >
           {data.qtd}x
         </Badge>
@@ -72,15 +86,38 @@ function Item({
           </span>
           <ItemQualityBadge classification={data.classification} />
         </div>
-        {isEquipped && (
-          <span
-            title="Item equipado"
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
-          >
-            <Hand className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="sr-only">Item equipado</span>
-          </span>
-        )}
+
+        <div className="flex items-center gap-1 shrink-0">
+          {hasCapacity && (
+            <Badge
+              variant="outline"
+              title="Capacidade extra de carga quando equipado"
+              className={cn(
+                "text-[10px] px-1.5 py-0 tabular-nums",
+                isEquipped
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  : "text-muted-foreground",
+              )}
+            >
+              {Number(data.capacity) > 0 ? `+${data.capacity}` : data.capacity}{" "}
+              cap
+            </Badge>
+          )}
+          {totalEv > 0 && (
+            <span className="text-[11px] text-muted-foreground tabular-nums hidden sm:inline px-1">
+              {totalEv} EV
+            </span>
+          )}
+          {isEquipped && (
+            <span
+              title="Item equipado"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
+            >
+              <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sr-only">Item equipado</span>
+            </span>
+          )}
+        </div>
       </button>
     </div>
   );

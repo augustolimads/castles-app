@@ -2,6 +2,8 @@
 
 import { GripVertical, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import { getItemQualityCardVisuals } from "../../item-quality";
 import { useEquipmentsStore } from "../../stores/inventory";
 import type { IEquipment } from "../../types";
 import {
@@ -29,6 +31,7 @@ function Equipment({
   onDragEnd,
 }: EquipmentProps) {
   const equipments = useEquipmentsStore();
+  const qualityCard = getItemQualityCardVisuals(data.classification);
   const acNumber = Number(data.ac ?? 0);
   const formattedAc = Number.isNaN(acNumber)
     ? String(data.ac ?? 0)
@@ -69,7 +72,11 @@ function Equipment({
         type="button"
         onClick={() => onSelect(data)}
         title={data.name || "Clique para ver detalhes"}
-        className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
+        style={qualityCard.style}
+        className={cn(
+          "flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer",
+          qualityCard.className,
+        )}
       >
         <ItemQualityThumbnail
           src={iconSrc}

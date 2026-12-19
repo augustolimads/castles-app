@@ -2,6 +2,8 @@
 
 import { GripVertical, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import { getItemQualityCardVisuals } from "../../item-quality";
 import { useWeaponsStore } from "../../stores/inventory";
 import { buildD20Formula, setRollDice } from "../../stores/rollDice";
 import type { IWeapon } from "../../types";
@@ -39,6 +41,7 @@ function Weapon({
   onDragEnd,
 }: WeaponProps) {
   const weapons = useWeaponsStore();
+  const qualityCard = getItemQualityCardVisuals(data.classification);
 
   return (
     <div id={data.id} className="flex items-center gap-1.5">
@@ -69,7 +72,13 @@ function Weapon({
         </button>
       )}
 
-      <div className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition">
+      <div
+        style={qualityCard.style}
+        className={cn(
+          "flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition",
+          qualityCard.className,
+        )}
+      >
         <button
           type="button"
           onClick={() => onSelect(data)}

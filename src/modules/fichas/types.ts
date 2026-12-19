@@ -113,6 +113,7 @@ export interface IItem {
   classification?: ItemClassification;
   equipped?: boolean;
   equipSlot?: CombatEquipSlot;
+  capacity?: number;
   gold?: number;
 }
 

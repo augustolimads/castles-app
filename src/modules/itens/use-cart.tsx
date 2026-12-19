@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useState } from "react";
+import type { ItemClassification } from "@/modules/fichas/types";
 
 export type CartItem = {
   id: string;
@@ -15,6 +16,7 @@ export type CartItem = {
   proficience: string[];
   icon: string;
   image: string;
+  classification?: ItemClassification;
   quantity: number;
 };
 

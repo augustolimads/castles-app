@@ -106,6 +106,7 @@ export function SheetEntryDetailModal({
   const [itemBa, setItemBa] = useState("");
   const [itemDmg, setItemDmg] = useState("");
   const [itemAc, setItemAc] = useState("");
+  const [itemCapacity, setItemCapacity] = useState("");
   const [equipped, setEquipped] = useState(false);
   const [equipSlot, setEquipSlot] = useState<CombatEquipSlot>("equipment");
   const [classification, setClassification] = useState<
@@ -146,6 +147,11 @@ export function SheetEntryDetailModal({
         target.entry.customArmorClass !== undefined &&
           target.entry.customArmorClass !== null
           ? String(target.entry.customArmorClass)
+          : "",
+      );
+      setItemCapacity(
+        target.entry.capacity !== undefined && target.entry.capacity !== null
+          ? String(target.entry.capacity)
           : "",
       );
       setEquipped(Boolean(target.entry.equipped));
@@ -192,6 +198,7 @@ export function SheetEntryDetailModal({
       attackBonus: parseOptionalNumber(itemBa),
       customDamage: itemDmg.trim() || undefined,
       customArmorClass: parseOptionalNumber(itemAc),
+      capacity: parseOptionalNumber(itemCapacity),
       classification,
       equipped: allowEquip ? nextEquipped : false,
       equipSlot,
@@ -423,7 +430,7 @@ export function SheetEntryDetailModal({
                 {allowEquip && (
                   <div className="space-y-1.5">
                     <Label htmlFor="detail-equip-slot">
-                      Seção em Combate (quando equipado)
+                      Seção quando equipado
                     </Label>
                     <Select
                       value={equipSlot}
@@ -531,50 +538,71 @@ export function SheetEntryDetailModal({
             )}
 
             {target.kind === "item" && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="detail-ev">EV</Label>
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="detail-ev">EV</Label>
+                    <Input
+                      id="detail-ev"
+                      type="number"
+                      step="any"
+                      value={ev}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setEv(e.target.value)}
+                      placeholder="0"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="detail-item-ba">BA</Label>
+                    <Input
+                      id="detail-item-ba"
+                      type="number"
+                      value={itemBa}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setItemBa(e.target.value)}
+                      placeholder="-"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="detail-item-dmg">Dano</Label>
+                    <Input
+                      id="detail-item-dmg"
+                      value={itemDmg}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setItemDmg(e.target.value)}
+                      placeholder="ex: 1d6"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="detail-item-ac">CA</Label>
+                    <Input
+                      id="detail-item-ac"
+                      type="number"
+                      value={itemAc}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setItemAc(e.target.value)}
+                      placeholder="-"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="detail-item-capacity">
+                    Capacidade extra (EV)
+                  </Label>
                   <Input
-                    id="detail-ev"
+                    id="detail-item-capacity"
                     type="number"
                     step="any"
-                    value={ev}
+                    value={itemCapacity}
                     onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setEv(e.target.value)}
-                    placeholder="0"
+                    onChange={(e) => setItemCapacity(e.target.value)}
+                    placeholder="ex: 6 (opcional)"
                   />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="detail-item-ba">BA</Label>
-                  <Input
-                    id="detail-item-ba"
-                    type="number"
-                    value={itemBa}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setItemBa(e.target.value)}
-                    placeholder="-"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="detail-item-dmg">Dano</Label>
-                  <Input
-                    id="detail-item-dmg"
-                    value={itemDmg}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setItemDmg(e.target.value)}
-                    placeholder="ex: 1d6"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="detail-item-ac">CA</Label>
-                  <Input
-                    id="detail-item-ac"
-                    type="number"
-                    value={itemAc}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setItemAc(e.target.value)}
-                    placeholder="-"
-                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Aumenta o limite de carga (EV) do personagem apenas enquanto
+                    este item estiver equipado.
+                  </p>
                 </div>
               </div>
             )}

@@ -32,6 +32,7 @@ function asInventoryItem(item: CartItem): IItem {
     image: item.image,
     icon: item.icon,
     quantity: item.quantity,
+    classification: item.classification,
   });
 }
 

@@ -1,4 +1,5 @@
 import { extractACFromEffect, extractDamageFromEffect } from "./item-icon";
+import { normalizeItemClassification } from "./item-quality";
 import type {
   CombatEquipSlot,
   IEquipment,
@@ -43,6 +44,9 @@ function parseOptionalBth(
 }
 
 export function legacyEquipmentToItem(equipment: IEquipment): IItem {
+  const normalizedQuality = normalizeItemClassification(
+    equipment.classification,
+  );
   return {
     id: equipment.id,
     name: equipment.name,
@@ -52,15 +56,14 @@ export function legacyEquipmentToItem(equipment: IEquipment): IItem {
     description: equipment.description || "",
     itemType: "armadura",
     customArmorClass: Number(equipment.ac ?? 0),
-    ...(equipment.classification
-      ? { classification: equipment.classification }
-      : {}),
+    ...(normalizedQuality ? { classification: normalizedQuality } : {}),
     equipped: true,
     equipSlot: "equipment",
   };
 }
 
 export function legacyWeaponToItem(weapon: IWeapon): IItem {
+  const normalizedQuality = normalizeItemClassification(weapon.classification);
   return {
     id: weapon.id,
     name: weapon.name,
@@ -71,7 +74,7 @@ export function legacyWeaponToItem(weapon: IWeapon): IItem {
     itemType: "arma",
     attackBonus: parseOptionalBth(weapon.bth),
     customDamage: weapon.dmg?.trim() || undefined,
-    ...(weapon.classification ? { classification: weapon.classification } : {}),
+    ...(normalizedQuality ? { classification: normalizedQuality } : {}),
     equipped: true,
     equipSlot: "weapon",
   };
@@ -147,6 +150,107 @@ export function normalizeInventoryForSheet(
   };
 }
 
+export interface EncumbranceBreakdown {
+  baseFromAttributes: number;
+  strValue: number;
+  strPrimaryBonus: number;
+  conPrimaryBonus: number;
+  equippedItemsBonus: number;
+  manualBonus: number;
+  rating: number;
+  enc3x: number;
+  equippedCapacityItems: Array<{ id: string; name: string; capacity: number }>;
+}
+
+export function calculateEquippedItemsCapacityBonus(items: IItem[]): number {
+  const total = (items || []).reduce((sum, item) => {
+    if (!item.equipped) return sum;
+    if (item.capacity === undefined || item.capacity === null) return sum;
+    const cap = Number(item.capacity);
+    if (!Number.isFinite(cap) || cap === 0) return sum;
+    return sum + cap;
+  }, 0);
+
+  return Number(total.toFixed(2));
+}
+
+export function calculateEncumbranceBreakdown(
+  character: {
+    attr: {
+      str: { value: number; type: number };
+      con: { value: number; type: number };
+    };
+    stats: { capacity: number };
+  },
+  items: IItem[],
+): EncumbranceBreakdown {
+  const strValue = Number(character.attr.str.value || 0);
+  const strPrimaryBonus = character.attr.str.type === 1 ? 3 : 0;
+  const conPrimaryBonus = character.attr.con.type === 1 ? 3 : 0;
+  const baseFromAttributes = strValue + strPrimaryBonus + conPrimaryBonus;
+
+  const equippedCapacityItems = (items || [])
+    .filter(
+      (item) =>
+        Boolean(item.equipped) &&
+        item.capacity !== undefined &&
+        item.capacity !== null &&
+        Number.isFinite(Number(item.capacity)) &&
+        Number(item.capacity) !== 0,
+    )
+    .map((item) => ({
+      id: item.id,
+      name: item.name || "Item sem nome",
+      capacity: Number(item.capacity),
+    }));
+
+  const equippedItemsBonus = calculateEquippedItemsCapacityBonus(items);
+  const manualBonus = Number(character.stats.capacity || 0);
+  const safeManualBonus = Number.isFinite(manualBonus) ? manualBonus : 0;
+
+  const rating = Math.max(
+    0,
+    Number(
+      (baseFromAttributes + equippedItemsBonus + safeManualBonus).toFixed(2),
+    ),
+  );
+  const enc3x = Number((rating * 3).toFixed(2));
+
+  return {
+    baseFromAttributes,
+    strValue,
+    strPrimaryBonus,
+    conPrimaryBonus,
+    equippedItemsBonus,
+    manualBonus: safeManualBonus,
+    rating,
+    enc3x,
+    equippedCapacityItems,
+  };
+}
+
+export function calculateTreasureTotalInGold(treasure: {
+  platinum?: number;
+  gold?: number;
+  silver?: number;
+  copper?: number;
+}): number {
+  const pl = Number(treasure.platinum || 0);
+  const po = Number(treasure.gold || 0);
+  const pp = Number(treasure.silver || 0);
+  const pc = Number(treasure.copper || 0);
+  const total = pl * 10 + po + pp * 0.1 + pc * 0.01;
+  return Number.isFinite(total) ? Number(total.toFixed(2)) : 0;
+}
+
+export function formatGoldSummary(amount: number): string {
+  if (!Number.isFinite(amount)) return "0";
+  return new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
 export function calculateInventoryEncumbranceTotal(
   inventory: InventoryData,
   treasure: {
@@ -195,6 +299,7 @@ export function buildItemFromCatalogData(item: {
   customArmorClass?: number;
   classification?: ItemClassification;
   equipSlot?: CombatEquipSlot;
+  capacity?: number;
 }): IItem {
   const parsedAc =
     item.customArmorClass !== undefined
@@ -204,6 +309,7 @@ export function buildItemFromCatalogData(item: {
     item.customDamage !== undefined
       ? item.customDamage
       : extractDamageFromEffect(item.effect);
+  const normalizedQuality = normalizeItemClassification(item.classification);
 
   const built: IItem = {
     id:
@@ -220,7 +326,10 @@ export function buildItemFromCatalogData(item: {
     attackBonus: item.attackBonus,
     ...(parsedDmg ? { customDamage: parsedDmg } : {}),
     ...(parsedAc ? { customArmorClass: parsedAc } : {}),
-    ...(item.classification ? { classification: item.classification } : {}),
+    ...(normalizedQuality ? { classification: normalizedQuality } : {}),
+    ...(item.capacity !== undefined && item.capacity !== null
+      ? { capacity: Number(item.capacity) }
+      : {}),
     equipped: false,
   };
 

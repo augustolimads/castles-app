@@ -109,6 +109,7 @@ export function itemEntityToStoreItem(entity: ItemEntity): StoreItem {
     isModified: entity.isModified,
     scope: entity.scope,
     shortDescription: entity.shortDescription,
+    ...(entity.classification ? { classification: entity.classification } : {}),
   };
 }
 

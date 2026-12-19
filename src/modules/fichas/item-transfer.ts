@@ -7,6 +7,7 @@ import {
 } from "@/modules/containers/use-containers";
 import {
   buildItemFromCatalogData,
+  calculateEncumbranceBreakdown,
   calculateInventoryEncumbranceTotal,
   inferEquipSlot,
   normalizeInventoryForSheet,
@@ -40,6 +41,7 @@ function itemsMatchForStacking(a: IItem, b: IItem): boolean {
     (a.customDamage || "") === (b.customDamage || "") &&
     (a.customArmorClass ?? null) === (b.customArmorClass ?? null) &&
     (a.classification ?? null) === (b.classification ?? null) &&
+    (a.capacity ?? null) === (b.capacity ?? null) &&
     (a.icon || "") === (b.icon || "")
   );
 }
@@ -56,7 +58,8 @@ function containerItemsMatchForStacking(
     (a.attackBonus ?? null) === (b.attackBonus ?? null) &&
     (a.customDamage || "") === (b.customDamage || "") &&
     (a.customArmorClass ?? null) === (b.customArmorClass ?? null) &&
-    (a.classification ?? null) === (b.classification ?? null)
+    (a.classification ?? null) === (b.classification ?? null) &&
+    (a.capacity ?? null) === (b.capacity ?? null)
   );
 }
 
@@ -82,6 +85,7 @@ export function convertSheetItemToContainerItem(
     customDamage: item.customDamage,
     customArmorClass: item.customArmorClass,
     classification: item.classification,
+    capacity: item.capacity,
     equipSlot,
   };
 }
@@ -104,6 +108,7 @@ export function convertContainerItemToSheetItem(
     customDamage: item.customDamage,
     customArmorClass: item.customArmorClass,
     classification: item.classification,
+    capacity: item.capacity,
     equipSlot: item.equipSlot,
   });
 }
@@ -262,11 +267,14 @@ function removeQuantityFromActiveSheet(
       nextInv,
       activeChar.treasure,
     );
+    const nextBreakdown = calculateEncumbranceBreakdown(activeChar, nextItems);
     const updatedChar = {
       ...activeChar,
       encumbrance: {
         ...activeChar.encumbrance,
         total: nextEncTotal,
+        rating: nextBreakdown.rating,
+        enc3x: nextBreakdown.enc3x,
       },
     };
     useCharacterStore.getState().updateCharacter({
@@ -279,6 +287,10 @@ function removeQuantityFromActiveSheet(
       ...stored.inventory,
       items: nextItems,
     };
+    const nextBreakdown = calculateEncumbranceBreakdown(
+      stored.character,
+      nextItems,
+    );
     const nextChar = {
       ...stored.character,
       encumbrance: {
@@ -287,6 +299,8 @@ function removeQuantityFromActiveSheet(
           nextInv,
           stored.character.treasure,
         ),
+        rating: nextBreakdown.rating,
+        enc3x: nextBreakdown.enc3x,
       },
     };
     saveCharacterToStorage(nextChar, stored.spells, nextInv);

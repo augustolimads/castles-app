@@ -35,6 +35,7 @@ import { useConfig } from "@/hooks/use-config";
 import { formatNumber } from "@/lib/utils";
 import { useAuth } from "@/modules/auth/use-auth";
 import { createMonsterSheetFromCompendium } from "@/modules/fichas/monster-factory";
+import { ItemQualityBadge } from "@/modules/fichas/ui/shared/item-quality-visuals";
 import { TaleSpireMiniThumbnail } from "@/modules/fichas/ui/shared/talespire-mini-thumbnail";
 import {
   getActiveMiniBoardAssetId,
@@ -408,7 +409,10 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
           {entry.category === "itens" && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">Detalhes do Item</CardTitle>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <span>Detalhes do Item</span>
+                  <ItemQualityBadge classification={entry.classification} />
+                </CardTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                 <div>

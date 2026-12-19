@@ -6,6 +6,7 @@ import {
   persist,
   type StateStorage,
 } from "zustand/middleware";
+import { normalizeItemClassification } from "@/modules/fichas/item-quality";
 import {
   type AbilityEntity,
   type ClassEntity,
@@ -246,7 +247,10 @@ function buildLocalEntity(
   switch (category) {
     case "regras":
       return { ...base, category: "regras" } satisfies RuleEntity;
-    case "itens":
+    case "itens": {
+      const normalizedClassification = normalizeItemClassification(
+        typeof raw.classification === "string" ? raw.classification : undefined,
+      );
       return {
         ...base,
         category: "itens",
@@ -254,7 +258,11 @@ function buildLocalEntity(
         effect: String(raw.effect ?? ""),
         gold: toNumber(raw.gold, 0),
         ev: toNullableNumber(raw.ev),
+        ...(normalizedClassification
+          ? { classification: normalizedClassification }
+          : {}),
       } satisfies ItemEntity;
+    }
     case "feitiços": {
       const classes = normalizeSpellClasses(
         raw.classes,

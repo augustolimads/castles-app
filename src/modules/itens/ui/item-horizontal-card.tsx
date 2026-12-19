@@ -4,6 +4,13 @@ import { useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import { getItemQualityCardVisuals } from "@/modules/fichas/item-quality";
+import type { ItemClassification } from "@/modules/fichas/types";
+import {
+  ItemQualityBadge,
+  ItemQualityThumbnail,
+} from "@/modules/fichas/ui/shared/item-quality-visuals";
 import {
   applyPriceMultiplier,
   formatGoldAmount,
@@ -25,6 +32,7 @@ type ItemHorizontalCardProps = {
     image: string;
     thumbnail?: string;
     isModified?: boolean;
+    classification?: ItemClassification;
   };
 };
 
@@ -49,22 +57,38 @@ export function ItemHorizontalCard({ item }: ItemHorizontalCardProps) {
       ? item.thumbnail
       : `/icons/${item.icon || "torch"}.webp`;
 
+  const qualityCard = getItemQualityCardVisuals(item.classification);
+
   return (
-    <Card className="p-2">
+    <Card
+      style={qualityCard.style}
+      className={cn("p-2", qualityCard.className)}
+    >
       <div className="gap-4 flex flex-row">
-        <div className="rounded-lg">
-          <Image
-            src={imageSrc}
-            alt={item.name}
-            width={60}
-            height={60}
-            className="rounded-lg object-cover h-[60px] w-[60px]"
-          />
+        <div className="rounded-lg shrink-0">
+          {qualityCard.hasQuality ? (
+            <ItemQualityThumbnail
+              src={imageSrc}
+              alt={item.name}
+              classification={item.classification}
+              size="lg"
+              className="h-[60px] w-[60px]"
+            />
+          ) : (
+            <Image
+              src={imageSrc}
+              alt={item.name}
+              width={60}
+              height={60}
+              className="rounded-lg object-cover h-[60px] w-[60px]"
+            />
+          )}
         </div>
         <div className="pt-0 flex flex-col gap-2 flex-1">
           <div className="flex justify-between items-start gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <h3 className="md:text-lg font-extrabold">{item.name}</h3>
+              <ItemQualityBadge classification={item.classification} />
               {item.isModified && (
                 <Badge variant="outline" className="text-[10px]">
                   (modificado)

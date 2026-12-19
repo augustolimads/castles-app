@@ -15,6 +15,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  fromQualitySelectValue,
+  getItemQualityMeta,
+  ITEM_QUALITY_OPTIONS,
+  normalizeItemClassification,
+  toQualitySelectValue,
+} from "@/modules/fichas/item-quality";
+import type { ItemClassification } from "@/modules/fichas/types";
 import type { TaleSpireMiniData } from "@/modules/talespire";
 import { TaleSpireMiniField } from "@/modules/talespire/ui/talespire-mini-field";
 import {
@@ -118,6 +126,13 @@ export function CompendiumForm({
     initialValue?.category === "itens" && initialValue.ev !== null
       ? String(initialValue.ev)
       : "",
+  );
+  const [itemClassification, setItemClassification] = useState<
+    ItemClassification | undefined
+  >(
+    initialValue?.category === "itens"
+      ? normalizeItemClassification(initialValue.classification)
+      : undefined,
   );
 
   // Feitiço (suporta múltiplas classes/níveis)
@@ -394,6 +409,7 @@ export function CompendiumForm({
           effect: itemEffect.trim(),
           gold: Number(itemGold) || 0,
           ev: itemEv.trim() === "" ? null : Number(itemEv) || 0,
+          ...(itemClassification ? { classification: itemClassification } : {}),
         };
         break;
       case "feitiços": {
@@ -677,6 +693,45 @@ export function CompendiumForm({
                 placeholder="ex: dano 1d8, +4 CA"
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5 max-w-sm">
+            <Label htmlFor="item-quality">
+              Qualidade / Material (opcional)
+            </Label>
+            <Select
+              value={toQualitySelectValue(itemClassification)}
+              onValueChange={(value) =>
+                setItemClassification(fromQualitySelectValue(value))
+              }
+            >
+              <SelectTrigger id="item-quality">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="comum">
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full border border-border bg-muted" />
+                    Comum (padrão)
+                  </span>
+                </SelectItem>
+                {ITEM_QUALITY_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full shrink-0 ${option.swatchClass}`}
+                      />
+                      {option.label}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {getItemQualityMeta(itemClassification) && (
+              <p className="text-[11px] text-muted-foreground">
+                {getItemQualityMeta(itemClassification)?.ruleHint}
+              </p>
+            )}
           </div>
         </div>
       )}

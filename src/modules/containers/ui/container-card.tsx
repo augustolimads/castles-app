@@ -122,6 +122,7 @@ export function ContainerCard({
             (extractACFromEffect(selectedContainerItem.effect) || undefined),
           classification: selectedContainerItem.classification,
           equipSlot: selectedContainerItem.equipSlot,
+          capacity: selectedContainerItem.capacity,
           equipped: false,
         },
       }
@@ -143,6 +144,7 @@ export function ContainerCard({
       customArmorClass: updated.customArmorClass,
       classification: updated.classification,
       equipSlot: updated.equipSlot,
+      capacity: updated.capacity,
     });
   };
 

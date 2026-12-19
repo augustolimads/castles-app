@@ -1,3 +1,4 @@
+import type { ItemClassification } from "@/modules/fichas/types";
 import type { TaleSpireMiniData } from "@/modules/talespire/types";
 
 export const COMPENDIUM_CATEGORIES = [
@@ -112,6 +113,7 @@ export interface ItemEntity extends BaseCompendiumEntity {
   effect: string;
   gold: number;
   ev: number | null;
+  classification?: ItemClassification;
 }
 
 export interface SpellClassLevel {

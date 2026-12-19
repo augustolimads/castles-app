@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { v4 } from "uuid";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import type { Item } from "@/modules/itens/use-items";
 import { useItems } from "@/modules/itens/use-items";
 import { handleInputChange } from "../../appChanges";
@@ -17,6 +18,7 @@ import {
   extractDamageFromEffect,
   resolveSheetEntryIcon,
 } from "../../item-icon";
+import { getItemQualityCardVisuals } from "../../item-quality";
 import { saveCharacter, useCharacterStore } from "../../stores/character";
 import {
   setDeleteEquipments,
@@ -393,6 +395,9 @@ function Combat() {
           ) : (
             equippedEquipments.map((entry) => {
               const iconSrc = resolveSheetEntryIcon(entry, items, "equipment");
+              const qualityCard = getItemQualityCardVisuals(
+                entry.classification,
+              );
               return (
                 <div key={entry.id} className="flex items-center gap-1.5">
                   <button
@@ -417,7 +422,11 @@ function Combat() {
                     title={
                       entry.name || "Clique para ver detalhes ou desequipar"
                     }
-                    className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
+                    style={qualityCard.style}
+                    className={cn(
+                      "flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer",
+                      qualityCard.className,
+                    )}
                   >
                     <ItemQualityThumbnail
                       src={iconSrc}
@@ -460,6 +469,9 @@ function Combat() {
           ) : (
             equippedWeapons.map((entry) => {
               const iconSrc = resolveSheetEntryIcon(entry, items, "weapon");
+              const qualityCard = getItemQualityCardVisuals(
+                entry.classification,
+              );
               const baStr =
                 entry.attackBonus !== undefined && entry.attackBonus !== null
                   ? String(entry.attackBonus)
@@ -484,7 +496,13 @@ function Combat() {
                     <GripVertical size={14} />
                   </button>
 
-                  <div className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition">
+                  <div
+                    style={qualityCard.style}
+                    className={cn(
+                      "flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition",
+                      qualityCard.className,
+                    )}
+                  >
                     <button
                       type="button"
                       onClick={() => setDetailTarget({ kind: "item", entry })}

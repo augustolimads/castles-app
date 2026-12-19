@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import type { ServerAuthUser } from "@/lib/firebase/server-auth";
+import { normalizeItemClassification } from "@/modules/fichas/item-quality";
 import type { TaleSpireMiniData } from "@/modules/talespire/types";
 import {
   type MonsterImportItem,
@@ -172,7 +173,10 @@ export function sanitizeEntityDocument(
   switch (category) {
     case "regras":
       return { ...base, category: "regras" } satisfies RuleEntity;
-    case "itens":
+    case "itens": {
+      const normalizedClassification = normalizeItemClassification(
+        typeof raw.classification === "string" ? raw.classification : undefined,
+      );
       return {
         ...base,
         category: "itens",
@@ -180,7 +184,11 @@ export function sanitizeEntityDocument(
         effect: String(raw.effect ?? ""),
         gold: toNumber(raw.gold, 0),
         ev: toNullableNumber(raw.ev),
+        ...(normalizedClassification
+          ? { classification: normalizedClassification }
+          : {}),
       } satisfies ItemEntity;
+    }
     case "feitiços": {
       const classes = normalizeSpellClasses(
         raw.classes,

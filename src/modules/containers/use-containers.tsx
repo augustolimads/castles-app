@@ -15,6 +15,7 @@ export interface ContainerItem extends Item {
   customArmorClass?: number;
   equipSlot?: CombatEquipSlot;
   classification?: ItemClassification;
+  capacity?: number;
 }
 
 export interface Container {
