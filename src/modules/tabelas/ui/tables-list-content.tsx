@@ -13,6 +13,7 @@ import {
   Table2,
   Tag,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import Image from "next/image";
@@ -73,6 +74,7 @@ import {
   type RollTable,
   type RollTableSort,
 } from "../domain/types";
+import { ImportTablesModal } from "./import-tables-modal";
 
 export function TablesListContent() {
   const searchParams = useSearchParams();
@@ -87,6 +89,7 @@ export function TablesListContent() {
 
   const [mounted, setMounted] = useState(false);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [quickRollResult, setQuickRollResult] =
     useState<DrawnTableResult | null>(null);
   const enableTaleSpireSymbiote = useConfig(
@@ -348,6 +351,16 @@ export function TablesListContent() {
                   {activeFilterCount}
                 </Badge>
               )}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsImportOpen(true)}
+              className="cursor-pointer"
+              title="Importar tabelas em lote via JSON"
+            >
+              <Upload className="mr-2 h-4 w-4" />
+              <span className="hidden sm:inline">Importar JSON</span>
             </Button>
             <Button
               type="button"
@@ -862,6 +875,8 @@ export function TablesListContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ImportTablesModal open={isImportOpen} onOpenChange={setIsImportOpen} />
     </div>
   );
 }

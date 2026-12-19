@@ -4,10 +4,15 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { syncedStorage } from "@/lib/sync/zustand-synced-storage";
 import {
+  normalizeTableLookupKey,
+  type RollTableImportItem,
+} from "../domain/table-import";
+import {
   generateRollTableId,
   generateRollTableRowId,
   type RollTable,
   type RollTableInput,
+  type RollTableRow,
 } from "../domain/types";
 
 const STORAGE_KEY = "roll-tables-data";
@@ -78,12 +83,20 @@ function buildDefaultTables(): RollTable[] {
   ];
 }
 
+export interface ImportTablesBatchResult {
+  createdCount: number;
+  updatedCount: number;
+  totalProcessed: number;
+  unresolvedLinks: number;
+}
+
 interface RollTablesState {
   tables: Record<string, RollTable>;
   initialized: boolean;
 
   createTable: (input: RollTableInput) => RollTable;
   updateTable: (id: string, input: RollTableInput) => RollTable | null;
+  importTablesBatch: (items: RollTableImportItem[]) => ImportTablesBatchResult;
   duplicateTable: (id: string) => RollTable | null;
   deleteTable: (id: string) => void;
   markRowsDrawn: (id: string, rowIds: string[], drawn?: boolean) => void;
@@ -160,6 +173,115 @@ export const useRollTablesStore = create<RollTablesState>()(
         }));
 
         return updated;
+      },
+
+      importTablesBatch: (items) => {
+        const currentTables = get().tables;
+        const nextTables: Record<string, RollTable> = { ...currentTables };
+        const nameKeyToId = new Map<string, string>();
+
+        for (const existing of Object.values(currentTables)) {
+          const key = normalizeTableLookupKey(existing.name);
+          if (key) nameKeyToId.set(key, existing.id);
+        }
+
+        const now = new Date().toISOString();
+        const createdIds = new Set<string>();
+        const updatedIds = new Set<string>();
+
+        // Passo 1: determina IDs finais (upsert por id ou nome normalizado) para permitir vínculos entre tabelas do mesmo lote
+        const resolvedItems = items.map((item) => {
+          const nameKey = normalizeTableLookupKey(item.name);
+          const matchedById = item.id ? nextTables[item.id] : undefined;
+          const matchedIdByName = nameKey
+            ? nameKeyToId.get(nameKey)
+            : undefined;
+          const existing =
+            matchedById ??
+            (matchedIdByName ? nextTables[matchedIdByName] : undefined);
+
+          const finalId =
+            existing?.id ??
+            (item.id && !nextTables[item.id] ? item.id : generateRollTableId());
+
+          if (existing && !createdIds.has(finalId)) {
+            updatedIds.add(finalId);
+          } else {
+            createdIds.add(finalId);
+          }
+
+          if (nameKey) {
+            nameKeyToId.set(nameKey, finalId);
+          }
+
+          return { item, finalId, existing };
+        });
+
+        // Passo 2: monta as linhas resolvendo targetTableName / targetTableId
+        let unresolvedLinks = 0;
+
+        for (const { item, finalId, existing } of resolvedItems) {
+          const rows: RollTableRow[] = item.rows.map((row) => {
+            const { targetTableName, ...baseRow } = row;
+            let resolvedTargetId = baseRow.targetTableId;
+
+            if (baseRow.type === "table") {
+              if (resolvedTargetId && !nextTables[resolvedTargetId]) {
+                // Verifica se o ID informado pertence a algum item deste lote
+                const inBatch = resolvedItems.find(
+                  (entry) => entry.finalId === resolvedTargetId,
+                );
+                if (!inBatch) {
+                  resolvedTargetId = undefined;
+                }
+              }
+
+              if (!resolvedTargetId && targetTableName) {
+                const targetKey = normalizeTableLookupKey(targetTableName);
+                resolvedTargetId = targetKey
+                  ? nameKeyToId.get(targetKey)
+                  : undefined;
+              }
+
+              if (!resolvedTargetId) {
+                unresolvedLinks += 1;
+              }
+            }
+
+            return {
+              ...baseRow,
+              id: baseRow.id || generateRollTableRowId(),
+              ...(resolvedTargetId ? { targetTableId: resolvedTargetId } : {}),
+            };
+          });
+
+          nextTables[finalId] = {
+            id: finalId,
+            name: item.name.trim() || existing?.name || "Nova Tabela",
+            description: item.description.trim(),
+            thumbnail: item.thumbnail.trim(),
+            tags: Array.from(
+              new Set(
+                item.tags.map((t) => t.trim().toLowerCase()).filter(Boolean),
+              ),
+            ),
+            formula: item.formula.trim() || "1d6",
+            drawWithReplacement: item.drawWithReplacement,
+            displayRollToLog: item.displayRollToLog,
+            rows,
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now,
+          };
+        }
+
+        set({ tables: nextTables });
+
+        return {
+          createdCount: createdIds.size,
+          updatedCount: updatedIds.size,
+          totalProcessed: items.length,
+          unresolvedLinks,
+        };
       },
 
       duplicateTable: (id) => {
