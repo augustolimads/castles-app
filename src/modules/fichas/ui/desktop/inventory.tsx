@@ -5,7 +5,9 @@ import {
   ChevronDown,
   ChevronRight,
   Coins,
+  Flame,
   GripVertical,
+  Minus,
   Plus,
   Search,
   Shield,
@@ -30,7 +32,9 @@ import {
   calculateEncumbranceBreakdown,
   calculateInventoryEncumbranceTotal,
   calculateTreasureTotalInGold,
+  decrementItemUses,
   formatGoldSummary,
+  getItemUsesState,
   inferEquipSlot,
 } from "../../inventory-utils";
 import { resolveSheetEntryIcon } from "../../item-icon";
@@ -68,6 +72,60 @@ function formatAc(raw: number | undefined): string {
   return String(raw);
 }
 
+function EquippedUsesControl({
+  item,
+  onUse,
+}: {
+  item: IItem;
+  onUse: (itemId: string) => void;
+}) {
+  const uses = getItemUsesState(item);
+  if (!uses) return null;
+
+  const isDepleted = uses.current <= 0;
+  const isLow = !isDepleted && uses.current / uses.max <= 0.25;
+
+  return (
+    <div className="inline-flex items-center gap-1 shrink-0">
+      <Badge
+        variant="outline"
+        title={
+          isDepleted
+            ? "Esgotado — abra o item para recarregar"
+            : `${uses.current} de ${uses.max} usos restantes`
+        }
+        className={cn(
+          "text-[11px] font-semibold tabular-nums px-1.5 h-6",
+          isDepleted
+            ? "border-destructive/50 bg-destructive/15 text-destructive"
+            : isLow
+              ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+              : "border-border bg-muted/50 text-foreground",
+        )}
+      >
+        {uses.current}/{uses.max}
+      </Badge>
+      <button
+        type="button"
+        disabled={isDepleted}
+        onClick={(event) => {
+          event.stopPropagation();
+          onUse(item.id);
+        }}
+        title={
+          isDepleted
+            ? "Sem usos restantes (abra o item para aumentar)"
+            : `Usar 1 (${item.name || "item"})`
+        }
+        aria-label={`Reduzir usos de ${item.name || "item"}`}
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-background hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-background disabled:hover:text-foreground disabled:hover:border-border"
+      >
+        <Minus className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
+
 function Inventory() {
   const character = useCharacterStore();
   const updateCharacter = useCharacterStore((state) => state.updateCharacter);
@@ -98,6 +156,14 @@ function Inventory() {
     () =>
       inventory.items.filter(
         (entry) => entry.equipped && inferEquipSlot(entry) === "equipment",
+      ),
+    [inventory.items],
+  );
+
+  const equippedConsumables = useMemo(
+    () =>
+      inventory.items.filter(
+        (entry) => entry.equipped && inferEquipSlot(entry) === "consumable",
       ),
     [inventory.items],
   );
@@ -223,13 +289,28 @@ function Inventory() {
     updateEncumbraceRating();
     saveCharacter();
 
+    const slot = inferEquipSlot(updated);
     const sectionLabel =
-      inferEquipSlot(updated) === "weapon" ? "Armas" : "Equipamentos";
+      slot === "weapon"
+        ? "Armas"
+        : slot === "consumable"
+          ? "Consumíveis"
+          : "Equipamentos";
     toast.success(
       updated.equipped
         ? `"${updated.name || "Item"}" equipado em ${sectionLabel}.`
         : `"${updated.name || "Item"}" desequipado.`,
     );
+  }
+
+  function handleConsumeUse(itemId: string) {
+    handleInputChange();
+    const current = useInventoryStore.getState().items;
+    const nextItems = current.map((entry) =>
+      entry.id === itemId ? decrementItemUses(entry) : entry,
+    );
+    updateInventory({ items: nextItems });
+    saveCharacter();
   }
 
   function deleteItem(id: string) {
@@ -289,7 +370,10 @@ function Inventory() {
     setDraggedItemId(null);
   }
 
-  const equippedCount = equippedWeapons.length + equippedEquipments.length;
+  const equippedCount =
+    equippedWeapons.length +
+    equippedEquipments.length +
+    equippedConsumables.length;
   const isFiltered = bagSearch.trim().length > 0 || bagFilter !== "all";
 
   return (
@@ -319,13 +403,23 @@ function Inventory() {
             </Badge>
           </div>
           <div className="flex items-center gap-2 text-[11px] text-muted-foreground shrink-0">
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1" title="Armas">
               <Swords className="h-3 w-3 text-primary" />
               {equippedWeapons.length}
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span
+              className="inline-flex items-center gap-1"
+              title="Equipamentos"
+            >
               <Shield className="h-3 w-3 text-primary" />
               {equippedEquipments.length}
+            </span>
+            <span
+              className="inline-flex items-center gap-1"
+              title="Consumíveis"
+            >
+              <Flame className="h-3 w-3 text-primary" />
+              {equippedConsumables.length}
             </span>
           </div>
         </button>
@@ -413,6 +507,11 @@ function Inventory() {
                               />
                             </div>
                           </button>
+
+                          <EquippedUsesControl
+                            item={entry}
+                            onUse={handleConsumeUse}
+                          />
 
                           <button
                             type="button"
@@ -518,32 +617,38 @@ function Inventory() {
                           <GripVertical size={13} />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDetailTarget({ kind: "item", entry })
-                          }
-                          title={
-                            entry.name ||
-                            "Clique para ver detalhes ou desequipar"
-                          }
-                          className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition cursor-pointer"
-                        >
-                          <ItemQualityThumbnail
-                            src={iconSrc}
-                            alt={entry.name || "Equipamento"}
-                            classification={entry.classification}
-                          />
-                          <div className="flex-1 min-w-0 flex items-center gap-1">
-                            <span className="truncate text-xs sm:text-sm font-medium">
-                              {entry.name || "Sem nome"}
-                            </span>
-                            <ItemQualityBadge
+                        <div className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDetailTarget({ kind: "item", entry })
+                            }
+                            title={
+                              entry.name ||
+                              "Clique para ver detalhes ou desequipar"
+                            }
+                            className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                          >
+                            <ItemQualityThumbnail
+                              src={iconSrc}
+                              alt={entry.name || "Equipamento"}
                               classification={entry.classification}
                             />
-                          </div>
+                            <div className="flex-1 min-w-0 flex items-center gap-1">
+                              <span className="truncate text-xs sm:text-sm font-medium">
+                                {entry.name || "Sem nome"}
+                              </span>
+                              <ItemQualityBadge
+                                classification={entry.classification}
+                              />
+                            </div>
+                          </button>
 
                           <div className="flex items-center gap-1 shrink-0">
+                            <EquippedUsesControl
+                              item={entry}
+                              onUse={handleConsumeUse}
+                            />
                             {hasCapacity && (
                               <Badge
                                 variant="outline"
@@ -565,7 +670,109 @@ function Inventory() {
                                 </Badge>
                               )}
                           </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Subseção Consumíveis (munições, cargas mágicas, tochas, poções) */}
+            <div className="xl:col-span-2 rounded-lg border bg-card/80 p-2 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-1.5">
+                  <Flame className="h-3.5 w-3.5 text-primary" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/90">
+                    Consumíveis
+                  </h3>
+                </div>
+                {equippedConsumables.length > 0 && (
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
+                    Usos
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto p-1 -m-1">
+                {equippedConsumables.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground text-center py-3 px-2">
+                    Nenhum consumível equipado (munições, cargas, tochas). Abra
+                    um item em <strong>Itens</strong>, defina{" "}
+                    <strong>Usos máximos</strong> e clique em{" "}
+                    <strong>Equipar</strong>.
+                  </p>
+                ) : (
+                  equippedConsumables.map((entry) => {
+                    const iconSrc = resolveSheetEntryIcon(
+                      entry,
+                      items,
+                      "consumable",
+                    );
+                    const uses = getItemUsesState(entry);
+                    const isDepleted = uses ? uses.current <= 0 : false;
+
+                    return (
+                      <div key={entry.id} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="Mover consumível"
+                          draggable
+                          onDragStart={() => handleItemDragStart(entry.id)}
+                          onDragOver={(event) => event.preventDefault()}
+                          onDrop={(event) => {
+                            event.preventDefault();
+                            handleItemDrop(entry.id);
+                          }}
+                          onDragEnd={handleItemDragEnd}
+                          className="w-4 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground"
+                        >
+                          <GripVertical size={13} />
                         </button>
+
+                        <div
+                          className={cn(
+                            "flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition",
+                            isDepleted && "opacity-75",
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDetailTarget({ kind: "item", entry })
+                            }
+                            title={
+                              entry.name ||
+                              "Clique para ver detalhes ou recarregar usos"
+                            }
+                            className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                          >
+                            <ItemQualityThumbnail
+                              src={iconSrc}
+                              alt={entry.name || "Consumível"}
+                              classification={entry.classification}
+                            />
+                            <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  "truncate text-xs sm:text-sm font-medium",
+                                  isDepleted &&
+                                    "line-through text-muted-foreground",
+                                )}
+                              >
+                                {entry.name || "Sem nome"}
+                              </span>
+                              <ItemQualityBadge
+                                classification={entry.classification}
+                              />
+                            </div>
+                          </button>
+
+                          <EquippedUsesControl
+                            item={entry}
+                            onUse={handleConsumeUse}
+                          />
+                        </div>
                       </div>
                     );
                   })

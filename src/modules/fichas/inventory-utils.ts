@@ -10,15 +10,73 @@ import type {
 } from "./types";
 
 const WEAPON_ITEM_TYPES = new Set(["arma", "distancia"]);
+const CONSUMABLE_ITEM_TYPES = new Set([
+  "municao",
+  "munição",
+  "provisoes",
+  "provisões",
+  "consumivel",
+  "consumível",
+]);
+
+export function hasTrackedUses(item: Pick<IItem, "usesMax">): boolean {
+  return (
+    item.usesMax !== undefined &&
+    item.usesMax !== null &&
+    Number.isFinite(Number(item.usesMax)) &&
+    Number(item.usesMax) > 0
+  );
+}
+
+export function getItemUsesState(
+  item: Pick<IItem, "usesCurrent" | "usesMax">,
+): { current: number; max: number } | null {
+  if (!hasTrackedUses(item)) return null;
+  const max = Math.max(1, Math.floor(Number(item.usesMax)));
+  const rawCurrent =
+    item.usesCurrent !== undefined &&
+    item.usesCurrent !== null &&
+    Number.isFinite(Number(item.usesCurrent))
+      ? Math.floor(Number(item.usesCurrent))
+      : max;
+  const current = Math.max(0, Math.min(max, rawCurrent));
+  return { current, max };
+}
+
+export function decrementItemUses(item: IItem): IItem {
+  const state = getItemUsesState(item);
+  if (!state || state.current <= 0) return item;
+  return {
+    ...item,
+    usesMax: state.max,
+    usesCurrent: state.current - 1,
+  };
+}
 
 export function inferEquipSlot(
-  item: Pick<IItem, "itemType" | "customDamage" | "attackBonus" | "equipSlot">,
+  item: Pick<
+    IItem,
+    | "itemType"
+    | "customDamage"
+    | "attackBonus"
+    | "customArmorClass"
+    | "usesMax"
+    | "equipSlot"
+  >,
 ): CombatEquipSlot {
-  if (item.equipSlot === "weapon" || item.equipSlot === "equipment") {
+  if (
+    item.equipSlot === "weapon" ||
+    item.equipSlot === "equipment" ||
+    item.equipSlot === "consumable"
+  ) {
     return item.equipSlot;
   }
 
   const normalizedType = item.itemType?.trim().toLowerCase() ?? "";
+  if (CONSUMABLE_ITEM_TYPES.has(normalizedType)) {
+    return "consumable";
+  }
+
   if (WEAPON_ITEM_TYPES.has(normalizedType)) {
     return "weapon";
   }
@@ -28,6 +86,13 @@ export function inferEquipSlot(
     (item.attackBonus !== undefined && item.attackBonus !== null)
   ) {
     return "weapon";
+  }
+
+  if (
+    hasTrackedUses(item) &&
+    (item.customArmorClass === undefined || item.customArmorClass === null)
+  ) {
+    return "consumable";
   }
 
   return "equipment";
@@ -300,6 +365,8 @@ export function buildItemFromCatalogData(item: {
   classification?: ItemClassification;
   equipSlot?: CombatEquipSlot;
   capacity?: number;
+  usesCurrent?: number;
+  usesMax?: number;
 }): IItem {
   const parsedAc =
     item.customArmorClass !== undefined
@@ -329,6 +396,15 @@ export function buildItemFromCatalogData(item: {
     ...(normalizedQuality ? { classification: normalizedQuality } : {}),
     ...(item.capacity !== undefined && item.capacity !== null
       ? { capacity: Number(item.capacity) }
+      : {}),
+    ...(item.usesMax !== undefined && item.usesMax !== null
+      ? {
+          usesMax: Math.max(0, Math.floor(Number(item.usesMax))),
+          usesCurrent:
+            item.usesCurrent !== undefined && item.usesCurrent !== null
+              ? Math.max(0, Math.floor(Number(item.usesCurrent)))
+              : Math.max(0, Math.floor(Number(item.usesMax))),
+        }
       : {}),
     equipped: false,
   };

@@ -6,11 +6,12 @@ import {
 } from "@/modules/compendium-v2/domain/types";
 import type { Item as CatalogItem } from "@/modules/itens/use-items";
 
-export type SheetEntryKind = "equipment" | "weapon" | "item";
+export type SheetEntryKind = "equipment" | "weapon" | "consumable" | "item";
 
 const FALLBACK_ICONS: Record<SheetEntryKind, string> = {
   equipment: "/icons/armor.svg",
   weapon: "/icons/weapon.svg",
+  consumable: "/icons/torch.webp",
   item: "/icons/torch.webp",
 };
 

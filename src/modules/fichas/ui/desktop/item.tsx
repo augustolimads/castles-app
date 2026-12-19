@@ -3,6 +3,7 @@
 import { GripVertical, Hand } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { getItemUsesState } from "../../inventory-utils";
 import type { IItem } from "../../types";
 import {
   ItemQualityBadge,
@@ -29,6 +30,7 @@ function Item({
   disableDrag = false,
 }: ItemProps) {
   const isEquipped = Boolean(data.equipped);
+  const uses = getItemUsesState(data);
   const hasCapacity =
     data.capacity !== undefined &&
     data.capacity !== null &&
@@ -82,6 +84,20 @@ function Item({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {uses && (
+            <Badge
+              variant="outline"
+              title="Usos restantes / máximos"
+              className={cn(
+                "text-[10px] px-1.5 py-0 tabular-nums",
+                uses.current <= 0
+                  ? "border-destructive/45 bg-destructive/10 text-destructive"
+                  : "text-muted-foreground",
+              )}
+            >
+              {uses.current}/{uses.max}
+            </Badge>
+          )}
           {hasCapacity && (
             <Badge
               variant="outline"

@@ -16,6 +16,8 @@ export interface ContainerItem extends Item {
   equipSlot?: CombatEquipSlot;
   classification?: ItemClassification;
   capacity?: number;
+  usesCurrent?: number;
+  usesMax?: number;
 }
 
 export interface Container {

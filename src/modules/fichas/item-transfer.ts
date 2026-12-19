@@ -42,6 +42,8 @@ function itemsMatchForStacking(a: IItem, b: IItem): boolean {
     (a.customArmorClass ?? null) === (b.customArmorClass ?? null) &&
     (a.classification ?? null) === (b.classification ?? null) &&
     (a.capacity ?? null) === (b.capacity ?? null) &&
+    (a.usesCurrent ?? null) === (b.usesCurrent ?? null) &&
+    (a.usesMax ?? null) === (b.usesMax ?? null) &&
     (a.icon || "") === (b.icon || "")
   );
 }
@@ -59,7 +61,9 @@ function containerItemsMatchForStacking(
     (a.customDamage || "") === (b.customDamage || "") &&
     (a.customArmorClass ?? null) === (b.customArmorClass ?? null) &&
     (a.classification ?? null) === (b.classification ?? null) &&
-    (a.capacity ?? null) === (b.capacity ?? null)
+    (a.capacity ?? null) === (b.capacity ?? null) &&
+    (a.usesCurrent ?? null) === (b.usesCurrent ?? null) &&
+    (a.usesMax ?? null) === (b.usesMax ?? null)
   );
 }
 
@@ -71,7 +75,13 @@ export function convertSheetItemToContainerItem(
   return {
     id: buildTransferId(),
     name: item.name,
-    type: item.itemType || (equipSlot === "weapon" ? "arma" : "equipamento"),
+    type:
+      item.itemType ||
+      (equipSlot === "weapon"
+        ? "arma"
+        : equipSlot === "consumable"
+          ? "municao"
+          : "equipamento"),
     gold: Number(item.gold ?? 0),
     ev: item.ev ?? 0,
     obs: "",
@@ -86,6 +96,8 @@ export function convertSheetItemToContainerItem(
     customArmorClass: item.customArmorClass,
     classification: item.classification,
     capacity: item.capacity,
+    usesCurrent: item.usesCurrent,
+    usesMax: item.usesMax,
     equipSlot,
   };
 }
@@ -109,6 +121,8 @@ export function convertContainerItemToSheetItem(
     customArmorClass: item.customArmorClass,
     classification: item.classification,
     capacity: item.capacity,
+    usesCurrent: item.usesCurrent,
+    usesMax: item.usesMax,
     equipSlot: item.equipSlot,
   });
 }

@@ -96,7 +96,7 @@ export type ItemClassification =
   | "mitral"
   | "plumadeira";
 
-export type CombatEquipSlot = "equipment" | "weapon";
+export type CombatEquipSlot = "equipment" | "weapon" | "consumable";
 
 export interface IItem {
   id: string;
@@ -114,6 +114,8 @@ export interface IItem {
   equipped?: boolean;
   equipSlot?: CombatEquipSlot;
   capacity?: number;
+  usesCurrent?: number;
+  usesMax?: number;
   gold?: number;
 }
 
@@ -152,6 +154,9 @@ export interface CharacterState {
   ac: {
     head: number;
     main: number;
+    base?: number;
+    bonus?: number;
+    useDexMod?: boolean;
   };
   hp: {
     current: number;
@@ -161,7 +166,11 @@ export interface CharacterState {
   stats: {
     capacity: number;
     speed: string;
+    speedBaseFt?: number;
+    speedBonusFt?: number;
     bth: number;
+    bthBonus?: number;
+    bthOverride?: number | null;
   };
   info: {
     charClass: string;

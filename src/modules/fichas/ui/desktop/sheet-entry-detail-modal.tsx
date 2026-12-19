@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, Hand, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Hand, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { IconPickerButton } from "@/components/icon-picker";
 import { Badge } from "@/components/ui/badge";
@@ -107,6 +107,8 @@ export function SheetEntryDetailModal({
   const [itemDmg, setItemDmg] = useState("");
   const [itemAc, setItemAc] = useState("");
   const [itemCapacity, setItemCapacity] = useState("");
+  const [itemUsesCurrent, setItemUsesCurrent] = useState("");
+  const [itemUsesMax, setItemUsesMax] = useState("");
   const [equipped, setEquipped] = useState(false);
   const [equipSlot, setEquipSlot] = useState<CombatEquipSlot>("equipment");
   const [classification, setClassification] = useState<
@@ -154,6 +156,19 @@ export function SheetEntryDetailModal({
           ? String(target.entry.capacity)
           : "",
       );
+      setItemUsesMax(
+        target.entry.usesMax !== undefined && target.entry.usesMax !== null
+          ? String(target.entry.usesMax)
+          : "",
+      );
+      setItemUsesCurrent(
+        target.entry.usesCurrent !== undefined &&
+          target.entry.usesCurrent !== null
+          ? String(target.entry.usesCurrent)
+          : target.entry.usesMax !== undefined && target.entry.usesMax !== null
+            ? String(target.entry.usesMax)
+            : "",
+      );
       setEquipped(Boolean(target.entry.equipped));
       setEquipSlot(inferEquipSlot(target.entry));
     }
@@ -188,6 +203,25 @@ export function SheetEntryDetailModal({
     }
     const nextEquipped =
       overrideEquipped !== undefined ? overrideEquipped : equipped;
+    const rawUsesMax = parseOptionalNumber(itemUsesMax);
+    const parsedUsesMax =
+      rawUsesMax !== undefined && rawUsesMax > 0
+        ? Math.floor(rawUsesMax)
+        : undefined;
+    const rawUsesCurrent = parseOptionalNumber(itemUsesCurrent);
+    const parsedUsesCurrent =
+      parsedUsesMax !== undefined
+        ? Math.max(
+            0,
+            Math.min(
+              parsedUsesMax,
+              Math.floor(
+                rawUsesCurrent !== undefined ? rawUsesCurrent : parsedUsesMax,
+              ),
+            ),
+          )
+        : undefined;
+
     return {
       ...target.entry,
       name: name.trim(),
@@ -199,6 +233,8 @@ export function SheetEntryDetailModal({
       customDamage: itemDmg.trim() || undefined,
       customArmorClass: parseOptionalNumber(itemAc),
       capacity: parseOptionalNumber(itemCapacity),
+      usesMax: parsedUsesMax,
+      usesCurrent: parsedUsesCurrent,
       classification,
       equipped: allowEquip ? nextEquipped : false,
       equipSlot,
@@ -448,6 +484,9 @@ export function SheetEntryDetailModal({
                         <SelectItem value="weapon">
                           Armas (ataque e dano)
                         </SelectItem>
+                        <SelectItem value="consumable">
+                          Consumíveis (munições, cargas, tochas)
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -602,6 +641,80 @@ export function SheetEntryDetailModal({
                   <p className="text-[11px] text-muted-foreground">
                     Aumenta o limite de carga (EV) do personagem apenas enquanto
                     este item estiver equipado.
+                  </p>
+                </div>
+
+                {/* Usos (munições, cargas mágicas, tochas, etc.) */}
+                <div className="rounded-lg border bg-muted/25 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">
+                      Usos / Cargas (opcional)
+                    </span>
+                    {parseOptionalNumber(itemUsesMax) !== undefined &&
+                      (parseOptionalNumber(itemUsesMax) ?? 0) > 0 &&
+                      (parseOptionalNumber(itemUsesCurrent) ?? 0) <
+                        (parseOptionalNumber(itemUsesMax) ?? 0) && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setItemUsesCurrent(itemUsesMax)}
+                          className="h-6 px-2 text-[11px] gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Recarregar
+                        </Button>
+                      )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label
+                        htmlFor="detail-item-uses-current"
+                        className="text-xs"
+                      >
+                        Usos atuais
+                      </Label>
+                      <Input
+                        id="detail-item-uses-current"
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={itemUsesCurrent}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => setItemUsesCurrent(e.target.value)}
+                        placeholder="-"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="detail-item-uses-max" className="text-xs">
+                        Usos máximos
+                      </Label>
+                      <Input
+                        id="detail-item-uses-max"
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={itemUsesMax}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => {
+                          const nextMax = e.target.value;
+                          setItemUsesMax(nextMax);
+                          if (
+                            !itemUsesCurrent.trim() &&
+                            nextMax.trim() &&
+                            Number(nextMax) > 0
+                          ) {
+                            setItemUsesCurrent(nextMax);
+                          }
+                        }}
+                        placeholder="ex: 20"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Quando equipado com usos máximos preenchido, exibe um
+                    contador com botão &quot;-&quot; para gastar usos na ficha.
                   </p>
                 </div>
               </div>

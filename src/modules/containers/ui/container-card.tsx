@@ -123,6 +123,8 @@ export function ContainerCard({
           classification: selectedContainerItem.classification,
           equipSlot: selectedContainerItem.equipSlot,
           capacity: selectedContainerItem.capacity,
+          usesCurrent: selectedContainerItem.usesCurrent,
+          usesMax: selectedContainerItem.usesMax,
           equipped: false,
         },
       }
@@ -145,6 +147,8 @@ export function ContainerCard({
       classification: updated.classification,
       equipSlot: updated.equipSlot,
       capacity: updated.capacity,
+      usesCurrent: updated.usesCurrent,
+      usesMax: updated.usesMax,
     });
   };
 
