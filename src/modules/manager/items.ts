@@ -5,6 +5,7 @@ import {
   Dices,
   FileSpreadsheet,
   HandCoinsIcon,
+  Home,
   Map as MapIcon,
   ShoppingBasket,
   Table2,
@@ -13,6 +14,12 @@ import {
 } from "lucide-react";
 
 export const items = [
+  {
+    title: "Início",
+    url: "/",
+    icon: Home,
+    isBlocked: false,
+  },
   {
     title: "Gerar Personagem",
     url: "/construtor-aventureiro",

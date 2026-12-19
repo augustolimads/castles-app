@@ -1,10 +1,583 @@
-import { permanentRedirect } from 'next/navigation'
+import {
+  ArrowRight,
+  BookOpen,
+  Castle,
+  Compass,
+  Dices,
+  FileSpreadsheet,
+  HardDrive,
+  Send,
+  Shield,
+  Smartphone,
+  Sparkles,
+  Swords,
+  UserPlus,
+} from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 
-function Home() {
-    permanentRedirect('/construtor-aventureiro')
-  return (
-    <></>
-  )
+interface FeatureItem {
+  title: string;
+  description: string;
+  href: string;
+  iconSrc: string;
+  badge?: string;
 }
 
-export default Home
+const FEATURED_PILLARS: (FeatureItem & { highlights: string[] })[] = [
+  {
+    title: "Construtor de Aventureiros",
+    description:
+      "Crie personagens do 1º nível seguindo o Livro do Jogador em 4 etapas — ou gere um aventureiro completo em um clique.",
+    href: "/construtor-aventureiro",
+    iconSrc: "/new-icons/equipment/head/helm-bassinet-kettle-steel.webp",
+    badge: "Livro do Jogador",
+    highlights: [
+      "3d6 padrão ou 4d6 opcional com troca livre de atributos",
+      "Todas as 7 raças, 13 classes, primários e regras de PV",
+      "Grimório arcano, feitiços inatos de Gnomo e exportação",
+    ],
+  },
+  {
+    title: "Fichas Interativas & Inventário",
+    description:
+      "Gerencie Personagens, NPCs e Monstros com combate integrado, equipamentos equipáveis e transferência de itens.",
+    href: "/fichas",
+    iconSrc: "/new-icons/sundries/scrolls/scroll-bound-gold-brown.webp",
+    badge: "Mesa em tempo real",
+    highlights: [
+      "Equipe armas, armaduras e itens direto no inventário",
+      "Role ataques, dano e testes de atributo em um clique",
+      "Transfira itens entre personagens e containers",
+    ],
+  },
+  {
+    title: "Compendium Completo",
+    description:
+      "Pesquise instantaneamente itens, feitiços, monstros, habilidades, raças, classes, regras e listas personalizadas.",
+    href: "/compendium",
+    iconSrc: "/new-icons/sundries/books/book-embossed-jewel-blue-red.webp",
+    badge: "Catálogo & Custom",
+    highlights: [
+      "Busca rápida por nome, tag, categoria e filtro de escudo",
+      "Monstros prontos para virar ficha editável de combate",
+      "Catálogo global combinável com criações próprias",
+    ],
+  },
+];
+
+const PLAYER_FEATURES: FeatureItem[] = [
+  {
+    title: "Gerar Personagem",
+    description:
+      "Fluxo guiado com cálculos automáticos de CA, movimento, BBA, sobrecarga, idiomas, magias e saída em Markdown.",
+    href: "/construtor-aventureiro",
+    iconSrc: "/new-icons/equipment/head/helm-bassinet-kettle-steel.webp",
+  },
+  {
+    title: "Fichas de Personagens",
+    description:
+      "Organize fichas em grupos, fixe atalhos flutuantes, controle PV/CA/velocidade, feitiços, habilidades e notas.",
+    href: "/fichas",
+    iconSrc: "/new-icons/sundries/scrolls/scroll-bound-gold-brown.webp",
+  },
+  {
+    title: "Loja de Itens & Equipamentos",
+    description:
+      "Monte carrinhos vinculados à ficha do personagem: desconta automaticamente o ouro (PO) e envia tudo ao inventário.",
+    href: "/itens",
+    iconSrc: "/new-icons/weapons/swords/sword-hooked-engraved.webp",
+  },
+  {
+    title: "Containers & Bagagens",
+    description:
+      "Gerencie mochilas, carroças e baús do grupo com EV, capacidade, valor em PO, drag-and-drop e transferência para fichas.",
+    href: "/containers",
+    iconSrc: "/new-icons/containers/bags/pack-engraved-leather-blue.webp",
+  },
+  {
+    title: "Rolador de Dados",
+    description:
+      "Role fórmulas como 3d6, 1d20+5 ou 4d6kh3 com histórico persistente e botão flutuante acessível de qualquer tela.",
+    href: "/rolagens",
+    iconSrc: "/new-icons/sundries/gaming/dice-runed-tan.webp",
+  },
+];
+
+const KEEPER_FEATURES: FeatureItem[] = [
+  {
+    title: "Escudo do Mestre",
+    description:
+      "Acesso rápido a regras, listas e referências marcadas para consulta instantânea durante a aventura.",
+    href: "/escudo-do-mestre",
+    iconSrc: "/new-icons/equipment/shield/heater-embossed-gold.webp",
+  },
+  {
+    title: "Tempo & Calendário",
+    description:
+      "Controle horas, turnos de exploração (tochas, lanternas, descanso e monstros errantes) e calendários customizáveis com notas.",
+    href: "/tempo",
+    iconSrc: "/new-icons/magic/time/clock-spinning-gold-pink.webp",
+  },
+  {
+    title: "Tabelas de Rolagem",
+    description:
+      "Crie, importe via JSON e role tabelas aleatórias com intervalos, sub-tabelas encadeadas e modo sem reposição.",
+    href: "/tabelas",
+    iconSrc: "/new-icons/sundries/scrolls/scroll-rolled-tan.webp",
+  },
+  {
+    title: "Mapas de Dungeon",
+    description:
+      "Estruture masmorras, salas, encontros e anotações de exploração para conduzir suas sessões com clareza.",
+    href: "/dungeon",
+    iconSrc: "/new-icons/sundries/documents/blueprint-magical-brown.webp",
+  },
+  {
+    title: "Gerador de Tesouro",
+    description:
+      "Gere rapidamente pilhas de moedas, gemas, objetos de arte e tesouros mágicos para recompensar o grupo.",
+    href: "/tesouro",
+    iconSrc: "/new-icons/containers/chest/chest-reinforced-steel-brown.webp",
+  },
+  {
+    title: "Compendium do Guardião",
+    description:
+      "Consulte bestiário, magias e equipamentos ou importe registros em lote via JSON para expandir sua campanha.",
+    href: "/compendium",
+    iconSrc: "/new-icons/sundries/books/book-embossed-jewel-blue-red.webp",
+  },
+];
+
+const INTEGRATIONS = [
+  {
+    title: "TaleSpire Symbiote",
+    description:
+      "Invoque miniaturas vinculadas às fichas e envie rolagens de dados 3D diretamente para o tabuleiro.",
+    icon: Dices,
+  },
+  {
+    title: "Obsidian & Discord",
+    description:
+      "Copie personagens prontos em Markdown para Obsidian ou publique novas criações direto via Webhook do Discord.",
+    icon: Send,
+  },
+  {
+    title: "Offline & Backup JSON",
+    description:
+      "Seus dados ficam salvos no navegador com rapidez instantânea e backup/restauração completa em um clique.",
+    icon: HardDrive,
+  },
+  {
+    title: "Mesa & Celular",
+    description:
+      "Layout adaptado tanto para a tela do Guardião do Castelo quanto para a ficha rápida dos jogadores no celular.",
+    icon: Smartphone,
+  },
+];
+
+function FeatureGridCard({ item }: { item: FeatureItem }) {
+  return (
+    <Link href={item.href} className="group block h-full">
+      <Card className="h-full transition-all duration-200 hover:border-amber-500/50 hover:shadow-md bg-card/90">
+        <CardHeader className="pb-2">
+          <div className="flex items-start gap-3">
+            <div className="h-11 w-11 shrink-0 rounded-lg border border-amber-500/25 bg-amber-500/10 p-1 overflow-hidden">
+              <Image
+                src={item.iconSrc}
+                alt={item.title}
+                width={44}
+                height={44}
+                className="h-full w-full rounded object-cover"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-base leading-snug group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                  {item.title}
+                </CardTitle>
+                <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100 group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+              </div>
+              <CardDescription className="text-xs leading-relaxed">
+                {item.description}
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+    </Link>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <div className="mx-auto max-w-6xl space-y-12 py-4 sm:py-6 pb-16">
+      {/* Barra superior leve com trigger da sidebar */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <SidebarTrigger variant="outline" size="lg" className="p-4" />
+          <span className="text-xs font-medium text-muted-foreground hidden sm:inline">
+            Suíte para mesas de Castles & Crusades
+          </span>
+        </div>
+        <Badge
+          variant="outline"
+          className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 gap-1.5"
+        >
+          <Sparkles className="h-3 w-3" />
+          10ª Impressão · Gratuito
+        </Badge>
+      </div>
+
+      {/* Hero */}
+      <section className="relative overflow-hidden rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/10 via-card to-card p-6 sm:p-10 shadow-xs">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-amber-500/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-orange-500/10 blur-3xl"
+        />
+
+        <div className="relative grid gap-8 lg:grid-cols-[1.25fr_0.75fr] lg:items-center">
+          <div className="space-y-5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground">
+              <Castle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Castles & Crusades App (Não-oficial)</span>
+            </div>
+
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-balance leading-[1.1]">
+              Tudo o que sua mesa de{" "}
+              <span className="bg-gradient-to-r from-amber-600 to-orange-600 dark:from-amber-400 dark:to-orange-300 bg-clip-text text-transparent">
+                Castles & Crusades
+              </span>{" "}
+              precisa em um só lugar.
+            </h1>
+
+            <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
+              Crie personagens em minutos seguindo o Livro do Jogador, gerencie
+              fichas interativas, inventários e containers, consulte o
+              Compendium e conduza explorações com relógio de turnos,
+              calendários, tabelas e mapas de dungeon.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Button asChild size="lg" className="gap-2 cursor-pointer">
+                <Link href="/construtor-aventureiro">
+                  <UserPlus className="h-4 w-4" />
+                  Gerar Personagem
+                </Link>
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="gap-2 cursor-pointer bg-background/80"
+              >
+                <Link href="/fichas">
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Abrir Fichas
+                </Link>
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                variant="ghost"
+                className="gap-1.5 cursor-pointer"
+              >
+                <Link href="/compendium">
+                  <BookOpen className="h-4 w-4" />
+                  Explorar Compendium
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          {/* Vitrine visual compacta à direita do Hero */}
+          <div className="grid grid-cols-2 gap-3">
+            <Link
+              href="/construtor-aventureiro"
+              className="group rounded-xl border bg-background/80 p-3.5 hover:border-amber-500/50 transition-all"
+            >
+              <div className="flex items-center gap-2.5">
+                <Image
+                  src="/new-icons/equipment/head/helm-bassinet-kettle-steel.webp"
+                  alt="Construtor"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 rounded-md border object-cover"
+                />
+                <div>
+                  <p className="text-sm font-bold leading-tight">13 Classes</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    7 Raças do PHB
+                  </p>
+                </div>
+              </div>
+            </Link>
+
+            <Link
+              href="/fichas"
+              className="group rounded-xl border bg-background/80 p-3.5 hover:border-amber-500/50 transition-all"
+            >
+              <div className="flex items-center gap-2.5">
+                <Image
+                  src="/new-icons/weapons/swords/sword-hooked-engraved.webp"
+                  alt="Combate e Itens"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 rounded-md border object-cover"
+                />
+                <div>
+                  <p className="text-sm font-bold leading-tight">
+                    Fichas & Loot
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Equipar e transferir
+                  </p>
+                </div>
+              </div>
+            </Link>
+
+            <Link
+              href="/tempo"
+              className="group rounded-xl border bg-background/80 p-3.5 hover:border-amber-500/50 transition-all"
+            >
+              <div className="flex items-center gap-2.5">
+                <Image
+                  src="/new-icons/magic/time/clock-spinning-gold-pink.webp"
+                  alt="Tempo e Calendário"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 rounded-md border object-cover"
+                />
+                <div>
+                  <p className="text-sm font-bold leading-tight">Exploração</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Turnos & Calendário
+                  </p>
+                </div>
+              </div>
+            </Link>
+
+            <Link
+              href="/tabelas"
+              className="group rounded-xl border bg-background/80 p-3.5 hover:border-amber-500/50 transition-all"
+            >
+              <div className="flex items-center gap-2.5">
+                <Image
+                  src="/new-icons/sundries/gaming/dice-runed-tan.webp"
+                  alt="Tabelas e Dados"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 rounded-md border object-cover"
+                />
+                <div>
+                  <p className="text-sm font-bold leading-tight">
+                    Tabelas & Dados
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Rolagem & TaleSpire
+                  </p>
+                </div>
+              </div>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Pilares em Destaque */}
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
+            Destaques principais
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Ferramentas integradas entre si para acelerar a preparação e manter
+            o foco na aventura.
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          {FEATURED_PILLARS.map((pillar) => (
+            <Link key={pillar.href} href={pillar.href} className="group block">
+              <Card className="h-full flex flex-col justify-between transition-all duration-200 hover:border-amber-500/50 hover:shadow-md">
+                <CardHeader className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="h-12 w-12 rounded-xl border border-amber-500/30 bg-amber-500/10 p-1 overflow-hidden">
+                      <Image
+                        src={pillar.iconSrc}
+                        alt={pillar.title}
+                        width={48}
+                        height={48}
+                        className="h-full w-full rounded-lg object-cover"
+                      />
+                    </div>
+                    {pillar.badge && (
+                      <Badge
+                        variant="secondary"
+                        className="text-[11px] font-medium"
+                      >
+                        {pillar.badge}
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <CardTitle className="text-lg group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors flex items-center justify-between gap-2">
+                      <span>{pillar.title}</span>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+                    </CardTitle>
+                    <CardDescription className="text-xs sm:text-sm leading-relaxed">
+                      {pillar.description}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="pt-0">
+                  <ul className="space-y-1.5 border-t pt-3 text-xs text-muted-foreground">
+                    {pillar.highlights.map((bullet) => (
+                      <li key={bullet} className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Para Jogadores */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <Swords className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold tracking-tight">Para Jogadores</h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Da criação do personagem ao controle de carga, compras e combate
+              na mesa.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {PLAYER_FEATURES.map((item) => (
+            <FeatureGridCard key={item.title} item={item} />
+          ))}
+        </div>
+      </section>
+
+      {/* Para o Guardião do Castelo */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <Shield className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold tracking-tight">
+              Para o Guardião do Castelo
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Tudo pronto para arbitrar explorações, encontros, calendários e
+              recompensas sem perder o ritmo.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {KEEPER_FEATURES.map((item) => (
+            <FeatureGridCard key={item.title} item={item} />
+          ))}
+        </div>
+      </section>
+
+      {/* Diferenciais & Integrações */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <Compass className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold tracking-tight">
+              Feito para a sua mesa
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Integrações opcionais e armazenamento prático para jogar online ou
+              presencialmente.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {INTEGRATIONS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Card key={item.title} className="bg-muted/30">
+                <CardHeader className="space-y-2 pb-4">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border bg-background text-amber-600 dark:text-amber-400">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <CardTitle className="text-sm">{item.title}</CardTitle>
+                  <CardDescription className="text-xs leading-relaxed">
+                    {item.description}
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* CTA Final + Rodapé */}
+      <section className="rounded-2xl border bg-muted/40 p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight">
+            Pronto para a próxima aventura?
+          </h2>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Comece gerando um novo aventureiro ou configure suas preferências e
+            backups em Configurações.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button asChild className="gap-1.5 cursor-pointer">
+            <Link href="/construtor-aventureiro">
+              <UserPlus className="h-4 w-4" />
+              Gerar Personagem
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="cursor-pointer">
+            <Link href="/configuracoes">Configurações</Link>
+          </Button>
+        </div>
+      </section>
+
+      <footer className="border-t pt-6 text-center text-xs text-muted-foreground space-y-1">
+        <p className="font-medium text-foreground/80">
+          Castles & Crusades App — Projeto independente e não-oficial feito de
+          fãs para fãs.
+        </p>
+        <p>
+          Castles & Crusades® e SIEGE Engine™ são marcas registradas da Troll
+          Lord Games. Versão brasileira publicada pela Editora Aithos.
+        </p>
+      </footer>
+    </div>
+  );
+}
