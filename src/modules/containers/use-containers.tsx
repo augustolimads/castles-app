@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { syncedLocalStorage } from "@/lib/sync";
-import type { CombatEquipSlot } from "@/modules/fichas/types";
+import type {
+  CombatEquipSlot,
+  ItemClassification,
+} from "@/modules/fichas/types";
 import type { Item } from "../itens/use-items";
 
 export interface ContainerItem extends Item {
@@ -11,6 +14,7 @@ export interface ContainerItem extends Item {
   customDamage?: string;
   customArmorClass?: number;
   equipSlot?: CombatEquipSlot;
+  classification?: ItemClassification;
 }
 
 export interface Container {

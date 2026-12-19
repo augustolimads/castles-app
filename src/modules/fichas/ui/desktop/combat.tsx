@@ -1,7 +1,6 @@
 "use client";
 
 import { GripVertical } from "lucide-react";
-import Image from "next/image";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { v4 } from "uuid";
@@ -28,6 +27,10 @@ import {
 } from "../../stores/inventory";
 import { buildD20Formula, setRollDice } from "../../stores/rollDice";
 import type { IEquipment, IItem, IWeapon } from "../../types";
+import {
+  ItemQualityBadge,
+  ItemQualityThumbnail,
+} from "../shared/item-quality-visuals";
 import Equipment from "./equipment";
 import { ItemSearchModal } from "./item-search-modal";
 import {
@@ -416,17 +419,17 @@ function Combat() {
                     }
                     className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
                   >
-                    <Image
+                    <ItemQualityThumbnail
                       src={iconSrc}
                       alt={entry.name || "Equipamento"}
-                      width={28}
-                      height={28}
-                      unoptimized={iconSrc.startsWith("http://")}
-                      className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+                      classification={entry.classification}
                     />
-                    <span className="flex-1 truncate text-sm font-medium">
-                      {entry.name || "Sem nome"}
-                    </span>
+                    <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                      <span className="truncate text-sm font-medium">
+                        {entry.name || "Sem nome"}
+                      </span>
+                      <ItemQualityBadge classification={entry.classification} />
+                    </div>
                     <Badge
                       variant="secondary"
                       className="shrink-0 text-xs font-semibold tabular-nums"
@@ -490,17 +493,19 @@ function Combat() {
                       }
                       className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                     >
-                      <Image
+                      <ItemQualityThumbnail
                         src={iconSrc}
                         alt={entry.name || "Arma"}
-                        width={28}
-                        height={28}
-                        unoptimized={iconSrc.startsWith("http://")}
-                        className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+                        classification={entry.classification}
                       />
-                      <span className="flex-1 truncate text-sm font-medium">
-                        {entry.name || "Sem nome"}
-                      </span>
+                      <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                        <span className="truncate text-sm font-medium">
+                          {entry.name || "Sem nome"}
+                        </span>
+                        <ItemQualityBadge
+                          classification={entry.classification}
+                        />
+                      </div>
                     </button>
 
                     <button

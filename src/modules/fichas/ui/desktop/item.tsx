@@ -1,10 +1,13 @@
 "use client";
 
 import { GripVertical, Hand } from "lucide-react";
-import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { IItem } from "../../types";
+import {
+  ItemQualityBadge,
+  ItemQualityThumbnail,
+} from "../shared/item-quality-visuals";
 
 interface ItemProps {
   data: IItem;
@@ -52,13 +55,10 @@ function Item({
           isEquipped && "border-primary/45 bg-primary/5 hover:bg-primary/10",
         )}
       >
-        <Image
+        <ItemQualityThumbnail
           src={iconSrc}
           alt={data.name || "Item"}
-          width={28}
-          height={28}
-          unoptimized={iconSrc.startsWith("http://")}
-          className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+          classification={data.classification}
         />
         <Badge
           variant="secondary"
@@ -66,9 +66,12 @@ function Item({
         >
           {data.qtd}x
         </Badge>
-        <span className="flex-1 truncate text-sm font-medium">
-          {data.name || "Sem nome"}
-        </span>
+        <div className="flex-1 min-w-0 flex items-center gap-1.5">
+          <span className="truncate text-sm font-medium">
+            {data.name || "Sem nome"}
+          </span>
+          <ItemQualityBadge classification={data.classification} />
+        </div>
         {isEquipped && (
           <span
             title="Item equipado"

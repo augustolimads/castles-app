@@ -39,6 +39,7 @@ function itemsMatchForStacking(a: IItem, b: IItem): boolean {
     (a.attackBonus ?? null) === (b.attackBonus ?? null) &&
     (a.customDamage || "") === (b.customDamage || "") &&
     (a.customArmorClass ?? null) === (b.customArmorClass ?? null) &&
+    (a.classification ?? null) === (b.classification ?? null) &&
     (a.icon || "") === (b.icon || "")
   );
 }
@@ -54,7 +55,8 @@ function containerItemsMatchForStacking(
     (a.effect || "").trim() === (b.effect || "").trim() &&
     (a.attackBonus ?? null) === (b.attackBonus ?? null) &&
     (a.customDamage || "") === (b.customDamage || "") &&
-    (a.customArmorClass ?? null) === (b.customArmorClass ?? null)
+    (a.customArmorClass ?? null) === (b.customArmorClass ?? null) &&
+    (a.classification ?? null) === (b.classification ?? null)
   );
 }
 
@@ -79,6 +81,7 @@ export function convertSheetItemToContainerItem(
     attackBonus: item.attackBonus,
     customDamage: item.customDamage,
     customArmorClass: item.customArmorClass,
+    classification: item.classification,
     equipSlot,
   };
 }
@@ -100,6 +103,7 @@ export function convertContainerItemToSheetItem(
     attackBonus: item.attackBonus,
     customDamage: item.customDamage,
     customArmorClass: item.customArmorClass,
+    classification: item.classification,
     equipSlot: item.equipSlot,
   });
 }

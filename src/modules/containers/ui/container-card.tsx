@@ -120,6 +120,7 @@ export function ContainerCard({
           customArmorClass:
             selectedContainerItem.customArmorClass ??
             (extractACFromEffect(selectedContainerItem.effect) || undefined),
+          classification: selectedContainerItem.classification,
           equipSlot: selectedContainerItem.equipSlot,
           equipped: false,
         },
@@ -140,6 +141,7 @@ export function ContainerCard({
       attackBonus: updated.attackBonus,
       customDamage: updated.customDamage,
       customArmorClass: updated.customArmorClass,
+      classification: updated.classification,
       equipSlot: updated.equipSlot,
     });
   };

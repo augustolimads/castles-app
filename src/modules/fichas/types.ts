@@ -73,6 +73,7 @@ export interface IWeapon {
   ev: number;
   icon?: string;
   description?: string;
+  classification?: ItemClassification;
 }
 
 export interface IEquipment {
@@ -82,13 +83,18 @@ export interface IEquipment {
   ev: number;
   icon?: string;
   description?: string;
+  classification?: ItemClassification;
 }
 
 export type ItemClassification =
+  | "magica"
   | "expert"
   | "greater expert"
-  | "magica"
-  | "prateada";
+  | "prateada"
+  | "ferro-frio"
+  | "adamantina"
+  | "mitral"
+  | "plumadeira";
 
 export type CombatEquipSlot = "equipment" | "weapon";
 

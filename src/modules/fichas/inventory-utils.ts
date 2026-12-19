@@ -4,6 +4,7 @@ import type {
   IEquipment,
   IItem,
   InventoryData,
+  ItemClassification,
   IWeapon,
 } from "./types";
 
@@ -51,6 +52,9 @@ export function legacyEquipmentToItem(equipment: IEquipment): IItem {
     description: equipment.description || "",
     itemType: "armadura",
     customArmorClass: Number(equipment.ac ?? 0),
+    ...(equipment.classification
+      ? { classification: equipment.classification }
+      : {}),
     equipped: true,
     equipSlot: "equipment",
   };
@@ -67,6 +71,7 @@ export function legacyWeaponToItem(weapon: IWeapon): IItem {
     itemType: "arma",
     attackBonus: parseOptionalBth(weapon.bth),
     customDamage: weapon.dmg?.trim() || undefined,
+    ...(weapon.classification ? { classification: weapon.classification } : {}),
     equipped: true,
     equipSlot: "weapon",
   };
@@ -188,6 +193,7 @@ export function buildItemFromCatalogData(item: {
   attackBonus?: number;
   customDamage?: string;
   customArmorClass?: number;
+  classification?: ItemClassification;
   equipSlot?: CombatEquipSlot;
 }): IItem {
   const parsedAc =
@@ -214,6 +220,7 @@ export function buildItemFromCatalogData(item: {
     attackBonus: item.attackBonus,
     ...(parsedDmg ? { customDamage: parsedDmg } : {}),
     ...(parsedAc ? { customArmorClass: parsedAc } : {}),
+    ...(item.classification ? { classification: item.classification } : {}),
     equipped: false,
   };
 

@@ -1,9 +1,12 @@
 "use client";
 
 import { Coins, GripVertical, Minus, Plus, Scale } from "lucide-react";
-import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/utils";
+import {
+  ItemQualityBadge,
+  ItemQualityThumbnail,
+} from "@/modules/fichas/ui/shared/item-quality-visuals";
 import type { ContainerItem as ContainerItemType } from "../use-containers";
 
 interface ContainerItemProps {
@@ -51,17 +54,18 @@ export function ContainerItem({
           className="flex-1 min-w-0 flex items-start gap-2 text-left cursor-pointer"
           title="Clique para ver detalhes, editar ou transferir"
         >
-          <Image
+          <ItemQualityThumbnail
             src={iconSrc}
             alt={item.name || "Item"}
-            width={28}
-            height={28}
-            unoptimized={iconSrc.startsWith("http://")}
-            className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40 mt-0.5"
+            classification={item.classification}
+            className="mt-0.5"
           />
           <div className="min-w-0 flex-1">
-            <div className="font-medium text-sm truncate hover:text-primary transition-colors">
-              {item.name}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-medium text-sm truncate hover:text-primary transition-colors">
+                {item.name}
+              </span>
+              <ItemQualityBadge classification={item.classification} />
             </div>
             <div className="items-center gap-3 text-xs text-muted-foreground mt-0.5 flex flex-wrap">
               {item.type && <span className="capitalize">{item.type}</span>}

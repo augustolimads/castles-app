@@ -1,10 +1,13 @@
 "use client";
 
 import { GripVertical, X } from "lucide-react";
-import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { useEquipmentsStore } from "../../stores/inventory";
 import type { IEquipment } from "../../types";
+import {
+  ItemQualityBadge,
+  ItemQualityThumbnail,
+} from "../shared/item-quality-visuals";
 
 interface EquipmentProps {
   data: IEquipment;
@@ -68,16 +71,17 @@ function Equipment({
         title={data.name || "Clique para ver detalhes"}
         className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/60 hover:bg-accent/60 px-2 py-1.5 text-left transition cursor-pointer"
       >
-        <Image
+        <ItemQualityThumbnail
           src={iconSrc}
           alt={data.name || "Equipamento"}
-          width={28}
-          height={28}
-          className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+          classification={data.classification}
         />
-        <span className="flex-1 truncate text-sm font-medium">
-          {data.name || "Sem nome"}
-        </span>
+        <div className="flex-1 min-w-0 flex items-center gap-1.5">
+          <span className="truncate text-sm font-medium">
+            {data.name || "Sem nome"}
+          </span>
+          <ItemQualityBadge classification={data.classification} />
+        </div>
         <Badge
           variant="secondary"
           className="shrink-0 text-xs font-semibold tabular-nums"

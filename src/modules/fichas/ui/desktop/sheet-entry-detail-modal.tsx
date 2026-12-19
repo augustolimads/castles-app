@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowRightLeft, Hand, Trash2 } from "lucide-react";
-import Image from "next/image";
 import { useEffect, useState } from "react";
 import { IconPickerButton } from "@/components/icon-picker";
 import { Badge } from "@/components/ui/badge";
@@ -24,10 +23,28 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import type { Item as CatalogItem } from "@/modules/itens/use-items";
 import { inferEquipSlot } from "../../inventory-utils";
 import { resolveSheetEntryIcon } from "../../item-icon";
-import type { CombatEquipSlot, IEquipment, IItem, IWeapon } from "../../types";
+import {
+  fromQualitySelectValue,
+  getItemQualityMeta,
+  ITEM_QUALITY_OPTIONS,
+  normalizeItemClassification,
+  toQualitySelectValue,
+} from "../../item-quality";
+import type {
+  CombatEquipSlot,
+  IEquipment,
+  IItem,
+  ItemClassification,
+  IWeapon,
+} from "../../types";
+import {
+  ItemQualityBadge,
+  ItemQualityThumbnail,
+} from "../shared/item-quality-visuals";
 import {
   ItemTransferModal,
   type TransferSource,
@@ -91,6 +108,9 @@ export function SheetEntryDetailModal({
   const [itemAc, setItemAc] = useState("");
   const [equipped, setEquipped] = useState(false);
   const [equipSlot, setEquipSlot] = useState<CombatEquipSlot>("equipment");
+  const [classification, setClassification] = useState<
+    ItemClassification | undefined
+  >(undefined);
   const [isTransferOpen, setIsTransferOpen] = useState(false);
 
   useEffect(() => {
@@ -101,6 +121,7 @@ export function SheetEntryDetailModal({
     setIcon(target.entry.icon ?? "");
     setDescription(target.entry.description ?? "");
     setEv(String(target.entry.ev ?? 0));
+    setClassification(normalizeItemClassification(target.entry.classification));
 
     if (target.kind === "equipment") {
       setAc(String(target.entry.ac ?? 0));
@@ -171,6 +192,7 @@ export function SheetEntryDetailModal({
       attackBonus: parseOptionalNumber(itemBa),
       customDamage: itemDmg.trim() || undefined,
       customArmorClass: parseOptionalNumber(itemAc),
+      classification,
       equipped: allowEquip ? nextEquipped : false,
       equipSlot,
       ...(showGoldField ? { gold: Math.max(0, parseNumberOr(gold, 0)) } : {}),
@@ -205,6 +227,7 @@ export function SheetEntryDetailModal({
           ev: parsedEv,
           icon: trimmedIcon,
           description: trimmedDesc,
+          classification,
         },
         target.isNew,
       );
@@ -218,6 +241,7 @@ export function SheetEntryDetailModal({
           ev: parsedEv,
           icon: trimmedIcon,
           description: trimmedDesc,
+          classification,
         },
         target.isNew,
       );
@@ -238,27 +262,26 @@ export function SheetEntryDetailModal({
     target.kind === "item" &&
     (allowEquip || (!target.isNew && Boolean(transferSource)));
 
+  const selectedQualityMeta = getItemQualityMeta(classification);
+
   return (
     <>
       <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <div className="flex items-center gap-3">
-              <div className="h-14 w-14 shrink-0 rounded-lg border bg-accent/50 overflow-hidden flex items-center justify-center">
-                <Image
-                  src={previewSrc}
-                  alt={name || modalTitle}
-                  width={56}
-                  height={56}
-                  unoptimized={previewSrc.startsWith("http://")}
-                  className="h-14 w-14 object-cover"
-                />
-              </div>
+              <ItemQualityThumbnail
+                src={previewSrc}
+                alt={name || modalTitle}
+                classification={classification}
+                size="lg"
+              />
               <div className="min-w-0 flex-1 text-left space-y-0.5">
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <DialogTitle className="truncate">
                     {name.trim() || modalTitle}
                   </DialogTitle>
+                  <ItemQualityBadge classification={classification} />
                   {target.kind === "item" && allowEquip && equipped && (
                     <Badge
                       variant="default"
@@ -346,6 +369,47 @@ export function SheetEntryDetailModal({
                 />
               </div>
             )}
+
+            {/* Qualidade / Material Especial */}
+            <div className="space-y-1.5">
+              <Label htmlFor="detail-quality">Qualidade / Material</Label>
+              <Select
+                value={toQualitySelectValue(classification)}
+                onValueChange={(value) =>
+                  setClassification(fromQualitySelectValue(value))
+                }
+              >
+                <SelectTrigger id="detail-quality">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="comum">
+                    <span className="inline-flex items-center gap-2">
+                      <span className="h-2.5 w-2.5 rounded-full border border-border bg-muted" />
+                      Comum
+                    </span>
+                  </SelectItem>
+                  {ITEM_QUALITY_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "h-2.5 w-2.5 rounded-full shrink-0",
+                            option.swatchClass,
+                          )}
+                        />
+                        {option.label}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedQualityMeta && (
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {selectedQualityMeta.ruleHint}
+                </p>
+              )}
+            </div>
 
             {/* Categoria em Combate (Equipamento vs Arma) + Preço PO (se container) */}
             {target.kind === "item" && (allowEquip || showGoldField) && (

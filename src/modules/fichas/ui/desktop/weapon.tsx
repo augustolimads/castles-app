@@ -1,11 +1,14 @@
 "use client";
 
 import { GripVertical, X } from "lucide-react";
-import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { useWeaponsStore } from "../../stores/inventory";
 import { buildD20Formula, setRollDice } from "../../stores/rollDice";
 import type { IWeapon } from "../../types";
+import {
+  ItemQualityBadge,
+  ItemQualityThumbnail,
+} from "../shared/item-quality-visuals";
 
 interface WeaponProps {
   data: IWeapon;
@@ -73,16 +76,17 @@ function Weapon({
           title={data.name || "Clique para ver detalhes"}
           className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
         >
-          <Image
+          <ItemQualityThumbnail
             src={iconSrc}
             alt={data.name || "Arma"}
-            width={28}
-            height={28}
-            className="h-7 w-7 shrink-0 rounded border object-cover bg-accent/40"
+            classification={data.classification}
           />
-          <span className="flex-1 truncate text-sm font-medium">
-            {data.name || "Sem nome"}
-          </span>
+          <div className="flex-1 min-w-0 flex items-center gap-1.5">
+            <span className="truncate text-sm font-medium">
+              {data.name || "Sem nome"}
+            </span>
+            <ItemQualityBadge classification={data.classification} />
+          </div>
         </button>
         <button
           type="button"
