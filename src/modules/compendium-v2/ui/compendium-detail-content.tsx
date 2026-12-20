@@ -49,6 +49,7 @@ import {
   useCompendiumStore,
 } from "../data/compendium-store";
 import { useIsAdmin } from "../data/use-compendium-catalog";
+import { extractAbilityLevel } from "../domain/ability-resolution";
 import {
   COMPENDIUM_CATEGORY_LABELS,
   type CompendiumUpsertInput,
@@ -681,7 +682,7 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                       Evolução por Nível
                     </CardTitle>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="overflow-x-auto">
                     <Table>
                       <TableHeader>
                         <TableRow>
@@ -689,25 +690,54 @@ export function CompendiumDetailContent({ id }: CompendiumDetailContentProps) {
                           <TableHead>Novo PV</TableHead>
                           <TableHead>Bônus de Ataque</TableHead>
                           <TableHead>Experiência (XP)</TableHead>
+                          {resolvedTraits.length > 0 && (
+                            <TableHead>Habilidades</TableHead>
+                          )}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {entry.levels.map((lvl) => (
-                          <TableRow key={lvl.level}>
-                            <TableCell className="font-semibold">
-                              {lvl.level}
-                            </TableCell>
-                            <TableCell>{lvl.newHP}</TableCell>
-                            <TableCell>
-                              {lvl.attackBonus >= 0
-                                ? `+${lvl.attackBonus}`
-                                : lvl.attackBonus}
-                            </TableCell>
-                            <TableCell>
-                              {lvl.experience.toLocaleString("pt-BR")}
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        {entry.levels.map((lvl) => {
+                          const levelTraits = resolvedTraits.filter(
+                            (trait) => extractAbilityLevel(trait) === lvl.level,
+                          );
+                          return (
+                            <TableRow key={lvl.level}>
+                              <TableCell className="font-semibold">
+                                {lvl.level}
+                              </TableCell>
+                              <TableCell>{lvl.newHP}</TableCell>
+                              <TableCell>
+                                {lvl.attackBonus >= 0
+                                  ? `+${lvl.attackBonus}`
+                                  : lvl.attackBonus}
+                              </TableCell>
+                              <TableCell>
+                                {lvl.experience.toLocaleString("pt-BR")}
+                              </TableCell>
+                              {resolvedTraits.length > 0 && (
+                                <TableCell>
+                                  {levelTraits.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {levelTraits.map((trait) => (
+                                        <Link
+                                          key={trait.id}
+                                          href={`/compendium/${trait.id}`}
+                                          className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
+                                        >
+                                          {trait.name}
+                                        </Link>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">
+                                      —
+                                    </span>
+                                  )}
+                                </TableCell>
+                              )}
+                            </TableRow>
+                          );
+                        })}
                       </TableBody>
                     </Table>
                   </CardContent>

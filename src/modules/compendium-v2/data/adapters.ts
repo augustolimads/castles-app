@@ -1,6 +1,10 @@
 import type { Monster } from "@/modules/compendium/use-monsters";
 import type { Item } from "@/modules/itens/use-items";
 import {
+  extractAbilityLevel,
+  resolveEntityTraits,
+} from "../domain/ability-resolution";
+import {
   type AbilityEntity,
   type ClassEntity,
   type CompendiumEntity,
@@ -166,40 +170,11 @@ export function spellEntityToLegacySpells(entity: SpellEntity): LegacySpell[] {
 export function raceEntitiesToLegacyRaces(
   entities: CompendiumEntity[],
 ): LegacyRace[] {
-  const allAbilities: AbilityEntity[] = [];
-  const abilitiesById = new Map<string, AbilityEntity>();
-  for (const entity of entities) {
-    if (entity.category === "habilidades") {
-      allAbilities.push(entity);
-      abilitiesById.set(entity.id, entity);
-      if (entity.originId) abilitiesById.set(entity.originId, entity);
-    }
-  }
-
   return entities
     .filter((entity): entity is RaceEntity => entity.category === "raças")
     .map((race) => {
       const raceSlug = slugify(race.name);
-      const seenIds = new Set<string>();
-      const collected: AbilityEntity[] = [];
-
-      for (const traitId of race.traits) {
-        const ability = abilitiesById.get(traitId);
-        if (ability && !seenIds.has(ability.id)) {
-          seenIds.add(ability.id);
-          collected.push(ability);
-        }
-      }
-
-      // Também inclui habilidades do Compendium cujo type corresponda à raça
-      for (const ability of allAbilities) {
-        if (seenIds.has(ability.id)) continue;
-        const typeSlug = slugify(ability.type);
-        if (typeSlug && typeSlug === raceSlug) {
-          seenIds.add(ability.id);
-          collected.push(ability);
-        }
-      }
+      const collected = resolveEntityTraits(race, entities);
 
       return {
         id: race.id,
@@ -227,46 +202,18 @@ export function raceEntitiesToLegacyRaces(
 export function classEntitiesToLegacyClasses(
   entities: CompendiumEntity[],
 ): LegacyCharClass[] {
-  const allAbilities: AbilityEntity[] = [];
-  const abilitiesById = new Map<string, AbilityEntity>();
-  for (const entity of entities) {
-    if (entity.category === "habilidades") {
-      allAbilities.push(entity);
-      abilitiesById.set(entity.id, entity);
-      if (entity.originId) abilitiesById.set(entity.originId, entity);
-    }
-  }
-
   return entities
     .filter((entity): entity is ClassEntity => entity.category === "classes")
     .map((cls) => {
       const classSlug = slugify(cls.name);
-      const seenIds = new Set<string>();
+      const resolved = resolveEntityTraits(cls, entities);
       const abilitiesByLevel = new Map<number, AbilityEntity[]>();
 
-      const addAbility = (ability: AbilityEntity) => {
-        if (seenIds.has(ability.id)) return;
-        seenIds.add(ability.id);
-        const levelMatch = ability.type.match(/-(\d+)$/);
-        const levelNum = levelMatch ? Number.parseInt(levelMatch[1], 10) : 1;
+      for (const ability of resolved) {
+        const levelNum = extractAbilityLevel(ability);
         const list = abilitiesByLevel.get(levelNum) ?? [];
         list.push(ability);
         abilitiesByLevel.set(levelNum, list);
-      };
-
-      for (const traitId of cls.traits) {
-        const ability = abilitiesById.get(traitId);
-        if (ability) addAbility(ability);
-      }
-
-      // Também inclui habilidades criadas no Compendium com type "<classe>" ou "<classe>-<nivel>"
-      for (const ability of allAbilities) {
-        if (seenIds.has(ability.id)) continue;
-        const rawTypeBase = ability.type.replace(/-\d+$/, "").trim();
-        const typeSlug = slugify(rawTypeBase);
-        if (typeSlug && typeSlug === classSlug) {
-          addAbility(ability);
-        }
       }
 
       const baseLevels =

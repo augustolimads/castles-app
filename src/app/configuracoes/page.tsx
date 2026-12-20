@@ -31,6 +31,8 @@ function Configuracoes() {
     setDiscordWebhook,
     enableSecondaryAttributes,
     setEnableSecondaryAttributes,
+    showObsidianMarkdown,
+    setShowObsidianMarkdown,
   } = useConfig();
   const { user } = useAuth();
   const cloudSyncEnabled = isCloudSyncEnabled();
@@ -236,6 +238,30 @@ function Configuracoes() {
               Exibe a opção de marcar atributos secundários além dos primários
               em Gerar Personagem e nas Fichas. Por padrão, apenas atributos
               primários ficam disponíveis.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="showObsidianMarkdown"
+            checked={showObsidianMarkdown}
+            onCheckedChange={(checked) =>
+              setShowObsidianMarkdown(checked === true)
+            }
+            className="mt-1"
+          />
+          <div className="flex flex-col gap-1">
+            <Label
+              htmlFor="showObsidianMarkdown"
+              className="cursor-pointer font-medium"
+            >
+              Exibir Markdown para Obsidian
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Mostra o bloco de resumo em Markdown pronto para Obsidian na
+              última etapa do Construtor de Aventureiros. Fica oculto por
+              padrão.
             </p>
           </div>
         </div>

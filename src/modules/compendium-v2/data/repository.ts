@@ -3,6 +3,7 @@ import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import type { ServerAuthUser } from "@/lib/firebase/server-auth";
 import { normalizeItemClassification } from "@/modules/fichas/item-quality";
 import type { TaleSpireMiniData } from "@/modules/talespire/types";
+import { resolveEntityTraits } from "../domain/ability-resolution";
 import {
   type MonsterImportItem,
   normalizeMonsterLookupKey,
@@ -798,25 +799,7 @@ export async function getCompendiumEntryDetail(
     entry.category === "classes" ||
     entry.category === "monstros"
   ) {
-    const abilitiesById = new Map<string, AbilityEntity>();
-    const abilitiesByOriginId = new Map<string, AbilityEntity>();
-
-    for (const item of allMerged) {
-      if (item.category === "habilidades") {
-        abilitiesById.set(item.id, item);
-        if (item.originId) {
-          abilitiesByOriginId.set(item.originId, item);
-        }
-      }
-    }
-
-    const resolvedTraits: AbilityEntity[] = [];
-    for (const traitId of entry.traits) {
-      const found =
-        abilitiesById.get(traitId) ?? abilitiesByOriginId.get(traitId);
-      if (found) resolvedTraits.push(found);
-    }
-
+    const resolvedTraits = resolveEntityTraits(entry, allMerged);
     return {
       entry,
       resolvedTraits,

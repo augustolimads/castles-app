@@ -8,7 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { useConfig } from "@/hooks/use-config";
 import type { ListEntity } from "@/modules/compendium-v2/domain/types";
 import {
   CART_KITS_UPDATED_EVENT,
@@ -89,11 +90,43 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { priceMultiplier, setPriceMultiplier } = useCart();
+  const defaultShopListTag = useConfig((state) => state.defaultShopListTag);
+  const setDefaultShopListTag = useConfig(
+    (state) => state.setDefaultShopListTag,
+  );
+  const appliedDefaultListRef = useRef(false);
 
   const currentCategory = searchParams.get("category") || "";
   const currentListTag = searchParams.get("list") || "";
   const currentSearch = searchParams.get("search") || "";
   const currentSort = searchParams.get("sort") || "";
+
+  // Ao entrar na Loja sem parâmetro ?list= na URL, restaura a lista padrão salva
+  useEffect(() => {
+    if (appliedDefaultListRef.current) return;
+    if (currentListTag) {
+      appliedDefaultListRef.current = true;
+      return;
+    }
+    if (!defaultShopListTag) return;
+    if (
+      lists.length > 0 &&
+      !lists.some((l) => l.listTag === defaultShopListTag)
+    ) {
+      return;
+    }
+    appliedDefaultListRef.current = true;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("list", defaultShopListTag);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }, [
+    currentListTag,
+    defaultShopListTag,
+    lists,
+    pathname,
+    router,
+    searchParams,
+  ]);
 
   // Estado local para o input de busca (para debounce)
   const [searchInputValue, setSearchInputValue] = useState(currentSearch);
@@ -244,6 +277,8 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
 
   const handleListSelect = useCallback(
     (listTag: string) => {
+      appliedDefaultListRef.current = true;
+      setDefaultShopListTag(listTag === "all" ? "" : listTag);
       updateSearchParams({
         list: listTag,
         category: listTag === "all" ? undefined : "all",
@@ -252,7 +287,7 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
         onSetView("items");
       }
     },
-    [activeView, onSetView, updateSearchParams],
+    [activeView, onSetView, setDefaultShopListTag, updateSearchParams],
   );
 
   const handleMultiplierChange = (raw: string) => {
@@ -280,6 +315,8 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
   };
 
   const handleClearAllFilters = useCallback(() => {
+    appliedDefaultListRef.current = true;
+    setDefaultShopListTag("");
     setSearchInputValue("");
     setPriceMultiplier(1);
     setMultiplierInput("1x");
@@ -288,7 +325,13 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
     if (activeView !== "items") {
       onSetView("items");
     }
-  }, [activeView, onSetView, setPriceMultiplier, updateSearchParams]);
+  }, [
+    activeView,
+    onSetView,
+    setDefaultShopListTag,
+    setPriceMultiplier,
+    updateSearchParams,
+  ]);
 
   const handleToggleKits = useCallback(() => {
     if (activeView !== "kits") {

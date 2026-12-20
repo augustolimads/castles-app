@@ -1,5 +1,8 @@
-'use client';
+"use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { IconPickerButton } from "@/components/icon-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,11 +16,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import type { SheetType } from '../../types';
-import Link from "next/link";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { SheetType } from "../../types";
 
 interface CreateSheetDialogProps {
   onCreateSheet: (sheet: {
@@ -31,47 +37,53 @@ interface CreateSheetDialogProps {
 }
 
 const typeLabels = {
-  personagem: 'Personagem',
-  npc: 'NPC',
+  personagem: "Personagem",
+  npc: "NPC",
 };
 
 export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [formData, setFormData] = useState({
-    type: 'personagem' as SheetType,
-    name: '',
-    race: '',
-    class: '',
+    type: "personagem" as SheetType,
+    name: "",
+    race: "",
+    class: "",
     level: 1,
-    portrait: '',
+    portrait: "",
   });
 
-  const raceSuggestions = useMemo(() => [
-    'Anão',
-    'Elfo',
-    'Gnomo',
-    'Halfling',
-    'Humano',
-    'Meio-Elfo',
-    'Meio-Orc',
-  ], []);
+  const raceSuggestions = useMemo(
+    () => [
+      "Anão",
+      "Elfo",
+      "Gnomo",
+      "Humano",
+      "Meio-Elfo",
+      "Meio-Orc",
+      "Pequenino",
+    ],
+    [],
+  );
 
-  const classSuggestions = useMemo(() => [
-    'Assassino',
-    'Bárbaro',
-    'Bardo',
-    'Clérigo',
-    'Cavaleiro',
-    'Druida',
-    'Combatente',
-    'Ilusionista',
-    'Lutador',
-    'Paladino',
-    'Explorador',
-    'Trapaceiro',
-    'Mago',
-  ], []);
+  const classSuggestions = useMemo(
+    () => [
+      "Assassino",
+      "Bárbaro",
+      "Bardo",
+      "Clérigo",
+      "Cavaleiro",
+      "Druida",
+      "Combatente",
+      "Ilusionista",
+      "Lutador",
+      "Paladino",
+      "Explorador",
+      "Trapaceiro",
+      "Mago",
+    ],
+    [],
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,12 +95,12 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
 
     // Reset form
     setFormData({
-      type: 'personagem',
-      name: '',
-      race: '',
-      class: '',
+      type: "personagem",
+      name: "",
+      race: "",
+      class: "",
       level: 1,
-      portrait: '',
+      portrait: "",
     });
     setOpen(false);
 
@@ -106,7 +118,8 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
           <DialogHeader>
             <DialogTitle>Criar Nova Ficha</DialogTitle>
             <DialogDescription>
-              Preencha os dados básicos da ficha. Você poderá editar detalhes depois.
+              Preencha os dados básicos da ficha. Você poderá editar detalhes
+              depois.
             </DialogDescription>
           </DialogHeader>
 
@@ -123,7 +136,9 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
                   <SelectValue placeholder="Selecione um tipo" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="personagem">{typeLabels.personagem}</SelectItem>
+                  <SelectItem value="personagem">
+                    {typeLabels.personagem}
+                  </SelectItem>
                   <SelectItem value="npc">{typeLabels.npc}</SelectItem>
                 </SelectContent>
               </Select>
@@ -134,7 +149,9 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
               <Input
                 id="name"
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, name: e.target.value })
+                }
                 placeholder="Nome do personagem"
                 required
               />
@@ -146,7 +163,9 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
                 <Input
                   id="race"
                   value={formData.race}
-                  onChange={(e) => setFormData({ ...formData, race: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, race: e.target.value })
+                  }
                   placeholder="Ex: Humano, Elfo"
                   list="race-suggestions"
                 />
@@ -162,7 +181,9 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
                 <Input
                   id="class"
                   value={formData.class}
-                  onChange={(e) => setFormData({ ...formData, class: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, class: e.target.value })
+                  }
                   placeholder="Ex: Guerreiro"
                   list="class-suggestions"
                 />
@@ -182,7 +203,12 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
                 min="1"
                 max="20"
                 value={formData.level}
-                onChange={(e) => setFormData({ ...formData, level: Number.parseInt(e.target.value) || 1 })}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    level: Number.parseInt(e.target.value) || 1,
+                  })
+                }
               />
             </div>
 
@@ -200,7 +226,9 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
                 <Input
                   id="portrait"
                   value={formData.portrait}
-                  onChange={(e) => setFormData({ ...formData, portrait: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, portrait: e.target.value })
+                  }
                   placeholder="https://exemplo.com/imagem.jpg ou /new-icons/..."
                 />
                 <IconPickerButton
@@ -215,11 +243,24 @@ export function CreateSheetDialog({ onCreateSheet }: CreateSheetDialogProps) {
           </div>
 
           <DialogFooter>
-            <Button className="cursor-pointer" type="button" variant="outline" onClick={() => setOpen(false)}>
+            <Button
+              className="cursor-pointer"
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(false)}
+            >
               Cancelar
             </Button>
-            {formData.type !== "monstro" && <Link href="/construtor-aventureiro"><Button type="button" className="cursor-pointer">Gerar personagem</Button></Link>}
-            <Button className="cursor-pointer" type="submit">Criar Ficha Vazia</Button>
+            {formData.type !== "monstro" && (
+              <Link href="/construtor-aventureiro">
+                <Button type="button" className="cursor-pointer">
+                  Gerar personagem
+                </Button>
+              </Link>
+            )}
+            <Button className="cursor-pointer" type="submit">
+              Criar Ficha Vazia
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

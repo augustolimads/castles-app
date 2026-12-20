@@ -1,8 +1,9 @@
 "use client";
 
-import { Eye, Pencil, Trash2 } from "lucide-react";
+import { BookOpen, Eye, Pencil, Trash2 } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { IconPickerButton } from "@/components/icon-picker";
 import { RichMarkdown } from "@/components/rich-markdown";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +20,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import type { SpellEntity } from "@/modules/compendium-v2/domain/types";
+import {
+  type SpellEntity,
+  slugify,
+} from "@/modules/compendium-v2/domain/types";
 import { resolveSpellIcon } from "../../item-icon";
 import type { ISpell } from "../../types";
 
@@ -28,9 +32,15 @@ export interface SpellDetailTarget {
   isNew?: boolean;
 }
 
+const LEGACY_GNOME_INNATE_ONLY_REGEX =
+  /^(\*?Feitiço inato de Gnomo[^.\n]*\.?\*?)$/i;
+
 interface SpellDetailModalProps {
   target: SpellDetailTarget | null;
-  catalogSpells: Pick<SpellEntity, "id" | "name" | "thumbnail">[];
+  catalogSpells: Pick<
+    SpellEntity,
+    "id" | "name" | "thumbnail" | "shortDescription" | "completeDescription"
+  >[];
   onOpenChange: (open: boolean) => void;
   onSave: (updated: ISpell, isNew?: boolean) => void;
   onDelete?: (id: string) => void;
@@ -51,6 +61,19 @@ export function SpellDetailModal({
   const [shortDescription, setShortDescription] = useState("");
   const [description, setDescription] = useState("");
 
+  const matchedCatalogSpell = useMemo(() => {
+    if (!target || target.isNew) return undefined;
+    if (target.entry.sourceSpellId) {
+      const byId = catalogSpells.find(
+        (sp) => sp.id === target.entry.sourceSpellId,
+      );
+      if (byId) return byId;
+    }
+    const targetSlug = slugify(target.entry.name ?? "");
+    if (!targetSlug) return undefined;
+    return catalogSpells.find((sp) => slugify(sp.name) === targetSlug);
+  }, [target, catalogSpells]);
+
   useEffect(() => {
     if (!target) return;
     setActiveTab(target.isNew ? "edit" : "view");
@@ -58,9 +81,27 @@ export function SpellDetailModal({
     setLevel(String(target.entry.level ?? 0));
     setSlots(String(target.entry.slots ?? 0));
     setIcon(target.entry.icon ?? "");
-    setShortDescription(target.entry.shortDescription ?? "");
-    setDescription(target.entry.description ?? "");
-  }, [target]);
+
+    const rawShort = target.entry.shortDescription?.trim() ?? "";
+    const rawDesc = target.entry.description?.trim() ?? "";
+    const catalogShort = matchedCatalogSpell?.shortDescription?.trim() ?? "";
+    const catalogDesc =
+      matchedCatalogSpell?.completeDescription?.trim() || catalogShort;
+
+    setShortDescription(rawShort || catalogShort);
+
+    if (!rawDesc && catalogDesc) {
+      setDescription(catalogDesc);
+    } else if (
+      rawDesc &&
+      catalogDesc &&
+      LEGACY_GNOME_INNATE_ONLY_REGEX.test(rawDesc)
+    ) {
+      setDescription(`${rawDesc}\n\n${catalogDesc}`);
+    } else {
+      setDescription(target.entry.description ?? "");
+    }
+  }, [target, matchedCatalogSpell]);
 
   if (!target) {
     return null;
@@ -87,6 +128,9 @@ export function SpellDetailModal({
         icon: icon.trim(),
         shortDescription: shortDescription.trim(),
         description: description.trim(),
+        ...(matchedCatalogSpell && !target.entry.sourceSpellId
+          ? { sourceSpellId: matchedCatalogSpell.id }
+          : {}),
       },
       target.isNew,
     );
@@ -126,6 +170,15 @@ export function SpellDetailModal({
                   <Badge variant="outline" className="text-[11px] tabular-nums">
                     Slots: {parsedSlots}
                   </Badge>
+                  {matchedCatalogSpell && (
+                    <Link
+                      href={`/compendium/${matchedCatalogSpell.id}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
+                    >
+                      <BookOpen className="h-3 w-3" />
+                      Compendium
+                    </Link>
+                  )}
                 </div>
               </DialogDescription>
             </div>

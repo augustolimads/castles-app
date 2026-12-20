@@ -1,6 +1,7 @@
 "use client";
 
-import { Plus, RefreshCw } from "lucide-react";
+import { BookOpen, ExternalLink, Plus, RefreshCw, Shield } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { v4 } from "uuid";
 import {
@@ -10,6 +11,10 @@ import {
 import { slugify } from "@/modules/compendium-v2/domain/types";
 import { handleInputChange } from "../../appChanges";
 import { resolveAbilityIcon } from "../../item-icon";
+import {
+  findCompendiumClass,
+  findCompendiumRace,
+} from "../../race-class-utils";
 import { saveCharacter, useCharacterStore } from "../../stores/character";
 import type { CharacterAbility } from "../../types";
 import {
@@ -45,8 +50,8 @@ function Abilities() {
   const updateCharacter = useCharacterStore((state) => state.updateCharacter);
   const { races, classes: charClasses } = useCompendiumRacesAndClasses();
   const { abilities: catalogAbilities } = useCompendiumAbilities();
-  const userDeletedAnyInSessionRef = useRef(false);
   const userDeletedClassInSessionRef = useRef(false);
+  const lastSyncedSignatureRef = useRef<string>("");
 
   const [detailTarget, setDetailTarget] = useState<AbilityDetailTarget | null>(
     null,
@@ -54,37 +59,20 @@ function Abilities() {
   const [isDeleteMode, setIsDeleteMode] = useState(false);
   const [draggedAbilityId, setDraggedAbilityId] = useState<string | null>(null);
 
-  const raceInfo = useMemo(() => {
-    const raw = character.info.race?.trim() || "";
-    const key = normalizeKey(raw);
-    if (!key) return undefined;
+  const raceInfo = useMemo(
+    () => findCompendiumRace(character.info.race, races),
+    [character.info.race, races],
+  );
 
-    const aliasKey = key === "halfling" ? "pequenino" : key;
-    return races.find((race) => {
-      const raceKey = normalizeKey(race.name);
-      return (
-        race.slug === aliasKey ||
-        race.id === raw ||
-        raceKey === aliasKey ||
-        raceKey.startsWith(`${aliasKey}-`)
-      );
-    });
-  }, [character.info.race, races]);
+  const classInfo = useMemo(
+    () => findCompendiumClass(character.info.charClass, charClasses),
+    [character.info.charClass, charClasses],
+  );
 
-  const classInfo = useMemo(() => {
-    const raw = character.info.charClass?.trim() || "";
-    const key = normalizeKey(raw);
-    if (!key) return undefined;
-
-    return charClasses.find((cls) => {
-      const clsKey = normalizeKey(cls.name);
-      return cls.slug === key || cls.id === raw || clsKey === key;
-    });
-  }, [character.info.charClass, charClasses]);
+  const currentLevel = Math.max(1, Number(character.info.level) || 1);
 
   const classAbilitiesUpToLevel = useMemo(() => {
     if (!classInfo) return [];
-    const currentLevel = Math.max(1, Number(character.info.level) || 1);
     const byKey = new Map<
       string,
       { title: string; description: string; origin: string; icon?: string }
@@ -112,94 +100,62 @@ function Abilities() {
     }
 
     return Array.from(byKey.values());
-  }, [classInfo, character.info.level]);
+  }, [classInfo, currentLevel]);
 
-  const defaultAbilities = useMemo(() => {
-    const fromRace = (raceInfo?.traits || []).map((trait) => ({
-      title: trait.title,
-      description: trait.description || "",
-      origin: "raça",
-      icon: trait.thumbnail || "",
-    }));
-
-    return [...fromRace, ...classAbilitiesUpToLevel];
-  }, [raceInfo, classAbilitiesUpToLevel]);
-
-  // Preenche habilidades padrão na 1ª carga e também adiciona habilidades de classe
-  // faltantes caso a ficha só tenha carregado as habilidades de raça anteriormente.
+  // Preenche habilidades de classe na 1ª carga e automaticamente quando o personagem
+  // sobe de nível (ou muda de classe), sem adicionar habilidades de raça individualmente
+  // e sem remover habilidades já salvas em fichas existentes.
   useEffect(() => {
-    if (!character.id || defaultAbilities.length === 0) {
+    if (!character.id || !classInfo || classAbilitiesUpToLevel.length === 0) {
       return;
     }
 
+    const syncSignature = `${character.id}:${classInfo.id}:${currentLevel}:${classAbilitiesUpToLevel.length}`;
     if (
-      character.abilities.length === 0 &&
-      !userDeletedAnyInSessionRef.current
+      lastSyncedSignatureRef.current === syncSignature ||
+      userDeletedClassInSessionRef.current
     ) {
+      return;
+    }
+
+    const existingTitles = new Set(
+      character.abilities.map((ab) => normalizeKey(ab.title)),
+    );
+    const missingClassAbilities = classAbilitiesUpToLevel
+      .filter((ab) => !existingTitles.has(normalizeKey(ab.title)))
+      .map((ab) => ({ ...ab, id: v4() }));
+
+    lastSyncedSignatureRef.current = syncSignature;
+
+    if (missingClassAbilities.length > 0) {
       handleInputChange();
       updateCharacter({
-        abilities: defaultAbilities.map((ab) => ({ ...ab, id: v4() })),
+        abilities: [...character.abilities, ...missingClassAbilities],
       });
       saveCharacter();
-      return;
-    }
-
-    if (
-      classAbilitiesUpToLevel.length > 0 &&
-      !userDeletedClassInSessionRef.current
-    ) {
-      const hasAnyClassAbility = character.abilities.some(
-        (ab) => normalizeKey(ab.origin) === "classe",
-      );
-
-      if (!hasAnyClassAbility) {
-        const existingTitles = new Set(
-          character.abilities.map((ab) => normalizeKey(ab.title)),
-        );
-        const missingClassAbilities = classAbilitiesUpToLevel
-          .filter((ab) => !existingTitles.has(normalizeKey(ab.title)))
-          .map((ab) => ({ ...ab, id: v4() }));
-
-        if (missingClassAbilities.length > 0) {
-          handleInputChange();
-          updateCharacter({
-            abilities: [...character.abilities, ...missingClassAbilities],
-          });
-          saveCharacter();
-        }
-      }
     }
   }, [
     character.id,
     character.abilities,
-    defaultAbilities,
+    classInfo,
+    currentLevel,
     classAbilitiesUpToLevel,
     updateCharacter,
   ]);
 
-  function syncRaceAndClassAbilities() {
-    if (defaultAbilities.length === 0) return;
+  function syncClassAbilities() {
+    if (classAbilitiesUpToLevel.length === 0) return;
 
-    const existingKeys = new Set(
-      character.abilities.map(
-        (ab) => `${normalizeKey(ab.origin)}:${normalizeKey(ab.title)}`,
-      ),
-    );
     const existingTitles = new Set(
       character.abilities.map((ab) => normalizeKey(ab.title)),
     );
 
-    const missing = defaultAbilities
-      .filter((ab) => {
-        const titleKey = normalizeKey(ab.title);
-        const compositeKey = `${normalizeKey(ab.origin)}:${titleKey}`;
-        return !existingKeys.has(compositeKey) && !existingTitles.has(titleKey);
-      })
+    const missing = classAbilitiesUpToLevel
+      .filter((ab) => !existingTitles.has(normalizeKey(ab.title)))
       .map((ab) => ({ ...ab, id: v4() }));
 
     if (missing.length === 0) return;
 
-    userDeletedAnyInSessionRef.current = false;
     userDeletedClassInSessionRef.current = false;
     handleInputChange();
     updateCharacter({
@@ -234,7 +190,6 @@ function Abilities() {
   }
 
   function deleteAbility(id: string) {
-    userDeletedAnyInSessionRef.current = true;
     const current = useCharacterStore.getState().abilities;
     const target = current.find((ab) => ab.id === id);
     if (target && normalizeKey(target.origin) === "classe") {
@@ -275,17 +230,22 @@ function Abilities() {
     setDraggedAbilityId(null);
   }
 
+  const raceLabel =
+    raceInfo?.name || character.info.race?.trim() || "Não definida";
+  const classLabel =
+    classInfo?.name || character.info.charClass?.trim() || "Não definida";
+
   return (
     <div className="flex flex-col gap-2 min-w-0 w-full md:h-[65vh] md:overflow-y-auto px-1">
       <div className="flex items-center justify-between gap-2 min-w-0">
         <h2 className="font-bold text-xl text-left pb-1">Habilidades</h2>
         <div className="flex items-center gap-2">
-          {defaultAbilities.length > 0 && (
+          {classAbilitiesUpToLevel.length > 0 && (
             <button
               type="button"
               className="btn-xs cursor-pointer flex items-center gap-1 justify-center"
-              onClick={syncRaceAndClassAbilities}
-              title="Importar habilidades de raça e classe faltantes"
+              onClick={syncClassAbilities}
+              title="Importar habilidades de classe faltantes para o nível atual"
             >
               <RefreshCw size={12} />
               <span>sincronizar</span>
@@ -309,6 +269,81 @@ function Abilities() {
             <Plus />
           </button>
         </div>
+      </div>
+
+      {/* Cards fixos com link direto para Raça e Classe no Compendium */}
+      <div className="grid grid-cols-2 gap-2">
+        {raceInfo ? (
+          <Link
+            href={`/compendium/${raceInfo.id}`}
+            className="group flex items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-card/90 px-3 py-2 text-left transition-colors hover:border-amber-500/60 hover:bg-amber-500/5"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                <BookOpen className="h-3.5 w-3.5" />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                  Raça · Compendium
+                </span>
+                <span className="block truncate text-xs font-semibold group-hover:text-amber-600 dark:group-hover:text-amber-400">
+                  {raceLabel}
+                </span>
+              </div>
+            </div>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+          </Link>
+        ) : (
+          <div className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-3 py-2 text-left">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+              <BookOpen className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                Raça
+              </span>
+              <span className="block truncate text-xs font-medium text-muted-foreground">
+                {raceLabel}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {classInfo ? (
+          <Link
+            href={`/compendium/${classInfo.id}`}
+            className="group flex items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-card/90 px-3 py-2 text-left transition-colors hover:border-amber-500/60 hover:bg-amber-500/5"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                <Shield className="h-3.5 w-3.5" />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                  Classe · Nv. {currentLevel}
+                </span>
+                <span className="block truncate text-xs font-semibold group-hover:text-amber-600 dark:group-hover:text-amber-400">
+                  {classLabel}
+                </span>
+              </div>
+            </div>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+          </Link>
+        ) : (
+          <div className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-3 py-2 text-left">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+              <Shield className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                Classe · Nv. {currentLevel}
+              </span>
+              <span className="block truncate text-xs font-medium text-muted-foreground">
+                {classLabel}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-1.5 pb-6 pt-1 min-w-0 w-full">

@@ -20,7 +20,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useConfig } from "@/hooks/use-config";
 import * as CharGen from "@/modules/char-gen/ui";
 import { LabeledCheckbox } from "@/modules/char-gen/ui/labeled-checkbox";
-import { useCompendiumRacesAndClasses } from "@/modules/compendium-v2/data/use-compendium-catalog";
+import {
+  useCompendiumRacesAndClasses,
+  useCompendiumSpells,
+} from "@/modules/compendium-v2/data/use-compendium-catalog";
+import {
+  getSpellClasses,
+  type SpellEntity,
+  slugify,
+} from "@/modules/compendium-v2/domain/types";
 import { charClasses as fallbackCharClasses } from "@/modules/data/charClasses";
 import { charRaces } from "@/modules/data/charRaces";
 import {
@@ -351,12 +359,14 @@ export default function AdventurerConstructor() {
   });
 
   // Hook do Zustand para configurações
-  const { discordWebhook, enableSecondaryAttributes } = useConfig();
+  const { discordWebhook, enableSecondaryAttributes, showObsidianMarkdown } =
+    useConfig();
 
   // Hooks de navegação e sheets
   const router = useRouter();
   const { addSheet } = useSheets();
   const { classes: compendiumClasses } = useCompendiumRacesAndClasses();
+  const { spells: catalogSpells } = useCompendiumSpells();
   const charClasses = useMemo(
     () =>
       compendiumClasses.length > 0
@@ -1017,32 +1027,72 @@ export default function AdventurerConstructor() {
 
     // Feitiços conforme o Livro do Jogador:
     // - Mago/Ilusionista: grimório com quantidade exata dos espaços do 1º nível (4 de nv 0; 2 de nv 1, ou 3 se INT >= 13)
-    // - Clérigo/Druida: não têm grimório (acessam lista inteira; espaços diários são 3 de nv 0 e 1 ou 2 de nv 1)
-    // - Gnomo: 3 feitiços inatos de nível 0 (adicionais aos de classe, sem duplicar no sorteio)
+    // - Clérigo/Druida: não têm grimório (recebem toda a lista disponível da classe para o nível atual, com slots = 0)
+    // - Gnomo: 3 feitiços inatos de nível 0 referenciando os feitiços do Compendium
+    const findCatalogSpell = (name: string): SpellEntity | undefined => {
+      const targetSlug = slugify(name);
+      if (!targetSlug) return undefined;
+      return catalogSpells.find((sp) => slugify(sp.name) === targetSlug);
+    };
+
+    const getSpellNamesForClassLevel = (
+      casterClass: string,
+      level: 0 | 1,
+    ): string[] => {
+      const fromCatalog = catalogSpells
+        .filter((sp) =>
+          getSpellClasses(sp).some(
+            (c) => c.type === casterClass && c.level === level,
+          ),
+        )
+        .map((sp) => sp.name);
+
+      if (fromCatalog.length > 0) {
+        return fromCatalog.sort((a, b) =>
+          a.localeCompare(b, "pt-BR", { sensitivity: "base" }),
+        );
+      }
+
+      const fallbackPool =
+        spellsByClass[casterClass as keyof typeof spellsByClass]?.[level] ?? [];
+      return fallbackPool.map(
+        (raw) => raw.charAt(0).toUpperCase() + raw.slice(1),
+      );
+    };
+
     const slots = getLevel1SpellSlots(classKey, attributes);
     const isCharGnome = raceId === "gnomo";
-    const innateLevel0 = isCharGnome ? [...gnomeInnateSpells] : [];
+    const innateLevel0 = isCharGnome
+      ? gnomeInnateSpells.map((name) => findCatalogSpell(name)?.name ?? name)
+      : [];
+    const innateSlugs = new Set(innateLevel0.map((s) => slugify(s)));
     const generatedSpells: GeneratedSpellsState = {
       level0: [],
       level1: [],
       innateLevel0,
     };
 
-    if (
-      slots?.usesGrimoire &&
-      spellsByClass[classKey as keyof typeof spellsByClass]
-    ) {
-      const spellData = spellsByClass[classKey as keyof typeof spellsByClass];
-      const innateLower = new Set(innateLevel0.map((s) => s.toLowerCase()));
+    if (slots) {
+      const rawLevel0Pool = getSpellNamesForClassLevel(classKey, 0);
+      const rawLevel1Pool = getSpellNamesForClassLevel(classKey, 1);
       const level0Pool = isCharGnome
-        ? spellData[0].filter((spell) => !innateLower.has(spell.toLowerCase()))
-        : spellData[0];
+        ? rawLevel0Pool.filter((spell) => !innateSlugs.has(slugify(spell)))
+        : rawLevel0Pool;
 
-      generatedSpells.level0 = shuffleArray(level0Pool).slice(0, slots.level0);
-      generatedSpells.level1 = shuffleArray(spellData[1]).slice(
-        0,
-        slots.level1,
-      );
+      if (slots.usesGrimoire) {
+        generatedSpells.level0 = shuffleArray(level0Pool).slice(
+          0,
+          slots.level0,
+        );
+        generatedSpells.level1 = shuffleArray(rawLevel1Pool).slice(
+          0,
+          slots.level1,
+        );
+      } else {
+        // Clérigo e Druida recebem todos os feitiços disponíveis de nível 0 e 1 da classe
+        generatedSpells.level0 = level0Pool;
+        generatedSpells.level1 = rawLevel1Pool;
+      }
     }
 
     setSpells(generatedSpells);
@@ -1527,37 +1577,67 @@ export default function AdventurerConstructor() {
           name: string;
           level: number;
           slots: number;
+          shortDescription?: string;
           description: string;
+          icon?: string;
+          sourceSpellId?: string;
         }>,
+      };
+
+      const findCatalogSpellByName = (spellName: string) => {
+        const key = slugify(spellName);
+        if (!key) return undefined;
+        return catalogSpells.find((sp) => slugify(sp.name) === key);
       };
 
       if (hasSpellSection) {
         spells.level0.forEach((spellName, index) => {
+          const matched = findCatalogSpellByName(spellName);
           spellsData.known.push({
             id: `spell-0-${index}`,
-            name: spellName,
+            name: matched?.name ?? spellName,
             level: 0,
             slots: 0,
-            description: "",
+            shortDescription: matched?.shortDescription ?? "",
+            description:
+              matched?.completeDescription || matched?.shortDescription || "",
+            icon: matched?.thumbnail ?? "",
+            ...(matched ? { sourceSpellId: matched.id } : {}),
           });
         });
         spells.innateLevel0.forEach((spellName, index) => {
+          const matched = findCatalogSpellByName(spellName);
+          const innateNote =
+            "*Feitiço inato de Gnomo (1x/dia, como conjurador de 1º nível).*";
+          const catalogDesc =
+            matched?.completeDescription?.trim() ||
+            matched?.shortDescription?.trim() ||
+            "";
           spellsData.known.push({
             id: `spell-innate-0-${index}`,
-            name: spellName,
+            name: matched?.name ?? spellName,
             level: 0,
             slots: 1,
-            description:
-              "Feitiço inato de Gnomo (1x/dia, como conjurador de 1º nível).",
+            shortDescription: matched?.shortDescription ?? "",
+            description: catalogDesc
+              ? `${innateNote}\n\n${catalogDesc}`
+              : innateNote,
+            icon: matched?.thumbnail ?? "",
+            ...(matched ? { sourceSpellId: matched.id } : {}),
           });
         });
         spells.level1.forEach((spellName, index) => {
+          const matched = findCatalogSpellByName(spellName);
           spellsData.known.push({
             id: `spell-1-${index}`,
-            name: spellName,
+            name: matched?.name ?? spellName,
             level: 1,
             slots: 0,
-            description: "",
+            shortDescription: matched?.shortDescription ?? "",
+            description:
+              matched?.completeDescription || matched?.shortDescription || "",
+            icon: matched?.thumbnail ?? "",
+            ...(matched ? { sourceSpellId: matched.id } : {}),
           });
         });
       }
@@ -2075,7 +2155,7 @@ export default function AdventurerConstructor() {
                 )}
 
                 {spellSlotInfo && !spellSlotInfo.usesGrimoire && (
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <div className="flex gap-2 flex-wrap">
                       <Badge variant="secondary">
                         Nível 0: {spellSlotInfo.level0} espaços/dia
@@ -2089,10 +2169,32 @@ export default function AdventurerConstructor() {
                       </Badge>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {formattedClassName}s não possuem grimório — têm acesso a
-                      toda a lista de feitiços da classe (salvo restrições da
-                      divindade) e preparam diariamente por oração.
+                      {formattedClassName}s têm acesso a todos os feitiços
+                      disponíveis da classe para o nível atual (preparados
+                      diariamente por oração). Todos serão adicionados à ficha:
                     </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <h4 className="font-medium mb-2">
+                          Nível 0 ({spells.level0.length})
+                        </h4>
+                        <ul className="list-disc list-inside text-sm space-y-1">
+                          {spells.level0.map((spell) => (
+                            <li key={`div-lv0-${spell}`}>{spell}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-medium mb-2">
+                          Nível 1 ({spells.level1.length})
+                        </h4>
+                        <ul className="list-disc list-inside text-sm space-y-1">
+                          {spells.level1.map((spell) => (
+                            <li key={`div-lv1-${spell}`}>{spell}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -2193,6 +2295,40 @@ export default function AdventurerConstructor() {
               </Button>
             </div>
           </div>
+
+          {showObsidianMarkdown && (
+            <div className="border rounded-lg p-5 bg-muted/40 space-y-3">
+              <div className="flex items-center justify-between gap-4 flex-wrap">
+                <h4 className="text-sm font-semibold">
+                  Markdown para Obsidian
+                </h4>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!canAccessStep4 || !hp}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(markdownSummary);
+                      toast.success("Resumo copiado em Markdown.");
+                    } catch (error) {
+                      console.error(
+                        "Erro ao copiar o resumo em Markdown:",
+                        error,
+                      );
+                      toast.error(
+                        "Não foi possível copiar o resumo. Verifique as permissões da área de transferência.",
+                      );
+                    }
+                  }}
+                >
+                  Copiar Markdown
+                </Button>
+              </div>
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-background p-4 text-sm">
+                {markdownSummary}
+              </pre>
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
@@ -2309,36 +2445,6 @@ export default function AdventurerConstructor() {
                 </Badge>
               </p>
             </div>
-          </div>
-
-          <div className="border-t pt-6 space-y-3">
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-              <h4 className="text-sm font-medium">Markdown para Obsidian</h4>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!canAccessStep4 || !hp}
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(markdownSummary);
-                    toast.success("Resumo copiado em Markdown.");
-                  } catch (error) {
-                    console.error(
-                      "Erro ao copiar o resumo em Markdown:",
-                      error,
-                    );
-                    toast.error(
-                      "Não foi possível copiar o resumo. Verifique as permissões da área de transferência.",
-                    );
-                  }
-                }}
-              >
-                Copiar Markdown
-              </Button>
-            </div>
-            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-background p-4 text-sm">
-              {markdownSummary}
-            </pre>
           </div>
         </div>
       )}
