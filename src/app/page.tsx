@@ -150,6 +150,13 @@ const KEEPER_FEATURES: FeatureItem[] = [
     iconSrc: "/new-icons/sundries/documents/blueprint-magical-brown.webp",
   },
   {
+    title: "Editor Hexcrawl",
+    description:
+      "Desenhe mapas regionais em hexágonos com terrenos, rios, estradas, zonas, pontos de referência, Fog of War e notas.",
+    href: "/editor-hexcrawl",
+    iconSrc: "/pontos-referencia/castelo.webp",
+  },
+  {
     title: "Gerador de Tesouro",
     description:
       "Gere rapidamente pilhas de moedas, gemas, objetos de arte e tesouros mágicos para recompensar o grupo.",

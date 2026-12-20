@@ -56,6 +56,7 @@ export const SYNCABLE_KEY_PATTERNS = [
   /^tempo_/, // Dados de rastreamento de tempo e calendário
   /^roll-tables-data$/, // Tabelas de rolagem
   /^wiki-data$/, // Wikis e notas de campanha
+  /^hexcrawl-maps-v1$/, // Mapas regionais do editor hexcrawl
 ] as const;
 
 /**

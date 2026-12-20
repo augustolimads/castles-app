@@ -3,6 +3,7 @@ import {
   BookMarked,
   BookSearch,
   Clock,
+  Compass,
   Dices,
   FileSpreadsheet,
   HandCoinsIcon,
@@ -84,6 +85,12 @@ export const items = [
     title: "Mapas (Dungeon)",
     url: "/dungeon",
     icon: MapIcon,
+    isBlocked: false,
+  },
+  {
+    title: "Editor Hexcrawl",
+    url: "/editor-hexcrawl",
+    icon: Compass,
     isBlocked: false,
   },
   {
