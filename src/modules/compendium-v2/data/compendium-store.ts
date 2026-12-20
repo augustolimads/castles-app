@@ -7,6 +7,7 @@ import {
   type StateStorage,
 } from "zustand/middleware";
 import { normalizeItemClassification } from "@/modules/fichas/item-quality";
+import { deduplicateCompendiumEntities } from "../domain/spell-dedup";
 import {
   type AbilityEntity,
   type ClassEntity,
@@ -434,7 +435,7 @@ function mergeGlobalAndUserLocal(
     merged.push(custom);
   }
 
-  return merged;
+  return deduplicateCompendiumEntities(merged);
 }
 
 function attachSyncListeners() {
@@ -742,8 +743,12 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
                 }));
               } else {
                 set({
-                  globalEntities: snapshot.global ?? [],
-                  entities: snapshot.merged ?? [],
+                  globalEntities: deduplicateCompendiumEntities(
+                    snapshot.global ?? [],
+                  ),
+                  entities: deduplicateCompendiumEntities(
+                    snapshot.merged ?? [],
+                  ),
                   hasLoadedRemote: true,
                   isInitialLoading: false,
                   lastSyncedAt: Date.now(),
@@ -1166,6 +1171,10 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
+        state.globalEntities = deduplicateCompendiumEntities(
+          state.globalEntities ?? [],
+        );
+        state.entities = deduplicateCompendiumEntities(state.entities ?? []);
         state.hydrated = true;
         if (state.pendingOps.length > 0) {
           state.syncStatus = isOnline() ? "pending" : "offline";
@@ -1188,7 +1197,7 @@ export function queryLocalCompendium(
   const perPage = Math.min(Math.max(1, query.perPage ?? 50), 500);
   const from = (page - 1) * perPage;
 
-  let entries = allMerged;
+  let entries = deduplicateCompendiumEntities(allMerged);
 
   if (query.category) {
     entries = entries.filter((entry) => entry.category === query.category);

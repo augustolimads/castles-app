@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/modules/auth/use-auth";
+import { deduplicateSpellEntities } from "../domain/spell-dedup";
 import type {
   AbilityEntity,
   ListEntity,
@@ -128,11 +129,13 @@ export function useCompendiumSpells(): {
 
   const spells = useMemo(
     () =>
-      entities
-        .filter((item): item is SpellEntity => item.category === "feitiços")
-        .sort((a, b) =>
-          a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+      deduplicateSpellEntities(
+        entities.filter(
+          (item): item is SpellEntity => item.category === "feitiços",
         ),
+      ).sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
+      ),
     [entities],
   );
 

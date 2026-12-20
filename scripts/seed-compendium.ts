@@ -173,16 +173,51 @@ function buildSeedEntities(): SeedEntity[] {
   }
 
   // 3. Feitiços (spells-example.json + feiticos.ts + gameData.ts spellsByClass)
+  // Agrupados por nome normalizado (slug) em um único documento com múltiplas classes/níveis
   const spellsMap = new Map<
     string,
     {
       name: string;
-      level: number;
-      type: "clerigo" | "druida" | "mago" | "ilusionista";
+      classes: Array<{
+        type: "clerigo" | "druida" | "mago" | "ilusionista";
+        level: number;
+      }>;
       shortDescription: string;
       completeDescription: string;
     }
   >();
+
+  const upsertSeedSpell = (entry: {
+    name: string;
+    level: number;
+    type: "clerigo" | "druida" | "mago" | "ilusionista";
+    shortDescription: string;
+    completeDescription: string;
+  }) => {
+    const key = slugify(entry.name);
+    const existing = spellsMap.get(key);
+    if (!existing) {
+      spellsMap.set(key, {
+        name: entry.name,
+        classes: [{ type: entry.type, level: entry.level }],
+        shortDescription: entry.shortDescription || "",
+        completeDescription: entry.completeDescription || "",
+      });
+      return;
+    }
+    const hasPair = existing.classes.some(
+      (c) => c.type === entry.type && c.level === entry.level,
+    );
+    if (!hasPair) {
+      existing.classes.push({ type: entry.type, level: entry.level });
+    }
+    if (!existing.shortDescription && entry.shortDescription) {
+      existing.shortDescription = entry.shortDescription;
+    }
+    if (!existing.completeDescription && entry.completeDescription) {
+      existing.completeDescription = entry.completeDescription;
+    }
+  };
 
   const exampleSpellsPath = resolve(
     process.cwd(),
@@ -199,8 +234,7 @@ function buildSeedEntities(): SeedEntity[] {
   }>;
 
   for (const sp of [...exampleSpells, ...legacySpells]) {
-    const key = `${sp.type}:${sp.level}:${slugify(sp.name)}`;
-    spellsMap.set(key, {
+    upsertSeedSpell({
       name: sp.name,
       level: sp.level,
       type: sp.type,
@@ -220,32 +254,32 @@ function buildSeedEntities(): SeedEntity[] {
       for (const rawName of names) {
         const formattedName =
           rawName.charAt(0).toUpperCase() + rawName.slice(1);
-        const key = `${validType}:${level}:${slugify(formattedName)}`;
-        if (!spellsMap.has(key)) {
-          spellsMap.set(key, {
-            name: formattedName,
-            level,
-            type: validType,
-            shortDescription: "",
-            completeDescription: "",
-          });
-        }
+        upsertSeedSpell({
+          name: formattedName,
+          level,
+          type: validType,
+          shortDescription: "",
+          completeDescription: "",
+        });
       }
     }
   }
 
   for (const [key, sp] of spellsMap.entries()) {
+    const primary = sp.classes[0];
     const id = makeId("spell", sp.name, `spell:${key}`);
+    const classTags = sp.classes.flatMap((c) => [c.type, `nivel-${c.level}`]);
     entities.push({
       ...baseMeta,
       id,
       category: "feitiços",
       dmScreen: false,
-      level: sp.level,
+      level: primary.level,
       name: sp.name,
-      type: sp.type,
+      type: primary.type,
+      classes: sp.classes,
       shortDescription: sp.shortDescription,
-      tags: normalizeTags([sp.type, `nivel-${sp.level}`]),
+      tags: normalizeTags(classTags),
       thumbnail: "",
       completeDescription: sp.completeDescription,
     });

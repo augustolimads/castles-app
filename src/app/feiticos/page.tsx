@@ -7,6 +7,7 @@ import {
   spellEntityToLegacySpells,
 } from "@/modules/compendium-v2/data/adapters";
 import { useCompendiumStore } from "@/modules/compendium-v2/data/compendium-store";
+import { deduplicateSpellEntities } from "@/modules/compendium-v2/domain/spell-dedup";
 import type { SpellEntity } from "@/modules/compendium-v2/domain/types";
 import { SpellsContent } from "@/modules/feiticos/ui/spells-content";
 
@@ -29,8 +30,9 @@ export default function FeiticosPage() {
 
   const spells = useMemo<LegacySpell[]>(
     () =>
-      entities
-        .filter((e): e is SpellEntity => e.category === "feitiços")
+      deduplicateSpellEntities(
+        entities.filter((e): e is SpellEntity => e.category === "feitiços"),
+      )
         .flatMap(spellEntityToLegacySpells)
         .sort((a, b) =>
           a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),

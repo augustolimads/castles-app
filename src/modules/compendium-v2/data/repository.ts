@@ -7,6 +7,7 @@ import {
   type MonsterImportItem,
   normalizeMonsterLookupKey,
 } from "../domain/monster-import";
+import { deduplicateCompendiumEntities } from "../domain/spell-dedup";
 import {
   normalizeSpellLookupKey,
   type SpellImportItem,
@@ -563,7 +564,7 @@ export function mergeGlobalAndUserEntries(
     merged.push(custom);
   }
 
-  return merged;
+  return deduplicateCompendiumEntities(merged);
 }
 
 export interface CompendiumSyncSnapshotResult {
@@ -614,12 +615,15 @@ export async function getCompendiumSyncSnapshot(
     };
   }
 
+  const deduplicatedGlobal = deduplicateCompendiumEntities(
+    globalBundle.entries,
+  );
   const merged = userId
-    ? mergeGlobalAndUserEntries(globalBundle.entries, userBundle.entries)
-    : globalBundle.entries;
+    ? mergeGlobalAndUserEntries(deduplicatedGlobal, userBundle.entries)
+    : deduplicatedGlobal;
 
   return {
-    global: globalBundle.entries,
+    global: deduplicatedGlobal,
     merged,
     globalVersion: globalBundle.version,
     userVersion: userBundle.version,
@@ -1388,38 +1392,57 @@ export async function importSpellsBatch(
     scope === "global" ? globalBundle.entries : userBundle.entries;
 
   const existingSpellsById = new Map<string, SpellEntity>();
-  const existingSpellsByName = new Map<string, SpellEntity>();
+  const existingSpellsByName = new Map<string, SpellEntity[]>();
 
   for (const entry of targetEntries) {
     if (entry.category === "feitiços") {
       existingSpellsById.set(entry.id, entry);
       const nameKey = normalizeSpellLookupKey(entry.name);
-      if (nameKey && !existingSpellsByName.has(nameKey)) {
-        existingSpellsByName.set(nameKey, entry);
+      if (nameKey) {
+        const list = existingSpellsByName.get(nameKey);
+        if (list) {
+          list.push(entry);
+        } else {
+          existingSpellsByName.set(nameKey, [entry]);
+        }
       }
     }
   }
 
   const spellsToWrite = new Map<string, SpellEntity>();
+  const duplicateIdsToDelete = new Set<string>();
   const createdSpellIds = new Set<string>();
   const updatedSpellIds = new Set<string>();
 
   for (const item of items) {
     const nameKey = normalizeSpellLookupKey(item.name);
-    const existing =
-      (item.id ? existingSpellsById.get(item.id) : undefined) ??
-      (nameKey ? existingSpellsByName.get(nameKey) : undefined);
+    const matchesByName = nameKey
+      ? (existingSpellsByName.get(nameKey) ?? [])
+      : [];
+    const existingById = item.id ? existingSpellsById.get(item.id) : undefined;
+    const existing = existingById ?? matchesByName[0];
 
     const spellId =
       existing?.id ?? item.id ?? generateEntityId("feitiços", item.name);
 
-    const mergedThumbnail = item.thumbnail || existing?.thumbnail || "";
+    // Marca quaisquer outros documentos duplicados com o mesmo nome normalizado para remoção
+    for (const dup of matchesByName) {
+      if (dup.id !== spellId) {
+        duplicateIdsToDelete.add(dup.id);
+      }
+    }
+
+    const fallbackThumb =
+      existing?.thumbnail ||
+      matchesByName.find((m) => m.thumbnail?.trim())?.thumbnail ||
+      "";
+    const mergedThumbnail = item.thumbnail || fallbackThumb;
     const primary = item.classes[0];
 
     const spellEntity: SpellEntity = {
       id: spellId,
       category: "feitiços",
-      dmScreen: item.dmScreen,
+      dmScreen: item.dmScreen || matchesByName.some((m) => m.dmScreen),
       name: item.name,
       shortDescription: item.shortDescription,
       tags: normalizeTags(item.tags),
@@ -1436,8 +1459,9 @@ export async function importSpellsBatch(
     };
 
     existingSpellsById.set(spellEntity.id, spellEntity);
-    if (nameKey) existingSpellsByName.set(nameKey, spellEntity);
+    if (nameKey) existingSpellsByName.set(nameKey, [spellEntity]);
     spellsToWrite.set(spellEntity.id, spellEntity);
+    duplicateIdsToDelete.delete(spellEntity.id);
 
     if (existing && !createdSpellIds.has(spellEntity.id)) {
       updatedSpellIds.add(spellEntity.id);
@@ -1449,22 +1473,36 @@ export async function importSpellsBatch(
   const entitiesToCommit: CompendiumEntity[] = Array.from(
     spellsToWrite.values(),
   );
+  const idsToDelete = Array.from(duplicateIdsToDelete);
 
-  for (let i = 0; i < entitiesToCommit.length; i += 400) {
+  type BatchOp =
+    | { kind: "set"; entity: CompendiumEntity }
+    | { kind: "delete"; id: string };
+  const batchOps: BatchOp[] = [
+    ...entitiesToCommit.map((entity) => ({ kind: "set" as const, entity })),
+    ...idsToDelete.map((id) => ({ kind: "delete" as const, id })),
+  ];
+
+  for (let i = 0; i < batchOps.length; i += 400) {
     const batch = db.batch();
-    const slice = entitiesToCommit.slice(i, i + 400);
-    for (const entity of slice) {
-      batch.set(targetCol.doc(entity.id), stripUndefinedDeep(entity));
+    const slice = batchOps.slice(i, i + 400);
+    for (const op of slice) {
+      if (op.kind === "set") {
+        batch.set(targetCol.doc(op.entity.id), stripUndefinedDeep(op.entity));
+      } else {
+        batch.delete(targetCol.doc(op.id));
+      }
     }
     await batch.commit();
   }
 
-  if (scope === "global" && entitiesToCommit.length > 0) {
+  if (scope === "global" && batchOps.length > 0) {
     const upsertedMap = new Map(entitiesToCommit.map((e) => [e.id, e]));
     await patchGlobalSnapshot((entries) => {
       const next: CompendiumEntity[] = [];
       const seen = new Set<string>();
       for (const existing of entries) {
+        if (duplicateIdsToDelete.has(existing.id)) continue;
         const replacement = upsertedMap.get(existing.id);
         if (replacement) {
           next.push(replacement);
