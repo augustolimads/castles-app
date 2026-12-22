@@ -12,7 +12,7 @@ import {
   Swords,
   UserPlus,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ import {
 import {
   calculateHenchmanHire,
   calculateHenchmanSearch,
+  DEFAULT_NPC_PROFILE,
   formatPo,
   generateNpcProfile,
   HENCHMAN_CLASSES_TABLE_4_8,
@@ -74,13 +75,15 @@ export function HenchmenTab({
   deductGold,
   onDeductGoldChange,
 }: HenchmenTabProps) {
-  const [profile, setProfile] = useState<NpcLifeProfile>(() =>
-    generateNpcProfile(),
-  );
+  const [profile, setProfile] = useState<NpcLifeProfile>(DEFAULT_NPC_PROFILE);
   const [classId, setClassId] = useState<string>("combatente");
   const [level, setLevel] = useState<number>(2);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setProfile(generateNpcProfile());
+  }, []);
 
   // Acordeões recolhidos por padrão para manter a tela limpa
   const [showSearchRoll, setShowSearchRoll] = useState(false);

@@ -13,7 +13,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ import {
 } from "../../data/use-hirelings";
 import {
   calculateMercenaryHire,
+  DEFAULT_NPC_PROFILE,
   formatPo,
   generateNpcProfile,
   type LoyaltyTier,
@@ -66,9 +67,7 @@ export function MercenariesTab({
   deductGold,
   onDeductGoldChange,
 }: MercenariesTabProps) {
-  const [profile, setProfile] = useState<NpcLifeProfile>(() =>
-    generateNpcProfile(),
-  );
+  const [profile, setProfile] = useState<NpcLifeProfile>(DEFAULT_NPC_PROFILE);
   const [unitId, setUnitId] = useState<string>("homem-de-armas");
   const [quantity, setQuantity] = useState<number>(5);
   const [months, setMonths] = useState<number>(1);
@@ -78,6 +77,10 @@ export function MercenariesTab({
   const [showLoyaltyRoll, setShowLoyaltyRoll] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setProfile(generateNpcProfile());
+  }, []);
 
   const unit =
     MERCENARY_TYPES_TABLE_4_19_4_20.find((u) => u.id === unitId) ??

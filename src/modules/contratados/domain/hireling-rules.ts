@@ -2251,6 +2251,14 @@ export interface NpcLifeProfile {
   personality: [string, string, string];
 }
 
+export const DEFAULT_NPC_PROFILE: NpcLifeProfile = {
+  name: "Aldric Pedraverde",
+  race: "Humano",
+  disposition: "Neutro",
+  background: "Plebeu",
+  personality: ["Confiável", "Atencioso", "Deliberativo"],
+};
+
 export interface RollTableEntry {
   min: number;
   max: number;

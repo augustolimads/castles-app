@@ -2,10 +2,10 @@ import {
   ArrowRight,
   BookOpen,
   Castle,
+  Cloud,
   Compass,
   Dices,
   FileSpreadsheet,
-  HardDrive,
   Send,
   Shield,
   Smartphone,
@@ -50,14 +50,14 @@ const FEATURED_PILLARS: (FeatureItem & { highlights: string[] })[] = [
   {
     title: "Fichas Interativas & Inventário",
     description:
-      "Gerencie Personagens, NPCs e Monstros com combate integrado, equipamentos equipáveis e transferência de itens.",
+      "Gerencie Personagens, NPCs e Monstros com CA/BA/Velocidade dinâmicos, condições, equipamentos e bagagem do grupo.",
     href: "/fichas",
     iconSrc: "/new-icons/sundries/scrolls/scroll-bound-gold-brown.webp",
     badge: "Mesa em tempo real",
     highlights: [
-      "Equipe armas, armaduras e itens direto no inventário",
-      "Role ataques, dano e testes de atributo em um clique",
-      "Transfira itens entre personagens e containers",
+      "Atributos interativos, Condições com efeitos oficiais e Disposição",
+      "Equipe armas, armaduras, consumíveis e transfira itens/moedas",
+      "Role ataques, dano e jogadas de proteção em um clique",
     ],
   },
   {
@@ -86,7 +86,7 @@ const PLAYER_FEATURES: FeatureItem[] = [
   {
     title: "Fichas de Personagens",
     description:
-      "Organize fichas em grupos, fixe atalhos flutuantes, controle PV/CA/velocidade, feitiços, habilidades e notas.",
+      "Organize grupos com bagagem compartilhada, controle PV/CA/BA/velocidade dinâmicos, condições, disposição, feitiços, habilidades e notas.",
     href: "/fichas",
     iconSrc: "/new-icons/sundries/scrolls/scroll-bound-gold-brown.webp",
   },
@@ -100,9 +100,23 @@ const PLAYER_FEATURES: FeatureItem[] = [
   {
     title: "Containers & Bagagens",
     description:
-      "Gerencie mochilas, carroças e baús do grupo com EV, capacidade, valor em PO, drag-and-drop e transferência para fichas.",
+      "Bagagem automática para cada grupo, carroças e baús com moedas (160 = 1 EV), capacidade, drag-and-drop e transferência para fichas.",
     href: "/containers",
     iconSrc: "/new-icons/containers/bags/pack-engraved-leather-blue.webp",
+  },
+  {
+    title: "Oficina & Criação de Itens",
+    description:
+      "Forje melhorias (prata, obra-prima, superior, mitril/adamantina), poções, pergaminhos, itens mágicos e novos feitiços com prazos e testes SIEGE.",
+    href: "/oficina",
+    iconSrc: "/new-icons/tools/smithing/anvil.webp",
+  },
+  {
+    title: "Contratados, Capangas & Mercenários",
+    description:
+      "Calcule custos e prazos de adeptos, sábios, conjuradores, capangas e tropas, gere personalidade, teste Moral/Lealdade e crie Fichas NPC.",
+    href: "/contratados",
+    iconSrc: "/new-icons/environment/people/group.webp",
   },
   {
     title: "Rolador de Dados",
@@ -159,7 +173,7 @@ const KEEPER_FEATURES: FeatureItem[] = [
   {
     title: "Gerador de Tesouro",
     description:
-      "Gere rapidamente pilhas de moedas, gemas, objetos de arte e tesouros mágicos para recompensar o grupo.",
+      "Gere moedas, gemas, objetos de arte e tesouros mágicos — e envie o saque direto para a bagagem do grupo ativo em um clique.",
     href: "/tesouro",
     iconSrc: "/new-icons/containers/chest/chest-reinforced-steel-brown.webp",
   },
@@ -186,10 +200,10 @@ const INTEGRATIONS = [
     icon: Send,
   },
   {
-    title: "Offline & Backup JSON",
+    title: "Nuvem, Offline & Backup",
     description:
-      "Seus dados ficam salvos no navegador com rapidez instantânea e backup/restauração completa em um clique.",
-    icon: HardDrive,
+      "Sincronize fichas, campanhas, mapas e contratados na nuvem via Firebase, use offline e faça backup JSON em um clique.",
+    icon: Cloud,
   },
   {
     title: "Mesa & Celular",
@@ -278,10 +292,10 @@ export default function HomePage() {
             </h1>
 
             <p className="text-sm sm:text-base text-stone-200/90 max-w-2xl leading-relaxed">
-              Crie personagens em minutos seguindo o Livro do Jogador, gerencie
-              fichas interativas, inventários e containers, consulte o
-              Compendium e conduza explorações com relógio de turnos,
-              calendários, tabelas e mapas de dungeon.
+              Crie personagens seguindo o Livro do Jogador, gerencie fichas
+              interativas, oficina de itens e contratados, consulte o Compendium
+              e conduza campanhas com wiki, hexcrawl, turnos, calendários,
+              tabelas e mapas de dungeon.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">

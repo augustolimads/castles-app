@@ -17,7 +17,7 @@ import {
   Wand2,
   XCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,7 @@ import {
   calculateAdeptHire,
   calculateSageService,
   calculateSpellService,
+  DEFAULT_NPC_PROFILE,
   type DivineDispositionRelation,
   formatPo,
   generateNpcProfile,
@@ -79,11 +80,13 @@ export function AdeptsSagesTab({
   onDeductGoldChange,
 }: AdeptsSagesTabProps) {
   const [subMode, setSubMode] = useState<AdeptSubMode>("especialista");
-  const [profile, setProfile] = useState<NpcLifeProfile>(() =>
-    generateNpcProfile(),
-  );
+  const [profile, setProfile] = useState<NpcLifeProfile>(DEFAULT_NPC_PROFILE);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setProfile(generateNpcProfile());
+  }, []);
 
   // --- Submodo 1: Especialistas / Adeptos ---
   const [searchTerm, setSearchTerm] = useState("");
