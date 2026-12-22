@@ -22,6 +22,7 @@ export function ContainersContent({ items }: ContainersContentProps) {
     renameContainer,
     toggleContainer,
     updateMaxCapacity,
+    updateContainerTreasure,
     addItemToContainer,
     updateItemInContainer,
     addCustomItemToContainer,
@@ -145,6 +146,9 @@ export function ContainersContent({ items }: ContainersContentProps) {
                 onToggle={() => toggleContainer(container.id)}
                 onUpdateMaxCapacity={(maxCapacity) =>
                   updateMaxCapacity(container.id, maxCapacity)
+                }
+                onUpdateTreasure={(treasure) =>
+                  updateContainerTreasure(container.id, treasure)
                 }
                 onRemoveItem={(itemId) =>
                   removeItemFromContainer(container.id, itemId)

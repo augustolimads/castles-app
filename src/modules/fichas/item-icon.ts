@@ -103,7 +103,8 @@ export function resolveSpellIcon(
 
 export function extractACFromEffect(effect?: string): number {
   if (!effect) return 0;
-  const match = effect.match(/CA\s*\+?\s*(\d+)/i);
+  const match =
+    effect.match(/CA\s*\+?\s*(\d+)/i) ?? effect.match(/\+\s*(\d+)\s*CA\b/i);
   return match ? Number.parseInt(match[1], 10) : 0;
 }
 

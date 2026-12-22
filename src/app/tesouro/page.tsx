@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  Backpack,
   Castle,
   Check,
+  ChevronDown,
   Coins,
   Compass,
   Copy,
@@ -12,6 +14,7 @@ import {
   FlaskConical,
   Gem,
   Palette,
+  Pin,
   RotateCcw,
   ScrollText,
   Shield,
@@ -19,10 +22,11 @@ import {
   Sparkles,
   Star,
   Swords,
+  Users,
   WandSparkles,
 } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -34,8 +38,24 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
+import { addLootToContainerInStorage } from "@/modules/containers/use-containers";
+import {
+  ensureGroupContainer,
+  type SheetGroup,
+  usePinnedSheetGroups,
+  useSheetGroups,
+} from "@/modules/fichas/use-sheet-groups";
+import { useItems } from "@/modules/itens/use-items";
 import {
   ANTIQUES_TABLE,
   ARMOR_BONUS_TABLE,
@@ -70,6 +90,7 @@ import {
   WEAPON_CATEGORIES_TABLE,
   WORN_CEREMONIAL_TABLE,
 } from "./treasure-data";
+import { buildLootPayloadFromTreasure } from "./treasure-to-container";
 
 type TreasureMode = "normal" | "lair" | "hoard";
 
@@ -858,12 +879,30 @@ function Tesouro() {
   const [mode, setMode] = useState<TreasureMode>("normal");
   const [result, setResult] = useState<TreasureResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [addedToGroupName, setAddedToGroupName] = useState<string | null>(null);
+
+  const { groups } = useSheetGroups();
+  const { pinnedGroupIds } = usePinnedSheetGroups();
+  const { items: catalogItems } = useItems();
+
+  const pinnedGroups = useMemo(() => {
+    const byId = new Map(groups.map((g) => [g.id, g]));
+    return pinnedGroupIds
+      .map((id) => byId.get(id))
+      .filter((g): g is SheetGroup => Boolean(g));
+  }, [groups, pinnedGroupIds]);
+
+  const unpinnedGroups = useMemo(() => {
+    const pinnedSet = new Set(pinnedGroups.map((g) => g.id));
+    return groups.filter((g) => !pinnedSet.has(g.id));
+  }, [groups, pinnedGroups]);
 
   const handleGenerate = (
     treasureType: number,
     targetMode: TreasureMode = mode,
   ) => {
     setCopied(false);
+    setAddedToGroupName(null);
     setResult({
       treasureType,
       mode: targetMode,
@@ -871,6 +910,41 @@ function Tesouro() {
       gems: generateGems(treasureType, targetMode),
       extraordinaryItems: generateExtraordinaryItems(treasureType, targetMode),
       magicItems: generateMagicItems(treasureType, targetMode),
+    });
+  };
+
+  const handleAddToGroup = (targetGroup: SheetGroup) => {
+    if (!result || addedToGroupName) return;
+
+    const container = ensureGroupContainer(targetGroup.id);
+    if (!container) {
+      toast.error("Não foi possível localizar a bagagem do grupo selecionado.");
+      return;
+    }
+
+    const payload = buildLootPayloadFromTreasure(result, catalogItems);
+    const res = addLootToContainerInStorage(container.id, payload);
+    if (!res.ok) {
+      toast.error("Falha ao adicionar tesouro à bagagem do grupo.");
+      return;
+    }
+
+    setAddedToGroupName(targetGroup.name);
+    const parts: string[] = [];
+    if (res.addedGold > 0) {
+      parts.push(`+${res.addedGold.toLocaleString("pt-BR")} PO`);
+    }
+    if (res.addedItemsCount > 0) {
+      parts.push(
+        `${res.addedItemsCount} ${res.addedItemsCount === 1 ? "item" : "itens"}`,
+      );
+    }
+
+    toast.success(`Tesouro enviado para "${targetGroup.name}"!`, {
+      description:
+        parts.length > 0
+          ? `${parts.join(" e ")} adicionados à bagagem do grupo.`
+          : "Bagagem atualizada.",
     });
   };
 
@@ -1129,6 +1203,112 @@ function Tesouro() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {hasAnything &&
+                  (addedToGroupName ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled
+                      title={`Tesouro desta rolagem já adicionado à bagagem de "${addedToGroupName}"`}
+                      className="gap-1.5 border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 opacity-100"
+                    >
+                      <Check className="size-3.5" />
+                      Adicionado ({addedToGroupName})
+                    </Button>
+                  ) : pinnedGroups.length === 1 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => handleAddToGroup(pinnedGroups[0])}
+                      title={`Adicionar moedas e itens à bagagem do grupo fixado "${pinnedGroups[0].name}"`}
+                      className="gap-1.5 cursor-pointer"
+                    >
+                      <Backpack className="size-3.5" />
+                      Adicionar para {pinnedGroups[0].name}
+                    </Button>
+                  ) : (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={groups.length === 0}
+                          title={
+                            pinnedGroups.length >= 2
+                              ? "Escolha qual grupo fixado receberá o tesouro"
+                              : "Nenhum grupo fixado — escolha um grupo para enviar o tesouro"
+                          }
+                          className="gap-1.5 cursor-pointer"
+                        >
+                          <Backpack className="size-3.5" />
+                          Adicionar para o grupo
+                          <ChevronDown className="size-3.5 opacity-80" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-60">
+                        {pinnedGroups.length > 0 ? (
+                          <>
+                            <DropdownMenuLabel className="flex items-center gap-1.5 text-xs">
+                              <Pin className="size-3 text-primary" />
+                              Grupos fixados
+                            </DropdownMenuLabel>
+                            {pinnedGroups.map((group) => (
+                              <DropdownMenuItem
+                                key={group.id}
+                                onClick={() => handleAddToGroup(group)}
+                                className="cursor-pointer"
+                              >
+                                <Users className="size-3.5 text-primary" />
+                                <span className="truncate font-medium">
+                                  {group.name}
+                                </span>
+                              </DropdownMenuItem>
+                            ))}
+                            {unpinnedGroups.length > 0 && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                                  Outros grupos
+                                </DropdownMenuLabel>
+                                {unpinnedGroups.map((group) => (
+                                  <DropdownMenuItem
+                                    key={group.id}
+                                    onClick={() => handleAddToGroup(group)}
+                                    className="cursor-pointer"
+                                  >
+                                    <Users className="size-3.5 text-muted-foreground" />
+                                    <span className="truncate">
+                                      {group.name}
+                                    </span>
+                                  </DropdownMenuItem>
+                                ))}
+                              </>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <DropdownMenuLabel className="text-xs text-muted-foreground font-normal leading-snug">
+                              Nenhum grupo fixado (fixe um em{" "}
+                              <span className="font-mono">/fichas</span> para
+                              envio em 1 clique). Escolha abaixo:
+                            </DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            {groups.map((group) => (
+                              <DropdownMenuItem
+                                key={group.id}
+                                onClick={() => handleAddToGroup(group)}
+                                className="cursor-pointer"
+                              >
+                                <Users className="size-3.5 text-muted-foreground" />
+                                <span className="truncate">{group.name}</span>
+                              </DropdownMenuItem>
+                            ))}
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ))}
                 <Button
                   type="button"
                   size="sm"
@@ -1162,7 +1342,10 @@ function Tesouro() {
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => setResult(null)}
+                  onClick={() => {
+                    setResult(null);
+                    setAddedToGroupName(null);
+                  }}
                   className="cursor-pointer text-muted-foreground"
                 >
                   <RotateCcw className="mr-1.5 size-3.5" />

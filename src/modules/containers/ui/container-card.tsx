@@ -10,8 +10,10 @@ import {
   Scale,
   Search,
   Trash2,
+  Users,
 } from "lucide-react";
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,7 +28,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { formatNumber } from "@/lib/utils";
-import { inferEquipSlot } from "@/modules/fichas/inventory-utils";
+import {
+  formatGoldSummary,
+  inferEquipSlot,
+} from "@/modules/fichas/inventory-utils";
 import {
   extractACFromEffect,
   extractDamageFromEffect,
@@ -37,10 +42,19 @@ import {
   type SheetDetailTarget,
   SheetEntryDetailModal,
 } from "@/modules/fichas/ui/desktop/sheet-entry-detail-modal";
+import {
+  type CoinKey,
+  CoinsEditorDialog,
+} from "@/modules/fichas/ui/shared/treasure-modal";
 import type { Item } from "@/modules/itens/use-items";
-import type {
-  Container,
-  ContainerItem as ContainerItemType,
+import {
+  type Container,
+  type ContainerItem as ContainerItemType,
+  type ContainerTreasure,
+  calculateContainerCoinsEv,
+  calculateContainerCoinsTotalGold,
+  calculateContainerItemsWeight,
+  normalizeContainerTreasure,
 } from "../use-containers";
 import { ContainerItem } from "./container-item";
 import { CustomItemModal } from "./custom-item-modal";
@@ -55,6 +69,7 @@ interface ContainerCardProps {
   onRename: (name: string) => void;
   onToggle: () => void;
   onUpdateMaxCapacity: (maxCapacity: number) => void;
+  onUpdateTreasure: (treasure: ContainerTreasure) => void;
   onRemoveItem: (itemId: string) => void;
   onUpdateItem: (itemId: string, updated: ContainerItemType) => void;
   onUpdateQuantity: (itemId: string, quantity: number) => void;
@@ -77,6 +92,7 @@ export function ContainerCard({
   onRename,
   onToggle,
   onUpdateMaxCapacity,
+  onUpdateTreasure,
   onRemoveItem,
   onUpdateItem,
   onUpdateQuantity,
@@ -93,7 +109,13 @@ export function ContainerCard({
   );
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isCustomItemOpen, setIsCustomItemOpen] = useState(false);
+  const [isTreasureOpen, setIsTreasureOpen] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+
+  const normalizedTreasure = normalizeContainerTreasure(container.treasure);
+  const coinsGold = calculateContainerCoinsTotalGold(normalizedTreasure);
+  const coinsEv = calculateContainerCoinsEv(normalizedTreasure);
+  const itemsEv = calculateContainerItemsWeight(container);
 
   const selectedContainerItem = selectedItemId
     ? (container.items.find((i) => i.id === selectedItemId) ?? null)
@@ -152,6 +174,13 @@ export function ContainerCard({
     });
   };
 
+  const handleCoinChange = (coinKey: CoinKey, nextValue: number) => {
+    onUpdateTreasure({
+      ...normalizedTreasure,
+      [coinKey]: nextValue,
+    });
+  };
+
   const handleRename = () => {
     if (editName.trim()) {
       onRename(editName.trim());
@@ -180,6 +209,10 @@ export function ContainerCard({
       }
     }
   };
+
+  const isOverCapacity =
+    Boolean(container.maxCapacity) &&
+    totalWeight > (container.maxCapacity ?? 0);
 
   return (
     <div className="bg-card border rounded-lg overflow-hidden flex flex-col">
@@ -212,14 +245,33 @@ export function ContainerCard({
           ) : (
             <button
               type="button"
-              onClick={() => setIsEditing(true)}
-              className="font-semibold flex-1 text-left hover:text-primary transition-colors"
+              onClick={() => {
+                setEditName(container.name);
+                setIsEditing(true);
+              }}
+              className="font-semibold flex-1 text-left hover:text-primary transition-colors truncate"
             >
               {container.name}
             </button>
           )}
 
-          <Button size="sm" variant="ghost" onClick={onToggle}>
+          {container.groupId && (
+            <Badge
+              variant="outline"
+              className="gap-1 text-[10px] px-1.5 py-0 h-5 shrink-0 border-primary/40 bg-primary/10 text-primary"
+              title="Bagagem vinculada a um grupo de fichas"
+            >
+              <Users className="h-2.5 w-2.5" />
+              Grupo
+            </Badge>
+          )}
+
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onToggle}
+            className="cursor-pointer"
+          >
             {container.isExpanded ? (
               <ChevronDown className="w-4 h-4" />
             ) : (
@@ -229,7 +281,7 @@ export function ContainerCard({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="ghost">
+              <Button size="sm" variant="ghost" className="cursor-pointer">
                 <MoreVertical className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -242,6 +294,10 @@ export function ContainerCard({
                 <Plus className="w-4 h-4" />
                 Criar item customizado
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setIsTreasureOpen(true)}>
+                <Coins className="w-4 h-4" />
+                Editar moedas
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={onDelete} variant="destructive">
                 <Trash2 className="w-4 h-4" />
                 Deletar container
@@ -250,69 +306,113 @@ export function ContainerCard({
           </DropdownMenu>
         </div>
 
-        {/* Totais */}
-        <div className="flex gap-4 text-sm">
-          <div className="flex items-center gap-1">
-            <Scale className="w-4 h-4 text-muted-foreground" />
-            <span className="font-medium">{formatNumber(totalWeight)}</span>
-            <span className="text-muted-foreground">EV</span>
-          </div>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div className="flex items-center gap-1">
-                {isEditingCapacity ? (
-                  <Input
-                    type="number"
-                    value={editCapacity}
-                    onChange={(e) => setEditCapacity(e.target.value)}
-                    onBlur={() => {
-                      const value = Number.parseFloat(editCapacity);
-                      if (!Number.isNaN(value) && value > 0) {
-                        onUpdateMaxCapacity(value);
-                      }
-                      setIsEditingCapacity(false);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
+        {/* Totais e Moedas */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div
+                  className={`flex items-center gap-1 tabular-nums ${isOverCapacity ? "text-destructive font-semibold" : ""}`}
+                >
+                  <Scale className="w-4 h-4 text-muted-foreground" />
+                  <span className="font-medium">
+                    {formatNumber(totalWeight)}
+                  </span>
+                  <span className="text-muted-foreground">EV</span>
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>
+                  Itens: {formatNumber(itemsEv)} EV · Moedas:{" "}
+                  {formatNumber(coinsEv)} EV
+                </p>
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="flex items-center gap-1">
+                  {isEditingCapacity ? (
+                    <Input
+                      type="number"
+                      value={editCapacity}
+                      onChange={(e) => setEditCapacity(e.target.value)}
+                      onBlur={() => {
                         const value = Number.parseFloat(editCapacity);
-                        if (!Number.isNaN(value) && value > 0) {
+                        if (!Number.isNaN(value) && value >= 0) {
                           onUpdateMaxCapacity(value);
                         }
                         setIsEditingCapacity(false);
-                      }
-                    }}
-                    className="h-6 w-16 px-1 text-xs"
-                    autoFocus
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingCapacity(true)}
-                    className="flex items-center gap-1 hover:text-foreground transition-colors"
-                  >
-                    <span className="text-muted-foreground">Capac.</span>
-                    <span className="font-medium">
-                      {container.maxCapacity
-                        ? formatNumber(container.maxCapacity)
-                        : "-"}
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          const value = Number.parseFloat(editCapacity);
+                          if (!Number.isNaN(value) && value >= 0) {
+                            onUpdateMaxCapacity(value);
+                          }
+                          setIsEditingCapacity(false);
+                        }
+                      }}
+                      className="h-6 w-16 px-1 text-xs"
+                      autoFocus
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditCapacity(
+                          container.maxCapacity?.toString() || "",
+                        );
+                        setIsEditingCapacity(true);
+                      }}
+                      className="flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      <span className="text-muted-foreground">Capac.</span>
+                      <span className="font-medium">
+                        {container.maxCapacity
+                          ? formatNumber(container.maxCapacity)
+                          : "-"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Capacidade máxima (EV)</p>
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="text-muted-foreground text-xs tabular-nums">
+                  {container.items.length}{" "}
+                  {container.items.length === 1 ? "item" : "itens"}
+                  {totalPrice > 0 && (
+                    <span className="ml-1 opacity-80">
+                      ({formatGoldSummary(totalPrice)} PO)
                     </span>
-                  </button>
-                )}
-              </div>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>Capacidade</p>
-            </TooltipContent>
-          </Tooltip>
-          <div className="flex items-center gap-1">
-            <Coins className="w-4 h-4 text-yellow-600" />
-            <span className="font-medium">{formatNumber(totalPrice)}</span>
-            <span className="text-muted-foreground">PO</span>
+                  )}
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>
+                  Valor estimado dos itens: {formatGoldSummary(totalPrice)} PO
+                </p>
+              </TooltipContent>
+            </Tooltip>
           </div>
-          <div className="text-muted-foreground">
-            {container.items.length}{" "}
-            {container.items.length === 1 ? "item" : "itens"}
-          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsTreasureOpen(true)}
+            title="Editar moedas e tesouro do container"
+            className="h-7 gap-1.5 px-2.5 cursor-pointer border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-200 font-semibold tabular-nums text-xs"
+          >
+            <Coins className="h-3.5 w-3.5 shrink-0" />
+            <span>{formatGoldSummary(coinsGold)} PO</span>
+          </Button>
         </div>
       </div>
 
@@ -370,6 +470,16 @@ export function ContainerCard({
         open={isCustomItemOpen}
         onOpenChange={setIsCustomItemOpen}
         onAddItem={onAddCustomItem}
+      />
+
+      <CoinsEditorDialog
+        open={isTreasureOpen}
+        onOpenChange={setIsTreasureOpen}
+        treasure={normalizedTreasure}
+        onChangeCoin={handleCoinChange}
+        title={`Moedas — ${container.name}`}
+        description="Edite as moedas armazenadas neste container. O peso das moedas soma automaticamente ao EV do container."
+        idPrefix={`container-treasure-${container.id}`}
       />
 
       <SheetEntryDetailModal

@@ -567,6 +567,23 @@ export function formatGoldSummary(amount: number): string {
   }).format(amount);
 }
 
+export function calculateCoinsEv(
+  treasure?: {
+    platinum?: number;
+    gold?: number;
+    silver?: number;
+    copper?: number;
+  } | null,
+): number {
+  if (!treasure) return 0;
+  return (
+    Math.floor(Math.max(0, Number(treasure.platinum || 0)) / 160) +
+    Math.floor(Math.max(0, Number(treasure.gold || 0)) / 160) +
+    Math.floor(Math.max(0, Number(treasure.silver || 0)) / 160) +
+    Math.floor(Math.max(0, Number(treasure.copper || 0)) / 160)
+  );
+}
+
 export function calculateInventoryEncumbranceTotal(
   inventory: InventoryData,
   treasure: {
@@ -588,11 +605,7 @@ export function calculateInventoryEncumbranceTotal(
     (sum, wp) => sum + Number(wp.ev || 0),
     0,
   );
-  const coinWeight =
-    Math.floor((treasure.platinum || 0) / 160) +
-    Math.floor((treasure.gold || 0) / 160) +
-    Math.floor((treasure.silver || 0) / 160) +
-    Math.floor((treasure.copper || 0) / 160);
+  const coinWeight = calculateCoinsEv(treasure);
 
   return Number(
     (itemsTotal + equipmentsTotal + weaponsTotal + coinWeight).toFixed(2),

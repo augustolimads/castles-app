@@ -1,16 +1,22 @@
 "use client";
 
-import { Pin, PinOff, Plus, Trash2 } from "lucide-react";
+import { Backpack, Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { GroupBagModal } from "@/modules/containers/ui/group-bag-modal";
+import {
+  findGroupContainer,
+  useContainers,
+} from "@/modules/containers/use-containers";
 import type { CharacterSheet } from "../../types";
 import {
   DEFAULT_SHEET_GROUP_ID,
   MAX_PINNED_SHEET_GROUPS,
+  type SheetGroup,
   usePinnedSheetGroups,
   useSheetGroups,
 } from "../../use-sheet-groups";
@@ -24,13 +30,23 @@ export function SheetsContent() {
   const { groups, createGroup, deleteGroup, renameGroup, assignSheetToGroup } =
     useSheetGroups();
   const { pinnedGroupIds, pinGroup, unpinGroup } = usePinnedSheetGroups();
+  const { containers } = useContainers();
   const [newGroupName, setNewGroupName] = useState("");
   const [showNewGroupInput, setShowNewGroupInput] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [editingGroupName, setEditingGroupName] = useState("");
+  const [bagModalGroupId, setBagModalGroupId] = useState<string | null>(null);
   const [draggedSheetId, setDraggedSheetId] = useState<string | null>(null);
   const [dropTargetGroupId, setDropTargetGroupId] = useState<string | null>(
     null,
+  );
+
+  const activeBagGroup: SheetGroup | null = useMemo(
+    () =>
+      bagModalGroupId
+        ? (groups.find((g) => g.id === bagModalGroupId) ?? null)
+        : null,
+    [bagModalGroupId, groups],
   );
 
   const sortedSheets = useMemo(() => {
@@ -200,6 +216,8 @@ export function SheetsContent() {
           const isDefaultGroup = group.id === DEFAULT_SHEET_GROUP_ID;
           const isEditing = editingGroupId === group.id;
           const isPinned = pinnedGroupIds.includes(group.id);
+          const groupContainer = findGroupContainer(containers, group);
+          const bagItemsCount = groupContainer?.items.length ?? 0;
 
           return (
             // biome-ignore lint: drag and drop zone
@@ -243,6 +261,26 @@ export function SheetsContent() {
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setBagModalGroupId(group.id)}
+                    className="gap-1.5 cursor-pointer"
+                    title={`Abrir bagagem do grupo "${group.name}"`}
+                  >
+                    <Backpack className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Bagagem</span>
+                    {bagItemsCount > 0 && (
+                      <Badge
+                        variant="secondary"
+                        className="h-4 min-w-4 px-1 text-[10px] tabular-nums"
+                      >
+                        {bagItemsCount}
+                      </Badge>
+                    )}
+                  </Button>
+
                   <Button
                     type="button"
                     variant={isPinned ? "secondary" : "outline"}
@@ -344,6 +382,14 @@ export function SheetsContent() {
           </div>
         )}
       </div>
+
+      <GroupBagModal
+        group={activeBagGroup}
+        open={Boolean(activeBagGroup)}
+        onOpenChange={(open) => {
+          if (!open) setBagModalGroupId(null);
+        }}
+      />
     </div>
   );
 }

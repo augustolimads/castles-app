@@ -16,10 +16,30 @@ import { Label } from "@/components/ui/label";
 import { handleInputChange } from "../../appChanges";
 import { updateEncumbraceRating } from "../../attributeLogic";
 import {
+  calculateCoinsEv,
   calculateTreasureTotalInGold,
   formatGoldSummary,
 } from "../../inventory-utils";
 import { saveCharacter, useCharacterStore } from "../../stores/character";
+
+export type CoinKey = "platinum" | "gold" | "silver" | "copper";
+
+export interface TreasureCoinsValue {
+  platinum: number;
+  gold: number;
+  silver: number;
+  copper: number;
+}
+
+interface CoinsEditorDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  treasure: TreasureCoinsValue;
+  onChangeCoin: (coinKey: CoinKey, nextValue: number) => void;
+  title?: string;
+  description?: string;
+  idPrefix?: string;
+}
 
 interface TreasureModalProps {
   open: boolean;
@@ -53,34 +73,22 @@ const COIN_FIELDS = [
   },
 ] as const;
 
-export function TreasureModal({ open, onOpenChange }: TreasureModalProps) {
-  const treasure = useCharacterStore((state) => state.treasure);
-  const updateCharacter = useCharacterStore((state) => state.updateCharacter);
-
+export function CoinsEditorDialog({
+  open,
+  onOpenChange,
+  treasure,
+  onChangeCoin,
+  title = "Tesouro & Moedas",
+  description = "Edite as moedas. O resumo converte tudo para peças de ouro (PO).",
+  idPrefix = "treasure-modal",
+}: CoinsEditorDialogProps) {
   const totalGold = calculateTreasureTotalInGold(treasure);
-  const totalCoinsEv =
-    Math.floor((treasure.platinum || 0) / 160) +
-    Math.floor((treasure.gold || 0) / 160) +
-    Math.floor((treasure.silver || 0) / 160) +
-    Math.floor((treasure.copper || 0) / 160);
+  const totalCoinsEv = calculateCoinsEv(treasure);
 
-  function handleCoinChange(
-    coinKey: "platinum" | "gold" | "silver" | "copper",
-    rawValue: string,
-  ) {
-    handleInputChange();
+  function handleInput(coinKey: CoinKey, rawValue: string) {
     const parsed = Number(rawValue);
     const safeValue = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
-    const currentTreasure = useCharacterStore.getState().treasure;
-
-    updateCharacter({
-      treasure: {
-        ...currentTreasure,
-        [coinKey]: safeValue,
-      },
-    });
-    updateEncumbraceRating();
-    saveCharacter();
+    onChangeCoin(coinKey, safeValue);
   }
 
   return (
@@ -89,12 +97,9 @@ export function TreasureModal({ open, onOpenChange }: TreasureModalProps) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Coins className="h-5 w-5 text-amber-500" />
-            Tesouro & Moedas
+            {title}
           </DialogTitle>
-          <DialogDescription>
-            Edite as moedas do personagem. O resumo no inventário converte tudo
-            para peças de ouro (PO).
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -119,7 +124,7 @@ export function TreasureModal({ open, onOpenChange }: TreasureModalProps) {
                 className="space-y-1.5 rounded-lg border bg-card/60 p-3"
               >
                 <Label
-                  htmlFor={`treasure-modal-${key}`}
+                  htmlFor={`${idPrefix}-${key}`}
                   className="flex items-center gap-1.5 text-xs font-semibold"
                 >
                   <span
@@ -129,15 +134,13 @@ export function TreasureModal({ open, onOpenChange }: TreasureModalProps) {
                   {label}
                 </Label>
                 <Input
-                  id={`treasure-modal-${key}`}
+                  id={`${idPrefix}-${key}`}
                   type="number"
                   min={0}
                   step="any"
                   value={treasure[key]}
                   onFocus={(event) => event.currentTarget.select()}
-                  onChange={(event) =>
-                    handleCoinChange(key, event.target.value)
-                  }
+                  onChange={(event) => handleInput(key, event.target.value)}
                   className="text-base font-bold tabular-nums"
                 />
                 <p className="text-[11px] text-muted-foreground">{rateHint}</p>
@@ -161,5 +164,35 @@ export function TreasureModal({ open, onOpenChange }: TreasureModalProps) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function TreasureModal({ open, onOpenChange }: TreasureModalProps) {
+  const treasure = useCharacterStore((state) => state.treasure);
+  const updateCharacter = useCharacterStore((state) => state.updateCharacter);
+
+  function handleCoinChange(coinKey: CoinKey, safeValue: number) {
+    handleInputChange();
+    const currentTreasure = useCharacterStore.getState().treasure;
+
+    updateCharacter({
+      treasure: {
+        ...currentTreasure,
+        [coinKey]: safeValue,
+      },
+    });
+    updateEncumbraceRating();
+    saveCharacter();
+  }
+
+  return (
+    <CoinsEditorDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      treasure={treasure}
+      onChangeCoin={handleCoinChange}
+      description="Edite as moedas do personagem. O resumo no inventário converte tudo para peças de ouro (PO)."
+      idPrefix="treasure-modal"
+    />
   );
 }
