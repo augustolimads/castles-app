@@ -49,6 +49,7 @@ export const ITEM_TYPES = [
   "elmo",
   "escudo",
   "estabulo",
+  "tesouro",
 ] as const;
 
 export type ItemType = (typeof ITEM_TYPES)[number];
@@ -65,6 +66,7 @@ export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
   municao: "Munição",
   provisoes: "Provisões",
   roupas: "Roupas",
+  tesouro: "Tesouros",
   transporte: "Transporte",
 };
 

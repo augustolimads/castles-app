@@ -9,6 +9,10 @@ import {
   normalizeClassLookupKey,
 } from "../domain/class-import";
 import {
+  type ItemImportItem,
+  normalizeItemLookupKey,
+} from "../domain/item-import";
+import {
   type MonsterImportItem,
   normalizeMonsterLookupKey,
 } from "../domain/monster-import";
@@ -1838,6 +1842,186 @@ export async function importClassesBatch(
     updatedCount: updatedClassIds.size,
     createdAbilitiesCount: createdAbilityIds.size,
     updatedAbilitiesCount: updatedAbilityIds.size,
+    totalProcessed: items.length,
+  };
+}
+
+export interface ImportItemsBatchResult {
+  scope: "global" | "user";
+  createdCount: number;
+  updatedCount: number;
+  totalProcessed: number;
+}
+
+/**
+ * Importa itens em lote no Firestore usando WriteBatch (até 400 operações por batch)
+ * e atualiza o snapshot global uma única vez ao final.
+ * Upsert por `id` ou `name` normalizado, preservando thumbnail existente quando omitida
+ * e removendo eventuais duplicatas com o mesmo nome normalizado.
+ */
+export async function importItemsBatch(
+  user: ServerAuthUser,
+  items: ItemImportItem[],
+  options: { targetScope?: "global" | "user" } = {},
+): Promise<ImportItemsBatchResult> {
+  const scope: "global" | "user" =
+    options.targetScope === "global" && user.isAdmin ? "global" : "user";
+
+  if (!isFirebaseAdminConfigured() || items.length === 0) {
+    return {
+      scope,
+      createdCount: 0,
+      updatedCount: 0,
+      totalProcessed: 0,
+    };
+  }
+
+  const db = getAdminDb();
+  const targetCol =
+    scope === "global" ? getGlobalCollection() : getUserCollection(user.uid);
+  const nowIso = new Date().toISOString();
+
+  const globalBundle = await fetchGlobalEntriesWithVersionRaw();
+  const userBundle =
+    scope === "user"
+      ? await fetchUserEntriesWithVersionRaw(user.uid)
+      : { entries: [] as CompendiumEntity[], version: "0:empty" };
+
+  const targetEntries =
+    scope === "global" ? globalBundle.entries : userBundle.entries;
+
+  const existingItemsById = new Map<string, ItemEntity>();
+  const existingItemsByName = new Map<string, ItemEntity[]>();
+
+  for (const entry of targetEntries) {
+    if (entry.category === "itens") {
+      existingItemsById.set(entry.id, entry);
+      const nameKey = normalizeItemLookupKey(entry.name);
+      if (nameKey) {
+        const list = existingItemsByName.get(nameKey);
+        if (list) list.push(entry);
+        else existingItemsByName.set(nameKey, [entry]);
+      }
+    }
+  }
+
+  const itemsToWrite = new Map<string, ItemEntity>();
+  const duplicateIdsToDelete = new Set<string>();
+  const createdItemIds = new Set<string>();
+  const updatedItemIds = new Set<string>();
+
+  for (const item of items) {
+    const nameKey = normalizeItemLookupKey(item.name);
+    const matchesByName = nameKey
+      ? (existingItemsByName.get(nameKey) ?? [])
+      : [];
+    const existingById = item.id ? existingItemsById.get(item.id) : undefined;
+    const existing = existingById ?? matchesByName[0];
+
+    const itemId =
+      existing?.id ?? item.id ?? generateEntityId("itens", item.name);
+
+    for (const dup of matchesByName) {
+      if (dup.id !== itemId) {
+        duplicateIdsToDelete.add(dup.id);
+      }
+    }
+
+    const fallbackThumb =
+      existing?.thumbnail ||
+      matchesByName.find((m) => m.thumbnail?.trim())?.thumbnail ||
+      "";
+    const mergedThumbnail = item.thumbnail || fallbackThumb;
+    const mergedClassification =
+      item.classification ?? existing?.classification;
+
+    const itemEntity: ItemEntity = {
+      id: itemId,
+      category: "itens",
+      dmScreen: item.dmScreen || matchesByName.some((m) => m.dmScreen),
+      name: item.name,
+      shortDescription: item.shortDescription,
+      tags: normalizeTags(item.tags),
+      thumbnail: mergedThumbnail,
+      completeDescription: item.completeDescription,
+      scope,
+      originId: existing?.originId ?? null,
+      isModified: Boolean(existing?.isModified),
+      createdAt: existing?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+      type: item.type,
+      effect: item.effect,
+      gold: item.gold,
+      ev: item.ev,
+      ...(mergedClassification ? { classification: mergedClassification } : {}),
+    };
+
+    existingItemsById.set(itemEntity.id, itemEntity);
+    if (nameKey) existingItemsByName.set(nameKey, [itemEntity]);
+    itemsToWrite.set(itemEntity.id, itemEntity);
+    duplicateIdsToDelete.delete(itemEntity.id);
+
+    if (existing && !createdItemIds.has(itemEntity.id)) {
+      updatedItemIds.add(itemEntity.id);
+    } else {
+      createdItemIds.add(itemEntity.id);
+    }
+  }
+
+  const entitiesToCommit: CompendiumEntity[] = Array.from(
+    itemsToWrite.values(),
+  );
+  const idsToDelete = Array.from(duplicateIdsToDelete);
+
+  type BatchOp =
+    | { kind: "set"; entity: CompendiumEntity }
+    | { kind: "delete"; id: string };
+  const batchOps: BatchOp[] = [
+    ...entitiesToCommit.map((entity) => ({ kind: "set" as const, entity })),
+    ...idsToDelete.map((id) => ({ kind: "delete" as const, id })),
+  ];
+
+  for (let i = 0; i < batchOps.length; i += 400) {
+    const batch = db.batch();
+    const slice = batchOps.slice(i, i + 400);
+    for (const op of slice) {
+      if (op.kind === "set") {
+        batch.set(targetCol.doc(op.entity.id), stripUndefinedDeep(op.entity));
+      } else {
+        batch.delete(targetCol.doc(op.id));
+      }
+    }
+    await batch.commit();
+  }
+
+  if (scope === "global" && batchOps.length > 0) {
+    const upsertedMap = new Map(entitiesToCommit.map((e) => [e.id, e]));
+    await patchGlobalSnapshot((entries) => {
+      const next: CompendiumEntity[] = [];
+      const seen = new Set<string>();
+      for (const existing of entries) {
+        if (duplicateIdsToDelete.has(existing.id)) continue;
+        const replacement = upsertedMap.get(existing.id);
+        if (replacement) {
+          next.push(replacement);
+          seen.add(existing.id);
+        } else {
+          next.push(existing);
+        }
+      }
+      for (const [id, entity] of upsertedMap) {
+        if (!seen.has(id)) {
+          next.push(entity);
+        }
+      }
+      return next;
+    });
+  }
+
+  return {
+    scope,
+    createdCount: createdItemIds.size,
+    updatedCount: updatedItemIds.size,
     totalProcessed: items.length,
   };
 }

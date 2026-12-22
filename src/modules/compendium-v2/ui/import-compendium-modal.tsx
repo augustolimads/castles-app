@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   FileJson,
+  Package,
   Shield,
   Skull,
   Sparkles,
@@ -45,6 +46,13 @@ import {
   parseClassImportJson,
 } from "../domain/class-import";
 import {
+  chunkItemImportItems,
+  ITEM_IMPORT_BATCH_SIZE,
+  ITEM_IMPORT_TEMPLATE_JSON,
+  normalizeItemLookupKey,
+  parseItemImportJson,
+} from "../domain/item-import";
+import {
   chunkMonsterImportItems,
   MONSTER_IMPORT_BATCH_SIZE,
   MONSTER_IMPORT_TEMPLATE_JSON,
@@ -58,9 +66,13 @@ import {
   SPELL_IMPORT_BATCH_SIZE,
   SPELL_IMPORT_TEMPLATE_JSON,
 } from "../domain/spell-import";
-import { SPELL_TYPE_LABELS, slugify } from "../domain/types";
+import { ITEM_TYPE_LABELS, SPELL_TYPE_LABELS, slugify } from "../domain/types";
 
-export type CompendiumImportKind = "monstros" | "feitiços" | "classes";
+export type CompendiumImportKind =
+  | "monstros"
+  | "feitiços"
+  | "classes"
+  | "itens";
 
 interface ImportCompendiumModalProps {
   open: boolean;
@@ -91,6 +103,14 @@ interface ClassBatchApiResponse {
   updatedCount: number;
   createdAbilitiesCount: number;
   updatedAbilitiesCount: number;
+  totalProcessed: number;
+  error?: string;
+}
+
+interface ItemBatchApiResponse {
+  scope: "global" | "user";
+  createdCount: number;
+  updatedCount: number;
   totalProcessed: number;
   error?: string;
 }
@@ -139,6 +159,11 @@ export function ImportCompendiumModal({
   const parsedClasses = useMemo(() => {
     if (kind !== "classes" || !jsonText.trim()) return null;
     return parseClassImportJson(jsonText);
+  }, [kind, jsonText]);
+
+  const parsedItems = useMemo(() => {
+    if (kind !== "itens" || !jsonText.trim()) return null;
+    return parseItemImportJson(jsonText);
   }, [kind, jsonText]);
 
   const monsterPreviewStats = useMemo(() => {
@@ -343,6 +368,58 @@ export function ImportCompendiumModal({
     };
   }, [parsedClasses, entities, effectiveScope]);
 
+  const itemPreviewStats = useMemo(() => {
+    if (!parsedItems || !parsedItems.ok) return null;
+
+    const existingItemsById = new Set<string>();
+    const existingItemsByName = new Set<string>();
+
+    for (const entity of entities) {
+      if (entity.category === "itens" && entity.scope === effectiveScope) {
+        existingItemsById.add(entity.id);
+        const key = normalizeItemLookupKey(entity.name);
+        if (key) existingItemsByName.add(key);
+      }
+    }
+
+    let newCount = 0;
+    let updateCount = 0;
+    let treasureCount = 0;
+    const seenNewNames = new Set<string>();
+
+    for (const item of parsedItems.items) {
+      if (item.type === "tesouro") treasureCount += 1;
+      const nameKey = normalizeItemLookupKey(item.name);
+      const existsInCatalog =
+        (item.id ? existingItemsById.has(item.id) : false) ||
+        (nameKey ? existingItemsByName.has(nameKey) : false);
+
+      if (existsInCatalog) {
+        updateCount += 1;
+      } else if (!nameKey || !seenNewNames.has(nameKey)) {
+        newCount += 1;
+        if (nameKey) seenNewNames.add(nameKey);
+      }
+    }
+
+    const batches = chunkItemImportItems(
+      parsedItems.items,
+      ITEM_IMPORT_BATCH_SIZE,
+    );
+    const estimatedWrites =
+      parsedItems.items.length +
+      (effectiveScope === "global" ? batches.length * 3 : 0);
+
+    return {
+      total: parsedItems.items.length,
+      newCount,
+      updateCount,
+      treasureCount,
+      batchCount: batches.length,
+      estimatedWrites,
+    };
+  }, [parsedItems, entities, effectiveScope]);
+
   const handleFileSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -365,7 +442,9 @@ export function ImportCompendiumModal({
       ? MONSTER_IMPORT_TEMPLATE_JSON
       : kind === "feitiços"
         ? SPELL_IMPORT_TEMPLATE_JSON
-        : CLASS_IMPORT_TEMPLATE_JSON;
+        : kind === "classes"
+          ? CLASS_IMPORT_TEMPLATE_JSON
+          : ITEM_IMPORT_TEMPLATE_JSON;
 
   const handleCopyTemplate = async () => {
     try {
@@ -375,7 +454,9 @@ export function ImportCompendiumModal({
           ? "Modelo JSON de monstros copiado!"
           : kind === "feitiços"
             ? "Modelo JSON de feitiços copiado!"
-            : "Modelo JSON de classes copiado!",
+            : kind === "classes"
+              ? "Modelo JSON de classes copiado!"
+              : "Modelo JSON de itens copiado!",
       );
     } catch {
       toast.error("Não foi possível copiar o modelo JSON.");
@@ -394,7 +475,9 @@ export function ImportCompendiumModal({
         ? "modelo-monstros-compendium.json"
         : kind === "feitiços"
           ? "modelo-feiticos-compendium.json"
-          : "modelo-classes-compendium.json";
+          : kind === "classes"
+            ? "modelo-classes-compendium.json"
+            : "modelo-itens-compendium.json";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -682,12 +765,104 @@ export function ImportCompendiumModal({
     }
   };
 
+  const handleImportItems = async () => {
+    if (!parsedItems || !parsedItems.ok) return;
+
+    const batches = chunkItemImportItems(
+      parsedItems.items,
+      ITEM_IMPORT_BATCH_SIZE,
+    );
+
+    setIsImporting(true);
+    setProgress({
+      currentBatch: 0,
+      totalBatches: batches.length,
+      processedItems: 0,
+      totalItems: parsedItems.items.length,
+    });
+
+    let totalCreated = 0;
+    let totalUpdated = 0;
+    let processedItems = 0;
+
+    try {
+      for (let i = 0; i < batches.length; i += 1) {
+        const batch = batches[i];
+        setProgress({
+          currentBatch: i + 1,
+          totalBatches: batches.length,
+          processedItems,
+          totalItems: parsedItems.items.length,
+        });
+
+        const response = await fetchCompendiumApi(
+          "/api/compendium-v2/import-itens",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              items: batch,
+              targetScope: effectiveScope,
+            }),
+          },
+        );
+
+        const data = (await response.json()) as ItemBatchApiResponse;
+        if (!response.ok) {
+          throw new Error(
+            data.error || `Falha no lote ${i + 1} de ${batches.length}.`,
+          );
+        }
+
+        totalCreated += data.createdCount;
+        totalUpdated += data.updatedCount;
+        processedItems += batch.length;
+
+        setProgress({
+          currentBatch: i + 1,
+          totalBatches: batches.length,
+          processedItems,
+          totalItems: parsedItems.items.length,
+        });
+      }
+
+      await syncNow({ forcePull: true });
+
+      toast.success("Importação de itens concluída!", {
+        description: `${totalCreated} criados e ${totalUpdated} atualizados.`,
+      });
+      setJsonText("");
+      onOpenChange(false);
+    } catch (error) {
+      console.error("[ImportCompendiumModal] Erro na importação:", error);
+      if (processedItems > 0) {
+        await syncNow({ forcePull: true });
+      }
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Erro durante a importação dos itens.",
+        {
+          description:
+            processedItems > 0
+              ? `${processedItems} de ${parsedItems.items.length} itens já haviam sido salvos antes da falha.`
+              : undefined,
+        },
+      );
+    } finally {
+      setIsImporting(false);
+      setProgress(null);
+    }
+  };
+
   const isReady =
     kind === "monstros"
       ? Boolean(parsedMonsters?.ok)
       : kind === "feitiços"
         ? Boolean(parsedSpells?.ok)
-        : Boolean(parsedClasses?.ok);
+        : kind === "classes"
+          ? Boolean(parsedClasses?.ok)
+          : Boolean(parsedItems?.ok);
 
   const activeErrors =
     kind === "monstros"
@@ -698,9 +873,13 @@ export function ImportCompendiumModal({
         ? parsedSpells && !parsedSpells.ok
           ? parsedSpells.errors
           : null
-        : parsedClasses && !parsedClasses.ok
-          ? parsedClasses.errors
-          : null;
+        : kind === "classes"
+          ? parsedClasses && !parsedClasses.ok
+            ? parsedClasses.errors
+            : null
+          : parsedItems && !parsedItems.ok
+            ? parsedItems.errors
+            : null;
 
   const progressPercent =
     progress && progress.totalItems > 0
@@ -739,7 +918,7 @@ export function ImportCompendiumModal({
                 <code className="font-mono text-xs">name</code> são atualizados
                 (upsert).
               </>
-            ) : (
+            ) : kind === "classes" ? (
               <>
                 Importe classes em lote com progressão de níveis e habilidades
                 embutidas em{" "}
@@ -747,6 +926,14 @@ export function ImportCompendiumModal({
                 habilidades são criadas/atualizadas automaticamente em{" "}
                 <code className="font-mono text-xs">habilidades</code> e
                 vinculadas à classe.
+              </>
+            ) : (
+              <>
+                Importe itens mundanos e tesouros mágicos em lote (incluindo
+                preço em ouro, EV, efeito e qualidade). Registros com mesmo{" "}
+                <code className="font-mono text-xs">id</code> ou{" "}
+                <code className="font-mono text-xs">name</code> são atualizados
+                (upsert).
               </>
             )}
           </DialogDescription>
@@ -761,7 +948,7 @@ export function ImportCompendiumModal({
               setKind(value as CompendiumImportKind);
             }}
           >
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger
                 value="monstros"
                 disabled={isImporting}
@@ -785,6 +972,14 @@ export function ImportCompendiumModal({
               >
                 <Shield className="h-4 w-4" />
                 Classes
+              </TabsTrigger>
+              <TabsTrigger
+                value="itens"
+                disabled={isImporting}
+                className="gap-1.5 cursor-pointer"
+              >
+                <Package className="h-4 w-4" />
+                Itens
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -882,11 +1077,16 @@ export function ImportCompendiumModal({
                   Conteúdo JSON (array <code className="font-mono">[...]</code>{" "}
                   ou <code className="font-mono">{`{ "spells": [...] }`}</code>)
                 </>
-              ) : (
+              ) : kind === "classes" ? (
                 <>
                   Conteúdo JSON (array <code className="font-mono">[...]</code>{" "}
                   ou <code className="font-mono">{`{ "classes": [...] }`}</code>
                   )
+                </>
+              ) : (
+                <>
+                  Conteúdo JSON (array <code className="font-mono">[...]</code>{" "}
+                  ou <code className="font-mono">{`{ "items": [...] }`}</code>)
                 </>
               )}
             </Label>
@@ -900,7 +1100,9 @@ export function ImportCompendiumModal({
                   ? '[{"name": "Ciclope", "level": 9, "ac": 15, "hp": 45, "savingThrow": "físico", ...}]'
                   : kind === "feitiços"
                     ? '[{"name": "Bola de Fogo", "classes": [{"type": "mago", "level": 3}], "shortDescription": "...", ...}]'
-                    : '[{"name": "Bárbaro", "hitDice": "d12", "primaryAttribute": "Constituição", "levels": [...], "abilities": [...]}]'
+                    : kind === "classes"
+                      ? '[{"name": "Bárbaro", "hitDice": "d12", "primaryAttribute": "Constituição", "levels": [...], "abilities": [...]}]'
+                      : '[{"name": "Espada Longa", "type": "arma", "effect": "1d8", "gold": 15, "ev": 3, ...}]'
               }
               className="min-h-44 font-mono text-xs"
               spellCheck={false}
@@ -1137,6 +1339,72 @@ export function ImportCompendiumModal({
             </div>
           )}
 
+          {/* Preview de Itens */}
+          {kind === "itens" && parsedItems?.ok && itemPreviewStats && (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3.5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {itemPreviewStats.total}{" "}
+                    {itemPreviewStats.total === 1
+                      ? "item pronto"
+                      : "itens prontos"}{" "}
+                    para importar
+                  </span>
+                </div>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {itemPreviewStats.batchCount}{" "}
+                  {itemPreviewStats.batchCount === 1 ? "lote" : "lotes"} · ~
+                  {itemPreviewStats.estimatedWrites} escritas no Firestore
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant="default" className="text-[11px]">
+                  {itemPreviewStats.newCount} novos
+                </Badge>
+                <Badge variant="secondary" className="text-[11px]">
+                  {itemPreviewStats.updateCount} atualizações (upsert)
+                </Badge>
+                {itemPreviewStats.treasureCount > 0 && (
+                  <Badge variant="outline" className="text-[11px]">
+                    {itemPreviewStats.treasureCount} tesouros mágicos
+                  </Badge>
+                )}
+              </div>
+
+              {parsedItems.warnings.length > 0 && (
+                <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5">
+                  {parsedItems.warnings.slice(0, 5).map((warn) => (
+                    <p key={warn}>{warn}</p>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-1.5 pt-1 border-t">
+                {parsedItems.items.slice(0, 10).map((it, idx) => (
+                  <Badge
+                    key={`${it.name}-${idx}`}
+                    variant="outline"
+                    className="gap-1 font-normal text-[11px] bg-background"
+                  >
+                    <Package className="h-3 w-3 text-muted-foreground" />
+                    <span>{it.name}</span>
+                    <span className="text-muted-foreground font-mono">
+                      {ITEM_TYPE_LABELS[it.type]} · {it.gold} po
+                    </span>
+                  </Badge>
+                ))}
+                {parsedItems.items.length > 10 && (
+                  <Badge variant="secondary" className="text-[11px]">
+                    +{parsedItems.items.length - 10} itens
+                  </Badge>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Barra de progresso por lote */}
           {isImporting && progress && (
             <div className="rounded-lg border bg-muted/40 p-3 space-y-2">
@@ -1173,7 +1441,9 @@ export function ImportCompendiumModal({
                 ? handleImportMonsters()
                 : kind === "feitiços"
                   ? handleImportSpells()
-                  : handleImportClasses())
+                  : kind === "classes"
+                    ? handleImportClasses()
+                    : handleImportItems())
             }
             className="gap-1.5 cursor-pointer"
           >
@@ -1188,9 +1458,13 @@ export function ImportCompendiumModal({
                   ? spellPreviewStats
                     ? `Importar ${spellPreviewStats.total} ${spellPreviewStats.total === 1 ? "feitiço" : "feitiços"}`
                     : "Importar Feitiços"
-                  : classPreviewStats
-                    ? `Importar ${classPreviewStats.total} ${classPreviewStats.total === 1 ? "classe" : "classes"}`
-                    : "Importar Classes"}
+                  : kind === "classes"
+                    ? classPreviewStats
+                      ? `Importar ${classPreviewStats.total} ${classPreviewStats.total === 1 ? "classe" : "classes"}`
+                      : "Importar Classes"
+                    : itemPreviewStats
+                      ? `Importar ${itemPreviewStats.total} ${itemPreviewStats.total === 1 ? "item" : "itens"}`
+                      : "Importar Itens"}
           </Button>
         </DialogFooter>
       </DialogContent>

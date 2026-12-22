@@ -46,11 +46,11 @@ const targetArg = args.find(
 
 if (
   !importType ||
-  !["monstros", "feiticos", "classes", "tabelas", "compendium"].includes(importType) ||
+  !["monstros", "feiticos", "classes", "itens", "tabelas", "compendium"].includes(importType) ||
   !targetArg
 ) {
   console.error(
-    "Uso: node --experimental-strip-types validate-json.mjs --type <monstros|feiticos|classes|tabelas|compendium> <arquivo-ou-pasta>",
+    "Uso: node --experimental-strip-types validate-json.mjs --type <monstros|feiticos|classes|itens|tabelas|compendium> <arquivo-ou-pasta>",
   );
   process.exit(1);
 }
@@ -252,6 +252,56 @@ if (importType === "monstros") {
     if (overBatch) {
       console.error(
         `  ! Excede limite de ${MAX_CLASSES_PER_API_BATCH} classes por lote da API.`,
+      );
+    }
+    if (result.warnings.length > 0) {
+      for (const w of result.warnings) console.warn(`  ! ${w}`);
+    }
+    if (suspicious.size > 0) {
+      console.warn(
+        `  ~ Revisar hifens: ${Array.from(suspicious).slice(0, 15).join(", ")}`,
+      );
+    }
+  }
+} else if (importType === "itens") {
+  const { parseItemImportJson, MAX_ITEMS_PER_API_BATCH } = await import(
+    pathToFileURL(
+      path.resolve(REPO_ROOT, "src/modules/compendium-v2/domain/item-import.ts"),
+    ).href
+  );
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, "utf8");
+    const result = parseItemImportJson(content);
+    const rel = path.relative(REPO_ROOT, file);
+
+    if (!result.ok) {
+      hasFailure = true;
+      console.error(`FAIL ${rel}: ${result.errors.length} erro(s)`);
+      for (const err of result.errors.slice(0, 10)) {
+        console.error(`  - ${err.message}`);
+      }
+      continue;
+    }
+
+    const suspicious = new Set();
+    let treasures = 0;
+    for (const it of result.items) {
+      if (it.type === "tesouro") treasures += 1;
+      for (const h of findSuspiciousHyphens(it.shortDescription)) suspicious.add(h);
+      for (const h of findSuspiciousHyphens(it.completeDescription)) suspicious.add(h);
+    }
+
+    const overBatch = result.items.length > MAX_ITEMS_PER_API_BATCH;
+    if (overBatch) hasFailure = true;
+
+    grandTotal += result.items.length;
+    console.log(
+      `${overBatch ? "WARN" : "OK"} ${rel}: ${result.items.length} itens (${treasures} tesouros) | avisos: ${result.warnings.length} | hifens suspeitos: ${suspicious.size}`,
+    );
+    if (overBatch) {
+      console.error(
+        `  ! Excede limite de ${MAX_ITEMS_PER_API_BATCH} itens por lote da API.`,
       );
     }
     if (result.warnings.length > 0) {

@@ -52,6 +52,7 @@ const categories = [
   { id: "municao", label: "Munição" },
   { id: "provisoes", label: "Provisões" },
   { id: "roupas", label: "Roupas" },
+  { id: "tesouro", label: "Tesouros" },
   { id: "transporte", label: "Transporte" },
 ];
 
