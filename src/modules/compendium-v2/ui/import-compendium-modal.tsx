@@ -11,6 +11,7 @@ import {
   Skull,
   Sparkles,
   Upload,
+  Users,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -60,6 +61,13 @@ import {
   parseMonsterImportJson,
 } from "../domain/monster-import";
 import {
+  chunkRaceImportItems,
+  normalizeRaceLookupKey,
+  parseRaceImportJson,
+  RACE_IMPORT_BATCH_SIZE,
+  RACE_IMPORT_TEMPLATE_JSON,
+} from "../domain/race-import";
+import {
   chunkSpellImportItems,
   normalizeSpellLookupKey,
   parseSpellImportJson,
@@ -72,6 +80,7 @@ export type CompendiumImportKind =
   | "monstros"
   | "feitiços"
   | "classes"
+  | "raças"
   | "itens";
 
 interface ImportCompendiumModalProps {
@@ -103,6 +112,18 @@ interface ClassBatchApiResponse {
   updatedCount: number;
   createdAbilitiesCount: number;
   updatedAbilitiesCount: number;
+  removedAbilitiesCount?: number;
+  totalProcessed: number;
+  error?: string;
+}
+
+interface RaceBatchApiResponse {
+  scope: "global" | "user";
+  createdCount: number;
+  updatedCount: number;
+  createdAbilitiesCount: number;
+  updatedAbilitiesCount: number;
+  removedAbilitiesCount?: number;
   totalProcessed: number;
   error?: string;
 }
@@ -159,6 +180,11 @@ export function ImportCompendiumModal({
   const parsedClasses = useMemo(() => {
     if (kind !== "classes" || !jsonText.trim()) return null;
     return parseClassImportJson(jsonText);
+  }, [kind, jsonText]);
+
+  const parsedRaces = useMemo(() => {
+    if (kind !== "raças" || !jsonText.trim()) return null;
+    return parseRaceImportJson(jsonText);
   }, [kind, jsonText]);
 
   const parsedItems = useMemo(() => {
@@ -368,6 +394,95 @@ export function ImportCompendiumModal({
     };
   }, [parsedClasses, entities, effectiveScope]);
 
+  const racePreviewStats = useMemo(() => {
+    if (!parsedRaces || !parsedRaces.ok) return null;
+
+    const existingRacesById = new Set<string>();
+    const existingRacesByName = new Set<string>();
+    const existingAbilitiesByRaceAndName = new Set<string>();
+
+    for (const entity of entities) {
+      if (entity.category === "raças" && entity.scope === effectiveScope) {
+        existingRacesById.add(entity.id);
+        const key = normalizeRaceLookupKey(entity.name);
+        if (key) {
+          existingRacesByName.add(key);
+          if (key === "meio-elfo-escolha-linhagem") {
+            existingRacesByName.add("meio-elfo");
+          }
+        }
+      } else if (
+        entity.category === "habilidades" &&
+        entity.scope === effectiveScope
+      ) {
+        const abKey = normalizeRaceLookupKey(entity.name);
+        const typeSlug = slugify(entity.type.trim());
+        if (abKey && typeSlug) {
+          existingAbilitiesByRaceAndName.add(`${typeSlug}::${abKey}`);
+          if (typeSlug === "meio-elfo-escolha-linhagem") {
+            existingAbilitiesByRaceAndName.add(`meio-elfo::${abKey}`);
+          }
+        }
+      }
+    }
+
+    let newCount = 0;
+    let updateCount = 0;
+    let totalAbilities = 0;
+    let updatedAbilitiesCount = 0;
+    let newAbilitiesCount = 0;
+    const seenNewRaceNames = new Set<string>();
+
+    for (const item of parsedRaces.races) {
+      const nameKey = normalizeRaceLookupKey(item.name);
+      const existsInCatalog =
+        (item.id ? existingRacesById.has(item.id) : false) ||
+        (nameKey ? existingRacesByName.has(nameKey) : false);
+
+      if (existsInCatalog) {
+        updateCount += 1;
+      } else if (!nameKey || !seenNewRaceNames.has(nameKey)) {
+        newCount += 1;
+        if (nameKey) seenNewRaceNames.add(nameKey);
+      }
+
+      const raceSlug = slugify(item.name.trim());
+      for (const ab of item.abilities) {
+        totalAbilities += 1;
+        const abKey = normalizeRaceLookupKey(ab.name);
+        if (
+          raceSlug &&
+          abKey &&
+          existingAbilitiesByRaceAndName.has(`${raceSlug}::${abKey}`)
+        ) {
+          updatedAbilitiesCount += 1;
+        } else {
+          newAbilitiesCount += 1;
+        }
+      }
+    }
+
+    const batches = chunkRaceImportItems(
+      parsedRaces.races,
+      RACE_IMPORT_BATCH_SIZE,
+    );
+    const estimatedWrites =
+      parsedRaces.races.length +
+      totalAbilities +
+      (effectiveScope === "global" ? batches.length * 3 : 0);
+
+    return {
+      total: parsedRaces.races.length,
+      newCount,
+      updateCount,
+      totalAbilities,
+      newAbilitiesCount,
+      updatedAbilitiesCount,
+      batchCount: batches.length,
+      estimatedWrites,
+    };
+  }, [parsedRaces, entities, effectiveScope]);
+
   const itemPreviewStats = useMemo(() => {
     if (!parsedItems || !parsedItems.ok) return null;
 
@@ -444,7 +559,9 @@ export function ImportCompendiumModal({
         ? SPELL_IMPORT_TEMPLATE_JSON
         : kind === "classes"
           ? CLASS_IMPORT_TEMPLATE_JSON
-          : ITEM_IMPORT_TEMPLATE_JSON;
+          : kind === "raças"
+            ? RACE_IMPORT_TEMPLATE_JSON
+            : ITEM_IMPORT_TEMPLATE_JSON;
 
   const handleCopyTemplate = async () => {
     try {
@@ -456,7 +573,9 @@ export function ImportCompendiumModal({
             ? "Modelo JSON de feitiços copiado!"
             : kind === "classes"
               ? "Modelo JSON de classes copiado!"
-              : "Modelo JSON de itens copiado!",
+              : kind === "raças"
+                ? "Modelo JSON de raças copiado!"
+                : "Modelo JSON de itens copiado!",
       );
     } catch {
       toast.error("Não foi possível copiar o modelo JSON.");
@@ -477,7 +596,9 @@ export function ImportCompendiumModal({
           ? "modelo-feiticos-compendium.json"
           : kind === "classes"
             ? "modelo-classes-compendium.json"
-            : "modelo-itens-compendium.json";
+            : kind === "raças"
+              ? "modelo-racas-compendium.json"
+              : "modelo-itens-compendium.json";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -686,6 +807,7 @@ export function ImportCompendiumModal({
     let totalUpdated = 0;
     let totalCreatedAbilities = 0;
     let totalUpdatedAbilities = 0;
+    let totalRemovedAbilities = 0;
     let processedItems = 0;
 
     try {
@@ -721,6 +843,7 @@ export function ImportCompendiumModal({
         totalUpdated += data.updatedCount;
         totalCreatedAbilities += data.createdAbilitiesCount;
         totalUpdatedAbilities += data.updatedAbilitiesCount;
+        totalRemovedAbilities += data.removedAbilitiesCount ?? 0;
         processedItems += batch.length;
 
         setProgress({
@@ -733,9 +856,15 @@ export function ImportCompendiumModal({
 
       await syncNow({ forcePull: true });
 
+      const removedPart =
+        totalRemovedAbilities > 0
+          ? `, ${totalRemovedAbilities} obsoletas removidas`
+          : "";
       const abilitiesSummary =
-        totalCreatedAbilities > 0 || totalUpdatedAbilities > 0
-          ? ` Habilidades: ${totalCreatedAbilities} criadas, ${totalUpdatedAbilities} atualizadas.`
+        totalCreatedAbilities > 0 ||
+        totalUpdatedAbilities > 0 ||
+        totalRemovedAbilities > 0
+          ? ` Habilidades: ${totalCreatedAbilities} criadas, ${totalUpdatedAbilities} atualizadas${removedPart}.`
           : "";
 
       toast.success("Importação de classes concluída!", {
@@ -755,7 +884,114 @@ export function ImportCompendiumModal({
         {
           description:
             processedItems > 0
-              ? `${processedItems} de ${parsedClasses.classes.length} classes já haviam sido salvas antes da falha.`
+              ? `${processedItems} de ${parsedClasses.classes.length} classes já haviam sido salvos antes da falha.`
+              : undefined,
+        },
+      );
+    } finally {
+      setIsImporting(false);
+      setProgress(null);
+    }
+  };
+
+  const handleImportRaces = async () => {
+    if (!parsedRaces || !parsedRaces.ok) return;
+
+    const batches = chunkRaceImportItems(
+      parsedRaces.races,
+      RACE_IMPORT_BATCH_SIZE,
+    );
+
+    setIsImporting(true);
+    setProgress({
+      currentBatch: 0,
+      totalBatches: batches.length,
+      processedItems: 0,
+      totalItems: parsedRaces.races.length,
+    });
+
+    let totalCreated = 0;
+    let totalUpdated = 0;
+    let totalCreatedAbilities = 0;
+    let totalUpdatedAbilities = 0;
+    let totalRemovedAbilities = 0;
+    let processedItems = 0;
+
+    try {
+      for (let i = 0; i < batches.length; i += 1) {
+        const batch = batches[i];
+        setProgress({
+          currentBatch: i + 1,
+          totalBatches: batches.length,
+          processedItems,
+          totalItems: parsedRaces.races.length,
+        });
+
+        const response = await fetchCompendiumApi(
+          "/api/compendium-v2/import-racas",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              races: batch,
+              targetScope: effectiveScope,
+            }),
+          },
+        );
+
+        const data = (await response.json()) as RaceBatchApiResponse;
+        if (!response.ok) {
+          throw new Error(
+            data.error || `Falha no lote ${i + 1} de ${batches.length}.`,
+          );
+        }
+
+        totalCreated += data.createdCount;
+        totalUpdated += data.updatedCount;
+        totalCreatedAbilities += data.createdAbilitiesCount;
+        totalUpdatedAbilities += data.updatedAbilitiesCount;
+        totalRemovedAbilities += data.removedAbilitiesCount ?? 0;
+        processedItems += batch.length;
+
+        setProgress({
+          currentBatch: i + 1,
+          totalBatches: batches.length,
+          processedItems,
+          totalItems: parsedRaces.races.length,
+        });
+      }
+
+      await syncNow({ forcePull: true });
+
+      const removedPart =
+        totalRemovedAbilities > 0
+          ? `, ${totalRemovedAbilities} obsoletas removidas`
+          : "";
+      const abilitiesSummary =
+        totalCreatedAbilities > 0 ||
+        totalUpdatedAbilities > 0 ||
+        totalRemovedAbilities > 0
+          ? ` Habilidades: ${totalCreatedAbilities} criadas, ${totalUpdatedAbilities} atualizadas${removedPart}.`
+          : "";
+
+      toast.success("Importação de raças concluída!", {
+        description: `${totalCreated} criadas e ${totalUpdated} atualizadas.${abilitiesSummary}`,
+      });
+      setJsonText("");
+      onOpenChange(false);
+    } catch (error) {
+      console.error("[ImportCompendiumModal] Erro na importação:", error);
+      if (processedItems > 0) {
+        await syncNow({ forcePull: true });
+      }
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Erro durante a importação das raças.",
+        {
+          description:
+            processedItems > 0
+              ? `${processedItems} de ${parsedRaces.races.length} raças já haviam sido salvas antes da falha.`
               : undefined,
         },
       );
@@ -862,7 +1098,9 @@ export function ImportCompendiumModal({
         ? Boolean(parsedSpells?.ok)
         : kind === "classes"
           ? Boolean(parsedClasses?.ok)
-          : Boolean(parsedItems?.ok);
+          : kind === "raças"
+            ? Boolean(parsedRaces?.ok)
+            : Boolean(parsedItems?.ok);
 
   const activeErrors =
     kind === "monstros"
@@ -877,9 +1115,13 @@ export function ImportCompendiumModal({
           ? parsedClasses && !parsedClasses.ok
             ? parsedClasses.errors
             : null
-          : parsedItems && !parsedItems.ok
-            ? parsedItems.errors
-            : null;
+          : kind === "raças"
+            ? parsedRaces && !parsedRaces.ok
+              ? parsedRaces.errors
+              : null
+            : parsedItems && !parsedItems.ok
+              ? parsedItems.errors
+              : null;
 
   const progressPercent =
     progress && progress.totalItems > 0
@@ -925,7 +1167,16 @@ export function ImportCompendiumModal({
                 <code className="font-mono text-xs">abilities</code>. As
                 habilidades são criadas/atualizadas automaticamente em{" "}
                 <code className="font-mono text-xs">habilidades</code> e
-                vinculadas à classe.
+                duplicatas legadas são removidas.
+              </>
+            ) : kind === "raças" ? (
+              <>
+                Importe raças em lote com modificadores, idiomas, visão e
+                habilidades raciais embutidas em{" "}
+                <code className="font-mono text-xs">abilities</code>. As
+                habilidades são criadas/atualizadas automaticamente em{" "}
+                <code className="font-mono text-xs">habilidades</code> e
+                vinculadas à raça.
               </>
             ) : (
               <>
@@ -948,7 +1199,7 @@ export function ImportCompendiumModal({
               setKind(value as CompendiumImportKind);
             }}
           >
-            <TabsList className="grid w-full grid-cols-4">
+            <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 h-auto">
               <TabsTrigger
                 value="monstros"
                 disabled={isImporting}
@@ -972,6 +1223,14 @@ export function ImportCompendiumModal({
               >
                 <Shield className="h-4 w-4" />
                 Classes
+              </TabsTrigger>
+              <TabsTrigger
+                value="raças"
+                disabled={isImporting}
+                className="gap-1.5 cursor-pointer"
+              >
+                <Users className="h-4 w-4" />
+                Raças
               </TabsTrigger>
               <TabsTrigger
                 value="itens"
@@ -1083,6 +1342,11 @@ export function ImportCompendiumModal({
                   ou <code className="font-mono">{`{ "classes": [...] }`}</code>
                   )
                 </>
+              ) : kind === "raças" ? (
+                <>
+                  Conteúdo JSON (array <code className="font-mono">[...]</code>{" "}
+                  ou <code className="font-mono">{`{ "races": [...] }`}</code>)
+                </>
               ) : (
                 <>
                   Conteúdo JSON (array <code className="font-mono">[...]</code>{" "}
@@ -1102,7 +1366,9 @@ export function ImportCompendiumModal({
                     ? '[{"name": "Bola de Fogo", "classes": [{"type": "mago", "level": 3}], "shortDescription": "...", ...}]'
                     : kind === "classes"
                       ? '[{"name": "Bárbaro", "hitDice": "d12", "primaryAttribute": "Constituição", "levels": [...], "abilities": [...]}]'
-                      : '[{"name": "Espada Longa", "type": "arma", "effect": "1d8", "gold": 15, "ev": 3, ...}]'
+                      : kind === "raças"
+                        ? '[{"name": "Anão", "size": "Pequeno", "movement": "6 metros (20ft)", "attributes": "+1 Constituição, -1 Destreza", "abilities": [...]}]'
+                        : '[{"name": "Espada Longa", "type": "arma", "effect": "1d8", "gold": 15, "ev": 3, ...}]'
               }
               className="min-h-44 font-mono text-xs"
               spellCheck={false}
@@ -1339,6 +1605,74 @@ export function ImportCompendiumModal({
             </div>
           )}
 
+          {/* Preview de Raças */}
+          {kind === "raças" && parsedRaces?.ok && racePreviewStats && (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3.5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {racePreviewStats.total}{" "}
+                    {racePreviewStats.total === 1
+                      ? "raça pronta"
+                      : "raças prontas"}{" "}
+                    para importar
+                  </span>
+                </div>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {racePreviewStats.batchCount}{" "}
+                  {racePreviewStats.batchCount === 1 ? "lote" : "lotes"} · ~
+                  {racePreviewStats.estimatedWrites} escritas no Firestore
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant="default" className="text-[11px]">
+                  {racePreviewStats.newCount} novas
+                </Badge>
+                <Badge variant="secondary" className="text-[11px]">
+                  {racePreviewStats.updateCount} atualizações (upsert)
+                </Badge>
+                {racePreviewStats.totalAbilities > 0 && (
+                  <Badge variant="outline" className="text-[11px]">
+                    {racePreviewStats.totalAbilities} habilidades (
+                    {racePreviewStats.newAbilitiesCount} novas /{" "}
+                    {racePreviewStats.updatedAbilitiesCount} atualizações)
+                  </Badge>
+                )}
+              </div>
+
+              {parsedRaces.warnings.length > 0 && (
+                <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5">
+                  {parsedRaces.warnings.slice(0, 5).map((warn) => (
+                    <p key={warn}>{warn}</p>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-1.5 pt-1 border-t">
+                {parsedRaces.races.slice(0, 12).map((r, idx) => (
+                  <Badge
+                    key={`${r.name}-${idx}`}
+                    variant="outline"
+                    className="gap-1 font-normal text-[11px] bg-background"
+                  >
+                    <Users className="h-3 w-3 text-muted-foreground" />
+                    <span>{r.name}</span>
+                    <span className="text-muted-foreground font-mono">
+                      {r.size} · {r.abilities.length} hab
+                    </span>
+                  </Badge>
+                ))}
+                {parsedRaces.races.length > 12 && (
+                  <Badge variant="secondary" className="text-[11px]">
+                    +{parsedRaces.races.length - 12} raças
+                  </Badge>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Preview de Itens */}
           {kind === "itens" && parsedItems?.ok && itemPreviewStats && (
             <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3.5 space-y-3 text-xs">
@@ -1443,7 +1777,9 @@ export function ImportCompendiumModal({
                   ? handleImportSpells()
                   : kind === "classes"
                     ? handleImportClasses()
-                    : handleImportItems())
+                    : kind === "raças"
+                      ? handleImportRaces()
+                      : handleImportItems())
             }
             className="gap-1.5 cursor-pointer"
           >
@@ -1462,9 +1798,13 @@ export function ImportCompendiumModal({
                     ? classPreviewStats
                       ? `Importar ${classPreviewStats.total} ${classPreviewStats.total === 1 ? "classe" : "classes"}`
                       : "Importar Classes"
-                    : itemPreviewStats
-                      ? `Importar ${itemPreviewStats.total} ${itemPreviewStats.total === 1 ? "item" : "itens"}`
-                      : "Importar Itens"}
+                    : kind === "raças"
+                      ? racePreviewStats
+                        ? `Importar ${racePreviewStats.total} ${racePreviewStats.total === 1 ? "raça" : "raças"}`
+                        : "Importar Raças"
+                      : itemPreviewStats
+                        ? `Importar ${itemPreviewStats.total} ${itemPreviewStats.total === 1 ? "item" : "itens"}`
+                        : "Importar Itens"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -16,6 +16,10 @@ import {
   type MonsterImportItem,
   normalizeMonsterLookupKey,
 } from "../domain/monster-import";
+import {
+  normalizeRaceLookupKey,
+  type RaceImportItem,
+} from "../domain/race-import";
 import { deduplicateCompendiumEntities } from "../domain/spell-dedup";
 import {
   normalizeSpellLookupKey,
@@ -1525,13 +1529,43 @@ export interface ImportClassesBatchResult {
   updatedCount: number;
   createdAbilitiesCount: number;
   updatedAbilitiesCount: number;
+  removedAbilitiesCount: number;
   totalProcessed: number;
 }
 
 /**
- * Importa classes em lote no Firestore (upsert por `id` ou `name` normalizado) e
+ * Mapeamento de nomes legados de habilidades de classe (seed antigo) para o
+ * nome canônico da 10ª impressão, garantindo preservação de thumbnails ao migrar.
+ */
+const LEGACY_CLASS_ABILITY_ALIASES: Record<string, string[]> = {
+  "barbaro::intimidacao": ["intimidar"],
+  "trapaceiro::mover-se-em-silencio": ["passos-leves"],
+  "trapaceiro::surrupiar": ["furtar-bolsos"],
+  "trapaceiro::armadilhas": ["encontrar-desarmar-armadilhas"],
+  "trapaceiro::especial-armaduras": ["especial"],
+};
+
+function pickPreferredExistingAbility(
+  candidates: AbilityEntity[],
+): AbilityEntity | undefined {
+  if (candidates.length === 0) return undefined;
+  if (candidates.length === 1) return candidates[0];
+  return [...candidates].sort((a, b) => {
+    const aThumb = a.thumbnail?.trim() ? 1 : 0;
+    const bThumb = b.thumbnail?.trim() ? 1 : 0;
+    if (aThumb !== bThumb) return bThumb - aThumb;
+    const aDesc = a.completeDescription?.trim().length ?? 0;
+    const bDesc = b.completeDescription?.trim().length ?? 0;
+    if (aDesc !== bDesc) return bDesc - aDesc;
+    return a.id.localeCompare(b.id);
+  })[0];
+}
+
+/**
+ * Importa classes em lote no Firestore (upsert por `id` ou `name` normalizado),
  * cria/atualiza automaticamente todas as habilidades embutidas em `abilities`
- * na categoria `habilidades`, vinculando seus IDs em `classEntity.traits`.
+ * na categoria `habilidades`, vincula seus IDs em `classEntity.traits` e remove
+ * habilidades legadas obsoletas/duplicadas pertencentes à classe (preservando thumbnails).
  * Otimizado para cotas do Firestore: usa WriteBatch de até 400 operações e atualiza
  * o snapshot global uma única vez por lote.
  */
@@ -1550,6 +1584,7 @@ export async function importClassesBatch(
       updatedCount: 0,
       createdAbilitiesCount: 0,
       updatedAbilitiesCount: 0,
+      removedAbilitiesCount: 0,
       totalProcessed: 0,
     };
   }
@@ -1570,9 +1605,10 @@ export async function importClassesBatch(
 
   const existingClassesById = new Map<string, ClassEntity>();
   const existingClassesByName = new Map<string, ClassEntity>();
-  const allClassSlugs = new Set<string>(
+  const importedClassSlugs = new Set<string>(
     items.map((item) => slugify(item.name.trim())).filter(Boolean),
   );
+  const allClassSlugs = new Set<string>(importedClassSlugs);
 
   for (const entry of targetEntries) {
     if (entry.category === "classes") {
@@ -1585,9 +1621,24 @@ export async function importClassesBatch(
     }
   }
 
-  // Habilidades existentes no escopo alvo para upsert + globais para vínculo em modo user
+  // Coleta IDs de habilidades referenciadas por entidades fora das classes deste lote
+  // para garantir que a limpeza nunca remova habilidades compartilhadas com raças/monstros/outras classes.
+  const referencedByOtherEntities = new Set<string>();
+  for (const entry of [...globalBundle.entries, ...userBundle.entries]) {
+    if (entry.category === "raças" || entry.category === "monstros") {
+      for (const t of entry.traits ?? []) referencedByOtherEntities.add(t);
+    } else if (entry.category === "classes") {
+      const slug = slugify(entry.name.trim());
+      if (!importedClassSlugs.has(slug)) {
+        for (const t of entry.traits ?? []) referencedByOtherEntities.add(t);
+      }
+    }
+  }
+
+  // Habilidades existentes no escopo alvo para upsert + limpeza de duplicatas legadas
   const targetAbilitiesById = new Map<string, AbilityEntity>();
-  const targetAbilitiesByClassAndName = new Map<string, AbilityEntity>();
+  const targetAbilitiesByClassAndName = new Map<string, AbilityEntity[]>();
+  const targetAbilitiesByClass = new Map<string, AbilityEntity[]>();
   const targetAbilitiesByName = new Map<string, AbilityEntity[]>();
 
   for (const entry of targetEntries) {
@@ -1597,24 +1648,28 @@ export async function importClassesBatch(
     if (!abNameKey) continue;
 
     const list = targetAbilitiesByName.get(abNameKey);
-    if (list) {
-      list.push(entry);
-    } else {
-      targetAbilitiesByName.set(abNameKey, [entry]);
-    }
+    if (list) list.push(entry);
+    else targetAbilitiesByName.set(abNameKey, [entry]);
 
     const typeBaseSlug = slugify(entry.type.replace(/-\d+$/, "").trim());
     if (typeBaseSlug) {
+      const byClassList = targetAbilitiesByClass.get(typeBaseSlug);
+      if (byClassList) byClassList.push(entry);
+      else targetAbilitiesByClass.set(typeBaseSlug, [entry]);
+
       const compositeKey = `${typeBaseSlug}::${abNameKey}`;
-      if (!targetAbilitiesByClassAndName.has(compositeKey)) {
-        targetAbilitiesByClassAndName.set(compositeKey, entry);
-      }
+      const compList = targetAbilitiesByClassAndName.get(compositeKey);
+      if (compList) compList.push(entry);
+      else targetAbilitiesByClassAndName.set(compositeKey, [entry]);
     }
     for (const tag of entry.tags) {
       if (allClassSlugs.has(tag)) {
         const compositeKey = `${tag}::${abNameKey}`;
-        if (!targetAbilitiesByClassAndName.has(compositeKey)) {
-          targetAbilitiesByClassAndName.set(compositeKey, entry);
+        const compList = targetAbilitiesByClassAndName.get(compositeKey);
+        if (compList) {
+          if (!compList.some((c) => c.id === entry.id)) compList.push(entry);
+        } else {
+          targetAbilitiesByClassAndName.set(compositeKey, [entry]);
         }
       }
     }
@@ -1633,6 +1688,7 @@ export async function importClassesBatch(
 
   const abilitiesToWrite = new Map<string, AbilityEntity>();
   const classesToWrite = new Map<string, ClassEntity>();
+  const obsoleteAbilityIdsToDelete = new Set<string>();
   const createdClassIds = new Set<string>();
   const updatedClassIds = new Set<string>();
   const createdAbilityIds = new Set<string>();
@@ -1641,6 +1697,7 @@ export async function importClassesBatch(
   for (const item of items) {
     const classSlug = slugify(item.name.trim());
     const resolvedTraitIds: string[] = [];
+    const keptAbilityIdsForClass = new Set<string>();
 
     // 1. Upsert de cada habilidade embutida em `abilities`
     for (const ab of item.abilities) {
@@ -1648,20 +1705,50 @@ export async function importClassesBatch(
       const compositeKey = classSlug ? `${classSlug}::${abNameKey}` : "";
 
       let existingAb: AbilityEntity | undefined;
+      let aliasThumbFallback = "";
+      let aliasDmScreenFallback = false;
+
       if (ab.id) {
         existingAb = targetAbilitiesById.get(ab.id);
       }
       if (!existingAb && compositeKey) {
-        existingAb = targetAbilitiesByClassAndName.get(compositeKey);
+        const candidates =
+          targetAbilitiesByClassAndName.get(compositeKey) ?? [];
+        existingAb = pickPreferredExistingAbility(candidates);
+        aliasThumbFallback =
+          candidates.find((c) => c.thumbnail?.trim())?.thumbnail ?? "";
+        aliasDmScreenFallback = candidates.some((c) => c.dmScreen);
+      }
+      if (!existingAb && compositeKey) {
+        // Verifica aliases de nomes legados para preservar thumbnail ao migrar
+        const legacyAliases = LEGACY_CLASS_ABILITY_ALIASES[compositeKey] ?? [];
+        for (const legacySlug of legacyAliases) {
+          const aliasCandidates =
+            targetAbilitiesByClassAndName.get(`${classSlug}::${legacySlug}`) ??
+            [];
+          const preferredAlias = pickPreferredExistingAbility(aliasCandidates);
+          if (preferredAlias) {
+            if (!aliasThumbFallback && preferredAlias.thumbnail?.trim()) {
+              aliasThumbFallback = preferredAlias.thumbnail;
+            }
+            if (preferredAlias.dmScreen) {
+              aliasDmScreenFallback = true;
+            }
+          }
+        }
       }
       if (!existingAb && abNameKey) {
         // Reutiliza habilidade existente com o mesmo nome APENAS se ela não pertencer a outra classe
         const sameNameCandidates = targetAbilitiesByName.get(abNameKey) ?? [];
-        existingAb = sameNameCandidates.find((candidate) => {
-          const candBase = slugify(candidate.type.replace(/-\d+$/, "").trim());
-          if (!candBase || candBase === classSlug) return true;
-          return !allClassSlugs.has(candBase);
-        });
+        existingAb = pickPreferredExistingAbility(
+          sameNameCandidates.filter((candidate) => {
+            const candBase = slugify(
+              candidate.type.replace(/-\d+$/, "").trim(),
+            );
+            if (!candBase || candBase === classSlug) return true;
+            return !allClassSlugs.has(candBase);
+          }),
+        );
       }
 
       const abilityId =
@@ -1690,12 +1777,13 @@ export async function importClassesBatch(
       const abilityEntity: AbilityEntity = {
         id: abilityId,
         category: "habilidades",
-        dmScreen: existingAb?.dmScreen ?? false,
+        dmScreen: existingAb?.dmScreen ?? aliasDmScreenFallback,
         name: ab.name,
         shortDescription: ab.shortDescription,
         type: `${item.name}-${ab.level}`,
         tags: abilityTags,
-        thumbnail: ab.thumbnail || existingAb?.thumbnail || "",
+        thumbnail:
+          ab.thumbnail || existingAb?.thumbnail || aliasThumbFallback || "",
         completeDescription,
         scope,
         originId: existingAb?.originId ?? null,
@@ -1707,7 +1795,7 @@ export async function importClassesBatch(
       targetAbilitiesById.set(abilityEntity.id, abilityEntity);
       allAbilitiesById.set(abilityEntity.id, abilityEntity);
       if (compositeKey) {
-        targetAbilitiesByClassAndName.set(compositeKey, abilityEntity);
+        targetAbilitiesByClassAndName.set(compositeKey, [abilityEntity]);
       }
       if (abNameKey) {
         const list = targetAbilitiesByName.get(abNameKey) ?? [];
@@ -1719,6 +1807,9 @@ export async function importClassesBatch(
       }
 
       abilitiesToWrite.set(abilityEntity.id, abilityEntity);
+      keptAbilityIdsForClass.add(abilityEntity.id);
+      obsoleteAbilityIdsToDelete.delete(abilityEntity.id);
+
       if (existingAb && !createdAbilityIds.has(abilityEntity.id)) {
         updatedAbilityIds.add(abilityEntity.id);
       } else {
@@ -1738,17 +1829,39 @@ export async function importClassesBatch(
         if (!resolvedTraitIds.includes(trimmedTrait)) {
           resolvedTraitIds.push(trimmedTrait);
         }
+        keptAbilityIdsForClass.add(trimmedTrait);
         continue;
       }
       const traitKey = normalizeClassLookupKey(trimmedTrait);
       const byClass =
         classSlug && traitKey
-          ? targetAbilitiesByClassAndName.get(`${classSlug}::${traitKey}`)
+          ? pickPreferredExistingAbility(
+              targetAbilitiesByClassAndName.get(`${classSlug}::${traitKey}`) ??
+                [],
+            )
           : undefined;
       const matched =
         byClass ?? (traitKey ? allAbilitiesByName.get(traitKey) : undefined);
-      if (matched && !resolvedTraitIds.includes(matched.id)) {
-        resolvedTraitIds.push(matched.id);
+      if (matched) {
+        if (!resolvedTraitIds.includes(matched.id)) {
+          resolvedTraitIds.push(matched.id);
+        }
+        keptAbilityIdsForClass.add(matched.id);
+      }
+    }
+
+    // 2b. Limpeza automática de habilidades legadas obsoletas/duplicadas desta classe
+    if (classSlug && item.abilities.length > 0) {
+      const existingClassAbilities =
+        targetAbilitiesByClass.get(classSlug) ?? [];
+      for (const candidate of existingClassAbilities) {
+        if (
+          !keptAbilityIdsForClass.has(candidate.id) &&
+          !abilitiesToWrite.has(candidate.id) &&
+          !referencedByOtherEntities.has(candidate.id)
+        ) {
+          obsoleteAbilityIdsToDelete.add(candidate.id);
+        }
       }
     }
 
@@ -1797,28 +1910,47 @@ export async function importClassesBatch(
     }
   }
 
-  // 4. Gravar tudo em WriteBatches de 400
+  // Garante que nenhuma habilidade gravada neste lote seja deletada
+  for (const writtenId of abilitiesToWrite.keys()) {
+    obsoleteAbilityIdsToDelete.delete(writtenId);
+  }
+
+  // 4. Gravar e remover obsoletos em WriteBatches de 400
   const entitiesToCommit: CompendiumEntity[] = [
     ...Array.from(abilitiesToWrite.values()),
     ...Array.from(classesToWrite.values()),
   ];
+  const idsToDelete = Array.from(obsoleteAbilityIdsToDelete);
 
-  for (let i = 0; i < entitiesToCommit.length; i += 400) {
+  type BatchOp =
+    | { kind: "set"; entity: CompendiumEntity }
+    | { kind: "delete"; id: string };
+  const batchOps: BatchOp[] = [
+    ...entitiesToCommit.map((entity) => ({ kind: "set" as const, entity })),
+    ...idsToDelete.map((id) => ({ kind: "delete" as const, id })),
+  ];
+
+  for (let i = 0; i < batchOps.length; i += 400) {
     const batch = db.batch();
-    const slice = entitiesToCommit.slice(i, i + 400);
-    for (const entity of slice) {
-      batch.set(targetCol.doc(entity.id), stripUndefinedDeep(entity));
+    const slice = batchOps.slice(i, i + 400);
+    for (const op of slice) {
+      if (op.kind === "set") {
+        batch.set(targetCol.doc(op.entity.id), stripUndefinedDeep(op.entity));
+      } else {
+        batch.delete(targetCol.doc(op.id));
+      }
     }
     await batch.commit();
   }
 
   // 5. Atualizar o snapshot global uma única vez
-  if (scope === "global" && entitiesToCommit.length > 0) {
+  if (scope === "global" && batchOps.length > 0) {
     const upsertedMap = new Map(entitiesToCommit.map((e) => [e.id, e]));
     await patchGlobalSnapshot((entries) => {
       const next: CompendiumEntity[] = [];
       const seen = new Set<string>();
       for (const existing of entries) {
+        if (obsoleteAbilityIdsToDelete.has(existing.id)) continue;
         const replacement = upsertedMap.get(existing.id);
         if (replacement) {
           next.push(replacement);
@@ -1842,6 +1974,473 @@ export async function importClassesBatch(
     updatedCount: updatedClassIds.size,
     createdAbilitiesCount: createdAbilityIds.size,
     updatedAbilitiesCount: updatedAbilityIds.size,
+    removedAbilitiesCount: obsoleteAbilityIdsToDelete.size,
+    totalProcessed: items.length,
+  };
+}
+
+export interface ImportRacesBatchResult {
+  scope: "global" | "user";
+  createdCount: number;
+  updatedCount: number;
+  createdAbilitiesCount: number;
+  updatedAbilitiesCount: number;
+  removedAbilitiesCount: number;
+  totalProcessed: number;
+}
+
+const LEGACY_RACE_NAME_ALIASES: Record<string, string[]> = {
+  "meio-elfo": ["meio-elfo-escolha-linhagem"],
+};
+
+const LEGACY_RACE_ABILITY_ALIASES: Record<string, string[]> = {
+  "anao::escultor": ["escultor-sabedoria"],
+  "elfo::resistencia-a-magia": ["resistente-a-magia"],
+  "meio-elfo::detectar-portas-ocultas": ["detectar-portas-escondidas"],
+  "meio-elfo::bonus-em-teste-de-atributo-linhagem-humana": [
+    "linhagem-humana-bonus-do-teste-de-atributo",
+  ],
+  "meio-elfo::resistencia-a-magia-linhagem-humana": [
+    "linhagem-humana-resistencia-a-magia",
+  ],
+  "meio-elfo::modificadores-de-atributos-linhagem-elfica": [
+    "linhagem-elfica-modificadores-de-atributos",
+  ],
+  "meio-elfo::sentidos-aprimorados-linhagem-elfica": [
+    "linhagem-elfica-sentidos-aprimorados",
+  ],
+  "meio-elfo::resistencia-a-magia-linhagem-elfica": [
+    "linhagem-elfica-resistencia-a-magia",
+  ],
+};
+
+/**
+ * Importa raças em lote no Firestore (upsert por `id`, `name` normalizado ou alias legado),
+ * cria/atualiza todas as habilidades raciais embutidas em `abilities` na categoria `habilidades`,
+ * vincula seus IDs em `raceEntity.traits` e remove habilidades raciais legadas obsoletas/duplicadas
+ * (preservando thumbnails).
+ */
+export async function importRacesBatch(
+  user: ServerAuthUser,
+  items: RaceImportItem[],
+  options: { targetScope?: "global" | "user" } = {},
+): Promise<ImportRacesBatchResult> {
+  const scope: "global" | "user" =
+    options.targetScope === "global" && user.isAdmin ? "global" : "user";
+
+  if (!isFirebaseAdminConfigured() || items.length === 0) {
+    return {
+      scope,
+      createdCount: 0,
+      updatedCount: 0,
+      createdAbilitiesCount: 0,
+      updatedAbilitiesCount: 0,
+      removedAbilitiesCount: 0,
+      totalProcessed: 0,
+    };
+  }
+
+  const db = getAdminDb();
+  const targetCol =
+    scope === "global" ? getGlobalCollection() : getUserCollection(user.uid);
+  const nowIso = new Date().toISOString();
+
+  const globalBundle = await fetchGlobalEntriesWithVersionRaw();
+  const userBundle =
+    scope === "user"
+      ? await fetchUserEntriesWithVersionRaw(user.uid)
+      : { entries: [] as CompendiumEntity[], version: "0:empty" };
+
+  const targetEntries =
+    scope === "global" ? globalBundle.entries : userBundle.entries;
+
+  const existingRacesById = new Map<string, RaceEntity>();
+  const existingRacesByName = new Map<string, RaceEntity[]>();
+  const importedRaceSlugs = new Set<string>();
+  const allRaceSlugs = new Set<string>();
+
+  for (const item of items) {
+    const slug = slugify(item.name.trim());
+    if (!slug) continue;
+    importedRaceSlugs.add(slug);
+    allRaceSlugs.add(slug);
+    for (const alias of LEGACY_RACE_NAME_ALIASES[slug] ?? []) {
+      importedRaceSlugs.add(alias);
+      allRaceSlugs.add(alias);
+    }
+  }
+
+  for (const entry of targetEntries) {
+    if (entry.category === "raças") {
+      existingRacesById.set(entry.id, entry);
+      const nameKey = normalizeRaceLookupKey(entry.name);
+      if (nameKey) {
+        const list = existingRacesByName.get(nameKey);
+        if (list) list.push(entry);
+        else existingRacesByName.set(nameKey, [entry]);
+        allRaceSlugs.add(nameKey);
+      }
+    }
+  }
+
+  // Coleta IDs referenciados por outras entidades (classes, monstros, outras raças fora do lote)
+  const referencedByOtherEntities = new Set<string>();
+  for (const entry of [...globalBundle.entries, ...userBundle.entries]) {
+    if (entry.category === "classes" || entry.category === "monstros") {
+      for (const t of entry.traits ?? []) referencedByOtherEntities.add(t);
+    } else if (entry.category === "raças") {
+      const slug = slugify(entry.name.trim());
+      if (!importedRaceSlugs.has(slug)) {
+        for (const t of entry.traits ?? []) referencedByOtherEntities.add(t);
+      }
+    }
+  }
+
+  const targetAbilitiesById = new Map<string, AbilityEntity>();
+  const targetAbilitiesByRaceAndName = new Map<string, AbilityEntity[]>();
+  const targetAbilitiesByRace = new Map<string, AbilityEntity[]>();
+
+  for (const entry of targetEntries) {
+    if (entry.category !== "habilidades") continue;
+    targetAbilitiesById.set(entry.id, entry);
+    const abNameKey = normalizeRaceLookupKey(entry.name);
+    if (!abNameKey) continue;
+
+    const typeSlug = slugify(entry.type.trim());
+    if (typeSlug) {
+      const byRaceList = targetAbilitiesByRace.get(typeSlug);
+      if (byRaceList) byRaceList.push(entry);
+      else targetAbilitiesByRace.set(typeSlug, [entry]);
+
+      const compositeKey = `${typeSlug}::${abNameKey}`;
+      const compList = targetAbilitiesByRaceAndName.get(compositeKey);
+      if (compList) compList.push(entry);
+      else targetAbilitiesByRaceAndName.set(compositeKey, [entry]);
+    }
+    for (const tag of entry.tags) {
+      if (allRaceSlugs.has(tag)) {
+        const compositeKey = `${tag}::${abNameKey}`;
+        const compList = targetAbilitiesByRaceAndName.get(compositeKey);
+        if (compList) {
+          if (!compList.some((c) => c.id === entry.id)) compList.push(entry);
+        } else {
+          targetAbilitiesByRaceAndName.set(compositeKey, [entry]);
+        }
+      }
+    }
+  }
+
+  const allAbilitiesById = new Map<string, AbilityEntity>();
+  const allAbilitiesByName = new Map<string, AbilityEntity>();
+  for (const entry of [...globalBundle.entries, ...userBundle.entries]) {
+    if (entry.category !== "habilidades") continue;
+    allAbilitiesById.set(entry.id, entry);
+    const abNameKey = normalizeRaceLookupKey(entry.name);
+    if (abNameKey && !allAbilitiesByName.has(abNameKey)) {
+      allAbilitiesByName.set(abNameKey, entry);
+    }
+  }
+
+  const abilitiesToWrite = new Map<string, AbilityEntity>();
+  const racesToWrite = new Map<string, RaceEntity>();
+  const obsoleteAbilityIdsToDelete = new Set<string>();
+  const duplicateRaceIdsToDelete = new Set<string>();
+  const createdRaceIds = new Set<string>();
+  const updatedRaceIds = new Set<string>();
+  const createdAbilityIds = new Set<string>();
+  const updatedAbilityIds = new Set<string>();
+
+  for (const item of items) {
+    const raceSlug = slugify(item.name.trim());
+    const raceSlugsForMatch = [
+      raceSlug,
+      ...(LEGACY_RACE_NAME_ALIASES[raceSlug] ?? []),
+    ].filter(Boolean);
+    const resolvedTraitIds: string[] = [];
+    const keptAbilityIdsForRace = new Set<string>();
+
+    // 1. Upsert de cada habilidade racial embutida em `abilities`
+    for (const ab of item.abilities) {
+      const abNameKey = normalizeRaceLookupKey(ab.name);
+      const compositeKey = raceSlug ? `${raceSlug}::${abNameKey}` : "";
+
+      let existingAb: AbilityEntity | undefined;
+      let aliasThumbFallback = "";
+      let aliasDmScreenFallback = false;
+
+      if (ab.id) {
+        existingAb = targetAbilitiesById.get(ab.id);
+      }
+      if (!existingAb && abNameKey) {
+        const directCandidates: AbilityEntity[] = [];
+        for (const rSlug of raceSlugsForMatch) {
+          directCandidates.push(
+            ...(targetAbilitiesByRaceAndName.get(`${rSlug}::${abNameKey}`) ??
+              []),
+          );
+        }
+        existingAb = pickPreferredExistingAbility(directCandidates);
+        aliasThumbFallback =
+          directCandidates.find((c) => c.thumbnail?.trim())?.thumbnail ?? "";
+        aliasDmScreenFallback = directCandidates.some((c) => c.dmScreen);
+      }
+      if (!existingAb && compositeKey) {
+        const legacyAliases = LEGACY_RACE_ABILITY_ALIASES[compositeKey] ?? [];
+        for (const legacySlug of legacyAliases) {
+          for (const rSlug of raceSlugsForMatch) {
+            const aliasCandidates =
+              targetAbilitiesByRaceAndName.get(`${rSlug}::${legacySlug}`) ?? [];
+            const preferredAlias =
+              pickPreferredExistingAbility(aliasCandidates);
+            if (preferredAlias) {
+              if (!aliasThumbFallback && preferredAlias.thumbnail?.trim()) {
+                aliasThumbFallback = preferredAlias.thumbnail;
+              }
+              if (preferredAlias.dmScreen) {
+                aliasDmScreenFallback = true;
+              }
+            }
+          }
+        }
+      }
+
+      const abilityId =
+        existingAb?.id ??
+        ab.id ??
+        generateEntityId("habilidades", `${item.name}-${ab.name}`);
+
+      const checkPrefix = ab.check
+        ? `**Atributo de Teste:** ${ab.check}\n\n`
+        : "";
+      const completeDescription =
+        ab.check &&
+        ab.completeDescription &&
+        !/atributo de teste/i.test(ab.completeDescription)
+          ? `${checkPrefix}${ab.completeDescription}`
+          : ab.completeDescription;
+
+      const abilityTags = normalizeTags([
+        raceSlug,
+        "raca",
+        "livro-do-jogador",
+        ...ab.tags,
+      ]);
+
+      const abilityEntity: AbilityEntity = {
+        id: abilityId,
+        category: "habilidades",
+        dmScreen: existingAb?.dmScreen ?? aliasDmScreenFallback,
+        name: ab.name,
+        shortDescription: ab.shortDescription,
+        type: item.name,
+        tags: abilityTags,
+        thumbnail:
+          ab.thumbnail || existingAb?.thumbnail || aliasThumbFallback || "",
+        completeDescription,
+        scope,
+        originId: existingAb?.originId ?? null,
+        isModified: Boolean(existingAb?.isModified),
+        createdAt: existingAb?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+      };
+
+      targetAbilitiesById.set(abilityEntity.id, abilityEntity);
+      allAbilitiesById.set(abilityEntity.id, abilityEntity);
+      if (compositeKey) {
+        targetAbilitiesByRaceAndName.set(compositeKey, [abilityEntity]);
+      }
+
+      abilitiesToWrite.set(abilityEntity.id, abilityEntity);
+      keptAbilityIdsForRace.add(abilityEntity.id);
+      obsoleteAbilityIdsToDelete.delete(abilityEntity.id);
+
+      if (existingAb && !createdAbilityIds.has(abilityEntity.id)) {
+        updatedAbilityIds.add(abilityEntity.id);
+      } else {
+        createdAbilityIds.add(abilityEntity.id);
+      }
+
+      if (!resolvedTraitIds.includes(abilityEntity.id)) {
+        resolvedTraitIds.push(abilityEntity.id);
+      }
+    }
+
+    // 2. Vincular quaisquer referências extras em `item.traits`
+    for (const rawTrait of item.traits) {
+      const trimmedTrait = rawTrait.trim();
+      if (!trimmedTrait) continue;
+      if (allAbilitiesById.has(trimmedTrait)) {
+        if (!resolvedTraitIds.includes(trimmedTrait)) {
+          resolvedTraitIds.push(trimmedTrait);
+        }
+        keptAbilityIdsForRace.add(trimmedTrait);
+        continue;
+      }
+      const traitKey = normalizeRaceLookupKey(trimmedTrait);
+      const byRace =
+        raceSlug && traitKey
+          ? pickPreferredExistingAbility(
+              targetAbilitiesByRaceAndName.get(`${raceSlug}::${traitKey}`) ??
+                [],
+            )
+          : undefined;
+      const matched =
+        byRace ?? (traitKey ? allAbilitiesByName.get(traitKey) : undefined);
+      if (matched) {
+        if (!resolvedTraitIds.includes(matched.id)) {
+          resolvedTraitIds.push(matched.id);
+        }
+        keptAbilityIdsForRace.add(matched.id);
+      }
+    }
+
+    // 2b. Limpeza automática de habilidades raciais legadas obsoletas/duplicadas desta raça
+    if (raceSlugsForMatch.length > 0 && item.abilities.length > 0) {
+      for (const rSlug of raceSlugsForMatch) {
+        const existingRaceAbilities = targetAbilitiesByRace.get(rSlug) ?? [];
+        for (const candidate of existingRaceAbilities) {
+          if (
+            !keptAbilityIdsForRace.has(candidate.id) &&
+            !abilitiesToWrite.has(candidate.id) &&
+            !referencedByOtherEntities.has(candidate.id)
+          ) {
+            obsoleteAbilityIdsToDelete.add(candidate.id);
+          }
+        }
+      }
+    }
+
+    // 3. Upsert da raça (por id, nome normalizado ou alias legado)
+    const matchedRaces: RaceEntity[] = [];
+    if (item.id) {
+      const byId = existingRacesById.get(item.id);
+      if (byId) matchedRaces.push(byId);
+    }
+    for (const rSlug of raceSlugsForMatch) {
+      for (const r of existingRacesByName.get(rSlug) ?? []) {
+        if (!matchedRaces.some((m) => m.id === r.id)) {
+          matchedRaces.push(r);
+        }
+      }
+    }
+
+    const existing = matchedRaces[0];
+    const raceId =
+      existing?.id ?? item.id ?? generateEntityId("raças", item.name);
+
+    for (const dup of matchedRaces) {
+      if (dup.id !== raceId) {
+        duplicateRaceIdsToDelete.add(dup.id);
+      }
+    }
+
+    const fallbackThumb =
+      existing?.thumbnail ||
+      matchedRaces.find((m) => m.thumbnail?.trim())?.thumbnail ||
+      "";
+    const mergedThumbnail = item.thumbnail || fallbackThumb;
+
+    const raceEntity: RaceEntity = {
+      id: raceId,
+      category: "raças",
+      dmScreen: item.dmScreen || matchedRaces.some((m) => m.dmScreen),
+      name: item.name,
+      shortDescription: item.shortDescription,
+      tags: normalizeTags(item.tags),
+      thumbnail: mergedThumbnail,
+      completeDescription: item.completeDescription,
+      scope,
+      originId: existing?.originId ?? null,
+      isModified: Boolean(existing?.isModified),
+      createdAt: existing?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+      attributes: item.attributes,
+      languages: item.languages,
+      size: item.size,
+      movement: item.movement,
+      typicalClasses: item.typicalClasses,
+      classMod: item.classMod,
+      vision: item.vision,
+      traits: resolvedTraitIds,
+    };
+
+    existingRacesById.set(raceEntity.id, raceEntity);
+    if (raceSlug) existingRacesByName.set(raceSlug, [raceEntity]);
+    racesToWrite.set(raceEntity.id, raceEntity);
+    duplicateRaceIdsToDelete.delete(raceEntity.id);
+
+    if (existing && !createdRaceIds.has(raceEntity.id)) {
+      updatedRaceIds.add(raceEntity.id);
+    } else {
+      createdRaceIds.add(raceEntity.id);
+    }
+  }
+
+  for (const writtenId of abilitiesToWrite.keys()) {
+    obsoleteAbilityIdsToDelete.delete(writtenId);
+  }
+
+  const entitiesToCommit: CompendiumEntity[] = [
+    ...Array.from(abilitiesToWrite.values()),
+    ...Array.from(racesToWrite.values()),
+  ];
+  const idsToDelete = Array.from(
+    new Set([...obsoleteAbilityIdsToDelete, ...duplicateRaceIdsToDelete]),
+  );
+
+  type BatchOp =
+    | { kind: "set"; entity: CompendiumEntity }
+    | { kind: "delete"; id: string };
+  const batchOps: BatchOp[] = [
+    ...entitiesToCommit.map((entity) => ({ kind: "set" as const, entity })),
+    ...idsToDelete.map((id) => ({ kind: "delete" as const, id })),
+  ];
+
+  for (let i = 0; i < batchOps.length; i += 400) {
+    const batch = db.batch();
+    const slice = batchOps.slice(i, i + 400);
+    for (const op of slice) {
+      if (op.kind === "set") {
+        batch.set(targetCol.doc(op.entity.id), stripUndefinedDeep(op.entity));
+      } else {
+        batch.delete(targetCol.doc(op.id));
+      }
+    }
+    await batch.commit();
+  }
+
+  if (scope === "global" && batchOps.length > 0) {
+    const upsertedMap = new Map(entitiesToCommit.map((e) => [e.id, e]));
+    const deletedSet = new Set(idsToDelete);
+    await patchGlobalSnapshot((entries) => {
+      const next: CompendiumEntity[] = [];
+      const seen = new Set<string>();
+      for (const existing of entries) {
+        if (deletedSet.has(existing.id)) continue;
+        const replacement = upsertedMap.get(existing.id);
+        if (replacement) {
+          next.push(replacement);
+          seen.add(existing.id);
+        } else {
+          next.push(existing);
+        }
+      }
+      for (const [id, entity] of upsertedMap) {
+        if (!seen.has(id)) {
+          next.push(entity);
+        }
+      }
+      return next;
+    });
+  }
+
+  return {
+    scope,
+    createdCount: createdRaceIds.size,
+    updatedCount: updatedRaceIds.size,
+    createdAbilitiesCount: createdAbilityIds.size,
+    updatedAbilitiesCount: updatedAbilityIds.size,
+    removedAbilitiesCount: obsoleteAbilityIdsToDelete.size,
     totalProcessed: items.length,
   };
 }

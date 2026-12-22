@@ -46,11 +46,19 @@ const targetArg = args.find(
 
 if (
   !importType ||
-  !["monstros", "feiticos", "classes", "itens", "tabelas", "compendium"].includes(importType) ||
+  ![
+    "monstros",
+    "feiticos",
+    "classes",
+    "racas",
+    "itens",
+    "tabelas",
+    "compendium",
+  ].includes(importType) ||
   !targetArg
 ) {
   console.error(
-    "Uso: node --experimental-strip-types validate-json.mjs --type <monstros|feiticos|classes|itens|tabelas|compendium> <arquivo-ou-pasta>",
+    "Uso: node --experimental-strip-types validate-json.mjs --type <monstros|feiticos|classes|racas|itens|tabelas|compendium> <arquivo-ou-pasta>",
   );
   process.exit(1);
 }
@@ -252,6 +260,60 @@ if (importType === "monstros") {
     if (overBatch) {
       console.error(
         `  ! Excede limite de ${MAX_CLASSES_PER_API_BATCH} classes por lote da API.`,
+      );
+    }
+    if (result.warnings.length > 0) {
+      for (const w of result.warnings) console.warn(`  ! ${w}`);
+    }
+    if (suspicious.size > 0) {
+      console.warn(
+        `  ~ Revisar hifens: ${Array.from(suspicious).slice(0, 15).join(", ")}`,
+      );
+    }
+  }
+} else if (importType === "racas") {
+  const { parseRaceImportJson, MAX_RACES_PER_API_BATCH } = await import(
+    pathToFileURL(
+      path.resolve(REPO_ROOT, "src/modules/compendium-v2/domain/race-import.ts"),
+    ).href
+  );
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, "utf8");
+    const result = parseRaceImportJson(content);
+    const rel = path.relative(REPO_ROOT, file);
+
+    if (!result.ok) {
+      hasFailure = true;
+      console.error(`FAIL ${rel}: ${result.errors.length} erro(s)`);
+      for (const err of result.errors.slice(0, 10)) {
+        console.error(`  - ${err.message}`);
+      }
+      continue;
+    }
+
+    const suspicious = new Set();
+    let totalAbilities = 0;
+    for (const r of result.races) {
+      for (const h of findSuspiciousHyphens(r.shortDescription)) suspicious.add(h);
+      for (const h of findSuspiciousHyphens(r.completeDescription)) suspicious.add(h);
+      totalAbilities += r.abilities.length;
+      for (const ab of r.abilities) {
+        for (const h of findSuspiciousHyphens(ab.shortDescription)) suspicious.add(h);
+        for (const h of findSuspiciousHyphens(ab.completeDescription)) suspicious.add(h);
+      }
+    }
+
+    const overBatch = result.races.length > MAX_RACES_PER_API_BATCH;
+    if (overBatch) hasFailure = true;
+
+    grandTotal += result.races.length;
+    console.log(
+      `${overBatch ? "WARN" : "OK"} ${rel}: ${result.races.length} raças (${totalAbilities} habilidades) | avisos: ${result.warnings.length} | hifens suspeitos: ${suspicious.size}`,
+    );
+    if (overBatch) {
+      console.error(
+        `  ! Excede limite de ${MAX_RACES_PER_API_BATCH} raças por lote da API.`,
       );
     }
     if (result.warnings.length > 0) {

@@ -256,9 +256,11 @@ export function CompendiumListContent() {
             ? "feitiços"
             : category === "classes"
               ? "classes"
-              : category === "itens"
-                ? "itens"
-                : "monstros"
+              : category === "raças"
+                ? "raças"
+                : category === "itens"
+                  ? "itens"
+                  : "monstros"
         }
       />
 
