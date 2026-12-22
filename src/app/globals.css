@@ -162,6 +162,34 @@
   .animate-accordion-up {
     animation: accordion-up 0.2s ease-out;
   }
+
+  @keyframes ember-float {
+    0% {
+      transform: translate3d(0, 0, 0) scale(0.7);
+      opacity: 0;
+    }
+    20% {
+      opacity: 0.85;
+    }
+    80% {
+      opacity: 0.45;
+    }
+    100% {
+      transform: translate3d(14px, -110px, 0) scale(1.15);
+      opacity: 0;
+    }
+  }
+
+  .animate-ember {
+    animation: ember-float var(--ember-duration, 6s) ease-in-out var(--ember-delay, 0s) infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-ember {
+      animation: none;
+      opacity: 0;
+    }
+  }
 }
 
 .page-header-bar {

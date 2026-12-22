@@ -24,6 +24,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import {
+  HeroParallaxBackdrop,
+  ScrollOrnamentDivider,
+  ScrollProgressBar,
+  ScrollReveal,
+} from "@/modules/home/ui/landing-motion";
 
 interface FeatureItem {
   title: string;
@@ -213,42 +219,52 @@ const INTEGRATIONS = [
   },
 ];
 
-function FeatureGridCard({ item }: { item: FeatureItem }) {
+function FeatureGridCard({
+  item,
+  delayMs = 0,
+}: {
+  item: FeatureItem;
+  delayMs?: number;
+}) {
   return (
-    <Link href={item.href} className="group block h-full">
-      <Card className="h-full transition-all duration-200 hover:border-amber-500/50 hover:shadow-md bg-card/90">
-        <CardHeader className="pb-2">
-          <div className="flex items-start gap-3">
-            <div className="h-11 w-11 shrink-0 rounded-lg border border-amber-500/25 bg-amber-500/10 p-1 overflow-hidden">
-              <Image
-                src={item.iconSrc}
-                alt={item.title}
-                width={44}
-                height={44}
-                className="h-full w-full rounded object-cover"
-              />
-            </div>
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-base leading-snug group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                  {item.title}
-                </CardTitle>
-                <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100 group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+    <ScrollReveal delayMs={delayMs} variant="scale" className="h-full">
+      <Link href={item.href} className="group block h-full">
+        <Card className="h-full transition-all duration-300 hover:-translate-y-1 hover:border-amber-500/55 hover:shadow-lg hover:shadow-amber-500/5 bg-card/90">
+          <CardHeader className="pb-2">
+            <div className="flex items-start gap-3">
+              <div className="h-11 w-11 shrink-0 rounded-lg border border-amber-500/25 bg-amber-500/10 p-1 overflow-hidden transition-transform duration-300 group-hover:scale-105 group-hover:border-amber-500/50">
+                <Image
+                  src={item.iconSrc}
+                  alt={item.title}
+                  width={44}
+                  height={44}
+                  className="h-full w-full rounded object-cover transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3"
+                />
               </div>
-              <CardDescription className="text-xs leading-relaxed">
-                {item.description}
-              </CardDescription>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-base leading-snug group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                    {item.title}
+                  </CardTitle>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-60 transition-transform duration-200 group-hover:translate-x-1 group-hover:opacity-100 group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+                </div>
+                <CardDescription className="text-xs leading-relaxed">
+                  {item.description}
+                </CardDescription>
+              </div>
             </div>
-          </div>
-        </CardHeader>
-      </Card>
-    </Link>
+          </CardHeader>
+        </Card>
+      </Link>
+    </ScrollReveal>
   );
 }
 
 export default function HomePage() {
   return (
     <div className="mx-auto max-w-6xl space-y-12 py-4 sm:py-6 pb-16">
+      <ScrollProgressBar />
+
       {/* Barra superior leve com trigger da sidebar */}
       <div className="flex items-center gap-2">
         <SidebarTrigger variant="outline" size="lg" className="p-4" />
@@ -259,21 +275,17 @@ export default function HomePage() {
 
       {/* Hero */}
       <section className="relative overflow-hidden rounded-2xl border border-amber-500/35 bg-stone-950 p-6 sm:p-10 shadow-lg">
-        <Image
+        <HeroParallaxBackdrop
           src="/hero.webp"
           alt="Ilustração de fantasia medieval de Castles & Crusades"
-          fill
-          priority
-          sizes="(max-width: 1280px) 100vw, 1152px"
-          className="object-cover object-center"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-stone-950/90 via-stone-950/75 to-stone-950/50"
+          className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-r from-stone-950/90 via-stone-950/75 to-stone-950/50"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-stone-950/80 via-transparent to-stone-950/35"
+          className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-stone-950/80 via-transparent to-stone-950/35"
         />
 
         <div className="relative z-10 grid gap-8 lg:grid-cols-[1.25fr_0.75fr] lg:items-center">
@@ -431,7 +443,7 @@ export default function HomePage() {
 
       {/* Pilares em Destaque */}
       <section className="space-y-4">
-        <div className="space-y-1">
+        <ScrollReveal className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
             Destaques principais
           </h2>
@@ -439,85 +451,100 @@ export default function HomePage() {
             Ferramentas integradas entre si para acelerar a preparação e manter
             o foco na aventura.
           </p>
-        </div>
+        </ScrollReveal>
 
         <div className="grid gap-4 md:grid-cols-3">
-          {FEATURED_PILLARS.map((pillar) => (
-            <Link key={pillar.href} href={pillar.href} className="group block">
-              <Card className="h-full flex flex-col justify-between transition-all duration-200 hover:border-amber-500/50 hover:shadow-md">
-                <CardHeader className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="h-12 w-12 rounded-xl border border-amber-500/30 bg-amber-500/10 p-1 overflow-hidden">
-                      <Image
-                        src={pillar.iconSrc}
-                        alt={pillar.title}
-                        width={48}
-                        height={48}
-                        className="h-full w-full rounded-lg object-cover"
-                      />
+          {FEATURED_PILLARS.map((pillar, index) => (
+            <ScrollReveal
+              key={pillar.href}
+              delayMs={index * 90}
+              variant="scale"
+              className="h-full"
+            >
+              <Link href={pillar.href} className="group block h-full">
+                <Card className="h-full flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:border-amber-500/55 hover:shadow-lg hover:shadow-amber-500/5">
+                  <CardHeader className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="h-12 w-12 rounded-xl border border-amber-500/30 bg-amber-500/10 p-1 overflow-hidden transition-transform duration-300 group-hover:scale-105">
+                        <Image
+                          src={pillar.iconSrc}
+                          alt={pillar.title}
+                          width={48}
+                          height={48}
+                          className="h-full w-full rounded-lg object-cover transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3"
+                        />
+                      </div>
+                      {pillar.badge && (
+                        <Badge
+                          variant="secondary"
+                          className="text-[11px] font-medium"
+                        >
+                          {pillar.badge}
+                        </Badge>
+                      )}
                     </div>
-                    {pillar.badge && (
-                      <Badge
-                        variant="secondary"
-                        className="text-[11px] font-medium"
-                      >
-                        {pillar.badge}
-                      </Badge>
-                    )}
-                  </div>
 
-                  <div className="space-y-1.5">
-                    <CardTitle className="text-lg group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors flex items-center justify-between gap-2">
-                      <span>{pillar.title}</span>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-amber-600 dark:group-hover:text-amber-400" />
-                    </CardTitle>
-                    <CardDescription className="text-xs sm:text-sm leading-relaxed">
-                      {pillar.description}
-                    </CardDescription>
-                  </div>
-                </CardHeader>
+                    <div className="space-y-1.5">
+                      <CardTitle className="text-lg group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors flex items-center justify-between gap-2">
+                        <span>{pillar.title}</span>
+                        <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-1 group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+                      </CardTitle>
+                      <CardDescription className="text-xs sm:text-sm leading-relaxed">
+                        {pillar.description}
+                      </CardDescription>
+                    </div>
+                  </CardHeader>
 
-                <CardContent className="pt-0">
-                  <ul className="space-y-1.5 border-t pt-3 text-xs text-muted-foreground">
-                    {pillar.highlights.map((bullet) => (
-                      <li key={bullet} className="flex items-start gap-2">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                        <span>{bullet}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
-            </Link>
+                  <CardContent className="pt-0">
+                    <ul className="space-y-1.5 border-t pt-3 text-xs text-muted-foreground">
+                      {pillar.highlights.map((bullet) => (
+                        <li key={bullet} className="flex items-start gap-2">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+              </Link>
+            </ScrollReveal>
           ))}
         </div>
       </section>
 
+      <ScrollOrnamentDivider />
+
       {/* Para Jogadores */}
       <section className="space-y-4">
-        <div className="flex items-center gap-2.5">
+        <ScrollReveal className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
             <Swords className="h-4 w-4" />
           </div>
           <div>
             <h2 className="text-xl font-bold tracking-tight">Para Jogadores</h2>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              Da criação do personagem ao controle de carga, compras e combate
-              na mesa.
+              Da criação do personagem ao controle de carga, compras, oficina e
+              contratados.
             </p>
           </div>
-        </div>
+        </ScrollReveal>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {PLAYER_FEATURES.map((item) => (
-            <FeatureGridCard key={item.title} item={item} />
+          {PLAYER_FEATURES.map((item, index) => (
+            <FeatureGridCard
+              key={item.title}
+              item={item}
+              delayMs={(index % 3) * 75}
+            />
           ))}
         </div>
       </section>
 
+      <ScrollOrnamentDivider />
+
       {/* Para o Guardião do Castelo */}
       <section className="space-y-4">
-        <div className="flex items-center gap-2.5">
+        <ScrollReveal className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
             <Shield className="h-4 w-4" />
           </div>
@@ -530,18 +557,24 @@ export default function HomePage() {
               recompensas sem perder o ritmo.
             </p>
           </div>
-        </div>
+        </ScrollReveal>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {KEEPER_FEATURES.map((item) => (
-            <FeatureGridCard key={item.title} item={item} />
+          {KEEPER_FEATURES.map((item, index) => (
+            <FeatureGridCard
+              key={item.title}
+              item={item}
+              delayMs={(index % 3) * 75}
+            />
           ))}
         </div>
       </section>
 
+      <ScrollOrnamentDivider />
+
       {/* Diferenciais & Integrações */}
       <section className="space-y-4">
-        <div className="flex items-center gap-2.5">
+        <ScrollReveal className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
             <Compass className="h-4 w-4" />
           </div>
@@ -554,51 +587,60 @@ export default function HomePage() {
               presencialmente.
             </p>
           </div>
-        </div>
+        </ScrollReveal>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {INTEGRATIONS.map((item) => {
+          {INTEGRATIONS.map((item, index) => {
             const Icon = item.icon;
             return (
-              <Card key={item.title} className="bg-muted/30">
-                <CardHeader className="space-y-2 pb-4">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border bg-background text-amber-600 dark:text-amber-400">
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <CardTitle className="text-sm">{item.title}</CardTitle>
-                  <CardDescription className="text-xs leading-relaxed">
-                    {item.description}
-                  </CardDescription>
-                </CardHeader>
-              </Card>
+              <ScrollReveal
+                key={item.title}
+                delayMs={index * 70}
+                variant="scale"
+                className="h-full"
+              >
+                <Card className="h-full bg-muted/30 transition-all duration-300 hover:-translate-y-1 hover:border-amber-500/40 hover:shadow-md">
+                  <CardHeader className="space-y-2 pb-4">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg border bg-background text-amber-600 dark:text-amber-400">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <CardTitle className="text-sm">{item.title}</CardTitle>
+                    <CardDescription className="text-xs leading-relaxed">
+                      {item.description}
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+              </ScrollReveal>
             );
           })}
         </div>
       </section>
 
       {/* CTA Final + Rodapé */}
-      <section className="rounded-2xl border bg-muted/40 p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-lg sm:text-xl font-bold tracking-tight">
-            Pronto para a próxima aventura?
-          </h2>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            Comece gerando um novo aventureiro ou configure suas preferências e
-            backups em Configurações.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button asChild className="gap-1.5 cursor-pointer">
-            <Link href="/construtor-aventureiro">
-              <UserPlus className="h-4 w-4" />
-              Gerar Personagem
-            </Link>
-          </Button>
-          <Button asChild variant="outline" className="cursor-pointer">
-            <Link href="/configuracoes">Configurações</Link>
-          </Button>
-        </div>
-      </section>
+      <ScrollReveal variant="scale">
+        <section className="rounded-2xl border bg-muted/40 p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight">
+              Pronto para a próxima aventura?
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Comece gerando um novo aventureiro ou configure suas preferências
+              e backups em Configurações.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button asChild className="gap-1.5 cursor-pointer">
+              <Link href="/construtor-aventureiro">
+                <UserPlus className="h-4 w-4" />
+                Gerar Personagem
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="cursor-pointer">
+              <Link href="/configuracoes">Configurações</Link>
+            </Button>
+          </div>
+        </section>
+      </ScrollReveal>
 
       <footer className="border-t pt-6 text-center text-xs text-muted-foreground space-y-1">
         <p className="font-medium text-foreground/80">
