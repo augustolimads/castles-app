@@ -18,6 +18,250 @@ const CONSUMABLE_ITEM_TYPES = new Set([
   "consumivel",
   "consumível",
 ]);
+const NON_CONSUMABLE_ITEM_TYPES = new Set([
+  "arma",
+  "distancia",
+  "distância",
+  "armadura",
+  "escudo",
+  "elmo",
+  "alojamento",
+  "estabulo",
+  "estábulo",
+  "transporte",
+  "roupas",
+  "montaria",
+]);
+
+function generateInventoryItemId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/**
+ * Extrai a quantidade de usos isolada entre parênteses no nome do item
+ * (ex: "Flechas (12)", "Pregos, ferro (50)", "Vela (5)", "Caixa de fogo (10)"),
+ * ignorando armas, armaduras, escudos, elmos e outros tipos não-consumíveis.
+ */
+export function detectConsumableUsesFromItem(
+  item: Pick<IItem, "name" | "itemType" | "customDamage" | "customArmorClass">,
+): number | null {
+  const normalizedType = item.itemType?.trim().toLowerCase() ?? "";
+  if (NON_CONSUMABLE_ITEM_TYPES.has(normalizedType)) {
+    return null;
+  }
+
+  const isExplicitConsumableType = CONSUMABLE_ITEM_TYPES.has(normalizedType);
+  if (!isExplicitConsumableType) {
+    const hasArmorClass =
+      item.customArmorClass !== undefined &&
+      item.customArmorClass !== null &&
+      Number(item.customArmorClass) > 0;
+    if (hasArmorClass || Boolean(item.customDamage?.trim())) {
+      return null;
+    }
+  }
+
+  const match = (item.name || "").match(/\(\s*(\d+)\s*\)/);
+  if (!match) return null;
+
+  const parsed = Number.parseInt(match[1], 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
+export function applyAutoConsumableUses(item: IItem): {
+  item: IItem;
+  changed: boolean;
+} {
+  if (hasTrackedUses(item)) {
+    return { item, changed: false };
+  }
+
+  const detectedUses = detectConsumableUsesFromItem(item);
+  if (detectedUses === null) {
+    return { item, changed: false };
+  }
+
+  const shouldSetConsumableSlot =
+    !item.equipSlot || item.equipSlot === "equipment";
+
+  return {
+    item: {
+      ...item,
+      usesMax: detectedUses,
+      usesCurrent: detectedUses,
+      ...(shouldSetConsumableSlot ? { equipSlot: "consumable" as const } : {}),
+    },
+    changed: true,
+  };
+}
+
+export function canStackBagItems(a: IItem, b: IItem): boolean {
+  return (
+    !a.equipped &&
+    !b.equipped &&
+    (a.name || "").trim().toLowerCase() ===
+      (b.name || "").trim().toLowerCase() &&
+    Number(a.ev || 0) === Number(b.ev || 0) &&
+    (a.description || "").trim() === (b.description || "").trim() &&
+    (a.attackBonus ?? null) === (b.attackBonus ?? null) &&
+    (a.customDamage || "").trim() === (b.customDamage || "").trim() &&
+    (a.customArmorClass ?? null) === (b.customArmorClass ?? null) &&
+    (a.classification ?? null) === (b.classification ?? null) &&
+    (a.capacity ?? null) === (b.capacity ?? null) &&
+    (a.usesCurrent ?? null) === (b.usesCurrent ?? null) &&
+    (a.usesMax ?? null) === (b.usesMax ?? null) &&
+    (a.icon || "").trim() === (b.icon || "").trim()
+  );
+}
+
+/**
+ * Equipa 1 unidade de um item da mochila:
+ * - Se qtd === 1, move o próprio item para Equipados (desaparece de Itens).
+ * - Se qtd > 1, reduz qtd na mochila em 1 e cria um item equipado (qtd = 1).
+ * - Se o item já estiver equipado e `targetSlot` for informado, apenas move de subseção.
+ */
+export function equipInventoryItem(
+  items: IItem[],
+  itemId: string,
+  options?: {
+    targetSlot?: CombatEquipSlot;
+    overrides?: Partial<IItem>;
+  },
+): { items: IItem[]; equippedItem: IItem | null; split: boolean } {
+  const index = items.findIndex((entry) => entry.id === itemId);
+  if (index < 0) {
+    return { items, equippedItem: null, split: false };
+  }
+
+  const base = items[index];
+  const merged: IItem = options?.overrides
+    ? { ...base, ...options.overrides, id: base.id }
+    : base;
+  const resolvedSlot = options?.targetSlot ?? inferEquipSlot(merged);
+
+  if (base.equipped) {
+    const updatedEquipped: IItem = {
+      ...merged,
+      equipped: true,
+      equipSlot: resolvedSlot,
+      qtd: Math.max(1, Number(merged.qtd || 1)),
+    };
+    const nextItems = items.map((entry, idx) =>
+      idx === index ? updatedEquipped : entry,
+    );
+    return { items: nextItems, equippedItem: updatedEquipped, split: false };
+  }
+
+  const currentQtd = Math.max(1, Math.floor(Number(merged.qtd || 1)));
+  if (currentQtd > 1) {
+    const remainingBagItem: IItem = {
+      ...merged,
+      qtd: currentQtd - 1,
+      equipped: false,
+    };
+    const newEquippedItem: IItem = {
+      ...merged,
+      id: generateInventoryItemId(),
+      qtd: 1,
+      equipped: true,
+      equipSlot: resolvedSlot,
+    };
+    const nextItems = items.map((entry, idx) =>
+      idx === index ? remainingBagItem : entry,
+    );
+    nextItems.push(newEquippedItem);
+    return { items: nextItems, equippedItem: newEquippedItem, split: true };
+  }
+
+  const equippedSingle: IItem = {
+    ...merged,
+    qtd: 1,
+    equipped: true,
+    equipSlot: resolvedSlot,
+  };
+  const nextItems = items.map((entry, idx) =>
+    idx === index ? equippedSingle : entry,
+  );
+  return { items: nextItems, equippedItem: equippedSingle, split: false };
+}
+
+/**
+ * Desequipa um item e devolve para Itens (mochila).
+ * Se já existir um item compatível na mochila, empilha somando a quantidade.
+ */
+export function unequipInventoryItem(
+  items: IItem[],
+  itemId: string,
+  overrides?: Partial<IItem>,
+): { items: IItem[]; targetItem: IItem | null; stacked: boolean } {
+  const index = items.findIndex((entry) => entry.id === itemId);
+  if (index < 0) {
+    return { items, targetItem: null, stacked: false };
+  }
+
+  const base = items[index];
+  const candidate: IItem = {
+    ...base,
+    ...(overrides ?? {}),
+    id: base.id,
+    equipped: false,
+    qtd: Math.max(1, Math.floor(Number((overrides?.qtd ?? base.qtd) || 1))),
+  };
+
+  const stackIndex = items.findIndex(
+    (entry, idx) => idx !== index && canStackBagItems(entry, candidate),
+  );
+
+  if (stackIndex >= 0) {
+    const target = items[stackIndex];
+    const stackedItem: IItem = {
+      ...target,
+      qtd: Math.max(1, Math.floor(Number(target.qtd || 1))) + candidate.qtd,
+    };
+    const nextItems = items
+      .map((entry, idx) => (idx === stackIndex ? stackedItem : entry))
+      .filter((_, idx) => idx !== index);
+    return { items: nextItems, targetItem: stackedItem, stacked: true };
+  }
+
+  const nextItems = items.map((entry, idx) =>
+    idx === index ? candidate : entry,
+  );
+  return { items: nextItems, targetItem: candidate, stacked: false };
+}
+
+/**
+ * Adiciona um item na mochila empilhando caso já exista outro compatível não equipado.
+ */
+export function addOrStackBagItem(items: IItem[], newItem: IItem): IItem[] {
+  const candidate: IItem = {
+    ...newItem,
+    equipped: false,
+    qtd: Math.max(1, Math.floor(Number(newItem.qtd || 1))),
+  };
+  const stackIndex = items.findIndex((entry) =>
+    canStackBagItems(entry, candidate),
+  );
+  if (stackIndex >= 0) {
+    return items.map((entry, idx) =>
+      idx === stackIndex
+        ? {
+            ...entry,
+            qtd:
+              Math.max(1, Math.floor(Number(entry.qtd || 1))) + candidate.qtd,
+          }
+        : entry,
+    );
+  }
+  return [...items, candidate];
+}
 
 export function hasTrackedUses(item: Pick<IItem, "usesMax">): boolean {
   return (
@@ -173,19 +417,26 @@ export function normalizeInventoryForSheet(
     };
   }
 
+  let consumablesBackfilled = false;
+  const backfilledItems = safeItems.map((entry) => {
+    const res = applyAutoConsumableUses(entry);
+    if (res.changed) consumablesBackfilled = true;
+    return res.item;
+  });
+
   if (safeWeapons.length === 0 && safeEquipments.length === 0) {
     return {
       inventory: {
         weapons: [],
         equipments: [],
-        items: safeItems,
+        items: backfilledItems,
       },
-      migrated: false,
+      migrated: consumablesBackfilled,
     };
   }
 
-  const existingIds = new Set(safeItems.map((item) => item.id));
-  const migratedItems: IItem[] = [...safeItems];
+  const existingIds = new Set(backfilledItems.map((item) => item.id));
+  const migratedItems: IItem[] = [...backfilledItems];
 
   for (const eq of safeEquipments) {
     const converted = legacyEquipmentToItem(eq);
@@ -378,11 +629,32 @@ export function buildItemFromCatalogData(item: {
       : extractDamageFromEffect(item.effect);
   const normalizedQuality = normalizeItemClassification(item.classification);
 
+  const detectedUses =
+    item.usesMax !== undefined && item.usesMax !== null
+      ? null
+      : detectConsumableUsesFromItem({
+          name: item.name,
+          itemType: item.type || "equipamento",
+          customDamage: parsedDmg || undefined,
+          customArmorClass: parsedAc > 0 ? parsedAc : undefined,
+        });
+
+  const resolvedUsesMax =
+    item.usesMax !== undefined && item.usesMax !== null
+      ? Math.max(0, Math.floor(Number(item.usesMax)))
+      : detectedUses !== null
+        ? detectedUses
+        : undefined;
+
+  const resolvedUsesCurrent =
+    resolvedUsesMax !== undefined
+      ? item.usesCurrent !== undefined && item.usesCurrent !== null
+        ? Math.max(0, Math.floor(Number(item.usesCurrent)))
+        : resolvedUsesMax
+      : undefined;
+
   const built: IItem = {
-    id:
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    id: generateInventoryItemId(),
     name: item.name,
     qtd: Math.max(1, Number(item.quantity ?? 1)),
     description: item.effect || item.obs || "",
@@ -397,13 +669,10 @@ export function buildItemFromCatalogData(item: {
     ...(item.capacity !== undefined && item.capacity !== null
       ? { capacity: Number(item.capacity) }
       : {}),
-    ...(item.usesMax !== undefined && item.usesMax !== null
+    ...(resolvedUsesMax !== undefined
       ? {
-          usesMax: Math.max(0, Math.floor(Number(item.usesMax))),
-          usesCurrent:
-            item.usesCurrent !== undefined && item.usesCurrent !== null
-              ? Math.max(0, Math.floor(Number(item.usesCurrent)))
-              : Math.max(0, Math.floor(Number(item.usesMax))),
+          usesMax: resolvedUsesMax,
+          usesCurrent: resolvedUsesCurrent,
         }
       : {}),
     equipped: false,
@@ -411,7 +680,8 @@ export function buildItemFromCatalogData(item: {
 
   built.equipSlot = inferEquipSlot({
     ...built,
-    equipSlot: item.equipSlot,
+    equipSlot:
+      item.equipSlot ?? (detectedUses !== null ? "consumable" : undefined),
   });
 
   return built;

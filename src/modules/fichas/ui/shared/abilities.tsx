@@ -348,27 +348,29 @@ function Abilities() {
 
       <div className="flex flex-col gap-1.5 pb-6 pt-1 min-w-0 w-full">
         {character.abilities.length > 0 && (
-          <div className="flex items-center gap-2 text-left pl-16 pr-3 text-xs text-muted-foreground">
+          <div className="flex md:hidden items-center gap-2 text-left pl-16 pr-3 text-xs text-muted-foreground">
             <span className="flex-1">Habilidade</span>
             <span>Origem</span>
           </div>
         )}
 
-        {character.abilities.map((ability) => (
-          <AbilityItem
-            key={ability.id}
-            data={ability}
-            iconSrc={resolveAbilityIcon(ability, catalogAbilities)}
-            isDeleteMode={isDeleteMode}
-            onSelect={(entry) => setDetailTarget({ entry })}
-            onDelete={deleteAbility}
-            onDragStart={handleAbilityDragStart}
-            onDrop={handleAbilityDrop}
-            onDragEnd={handleAbilityDragEnd}
-          />
-        ))}
-
-        {character.abilities.length === 0 && (
+        {character.abilities.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 min-[1200px]:grid-cols-3 min-[1600px]:grid-cols-4 gap-1.5 min-w-0 w-full">
+            {character.abilities.map((ability) => (
+              <AbilityItem
+                key={ability.id}
+                data={ability}
+                iconSrc={resolveAbilityIcon(ability, catalogAbilities)}
+                isDeleteMode={isDeleteMode}
+                onSelect={(entry) => setDetailTarget({ entry })}
+                onDelete={deleteAbility}
+                onDragStart={handleAbilityDragStart}
+                onDrop={handleAbilityDrop}
+                onDragEnd={handleAbilityDragEnd}
+              />
+            ))}
+          </div>
+        ) : (
           <p className="text-xs text-muted-foreground text-center py-6">
             Nenhuma habilidade cadastrada.
           </p>

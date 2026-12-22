@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  addOrStackBagItem,
   buildItemFromCatalogData,
   calculateInventoryEncumbranceTotal,
   normalizeInventoryForSheet,
@@ -66,10 +67,10 @@ function purchaseForCharacter(
     data.inventory,
     isMonster,
   );
-  const nextItems = [...baseInventory.items];
+  let nextItems = [...baseInventory.items];
 
   for (const item of items) {
-    nextItems.push(asInventoryItem(item));
+    nextItems = addOrStackBagItem(nextItems, asInventoryItem(item));
   }
 
   const nextInventory = {

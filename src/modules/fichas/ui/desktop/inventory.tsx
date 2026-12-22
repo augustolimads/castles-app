@@ -28,20 +28,23 @@ import { useItems } from "@/modules/itens/use-items";
 import { handleInputChange } from "../../appChanges";
 import { updateEncumbraceRating } from "../../attributeLogic";
 import {
+  addOrStackBagItem,
   buildItemFromCatalogData,
   calculateEncumbranceBreakdown,
   calculateInventoryEncumbranceTotal,
   calculateTreasureTotalInGold,
   decrementItemUses,
+  equipInventoryItem,
   formatGoldSummary,
   getItemUsesState,
   inferEquipSlot,
+  unequipInventoryItem,
 } from "../../inventory-utils";
 import { resolveSheetEntryIcon } from "../../item-icon";
 import { saveCharacter, useCharacterStore } from "../../stores/character";
 import { useInventoryStore } from "../../stores/inventory";
 import { buildD20Formula, setRollDice } from "../../stores/rollDice";
-import type { IItem } from "../../types";
+import type { CombatEquipSlot, IItem } from "../../types";
 import {
   ItemQualityBadge,
   ItemQualityThumbnail,
@@ -54,7 +57,7 @@ import {
   SheetEntryDetailModal,
 } from "./sheet-entry-detail-modal";
 
-type ItemFilterMode = "all" | "equipped" | "bag";
+type DropZoneId = CombatEquipSlot | "equipped-auto" | "bag";
 
 function formatBth(raw: string | number | undefined): string {
   if (raw === undefined || raw === null) return "-";
@@ -70,6 +73,12 @@ function formatAc(raw: number | undefined): string {
   if (raw === undefined || raw === null) return "-";
   if (raw > 0) return `+${raw}`;
   return String(raw);
+}
+
+function slotSectionLabel(slot: CombatEquipSlot): string {
+  if (slot === "weapon") return "Armas";
+  if (slot === "consumable") return "Consumíveis";
+  return "Equipamentos";
 }
 
 function EquippedUsesControl({
@@ -138,11 +147,11 @@ function Inventory() {
   const [isTreasureOpen, setIsTreasureOpen] = useState(false);
   const [isItemSearchOpen, setIsItemSearchOpen] = useState(false);
   const [bagSearch, setBagSearch] = useState("");
-  const [bagFilter, setBagFilter] = useState<ItemFilterMode>("all");
   const [detailTarget, setDetailTarget] = useState<SheetDetailTarget | null>(
     null,
   );
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
+  const [activeDropZone, setActiveDropZone] = useState<DropZoneId | null>(null);
 
   const equippedWeapons = useMemo(
     () =>
@@ -168,18 +177,28 @@ function Inventory() {
     [inventory.items],
   );
 
-  const filteredItems = useMemo(() => {
+  const bagItems = useMemo(
+    () => inventory.items.filter((entry) => !entry.equipped),
+    [inventory.items],
+  );
+
+  const filteredBagItems = useMemo(() => {
     const term = bagSearch.trim().toLowerCase();
-    return inventory.items.filter((entry) => {
-      if (bagFilter === "equipped" && !entry.equipped) return false;
-      if (bagFilter === "bag" && entry.equipped) return false;
-      if (!term) return true;
-      return (
+    if (!term) return bagItems;
+    return bagItems.filter(
+      (entry) =>
         (entry.name || "").toLowerCase().includes(term) ||
-        (entry.description || "").toLowerCase().includes(term)
-      );
-    });
-  }, [inventory.items, bagSearch, bagFilter]);
+        (entry.description || "").toLowerCase().includes(term),
+    );
+  }, [bagItems, bagSearch]);
+
+  const draggedItem = useMemo(
+    () =>
+      draggedItemId
+        ? (inventory.items.find((entry) => entry.id === draggedItemId) ?? null)
+        : null,
+    [draggedItemId, inventory.items],
+  );
 
   const totalGold = useMemo(
     () => calculateTreasureTotalInGold(character.treasure),
@@ -241,9 +260,10 @@ function Inventory() {
       quantity: 1,
       classification: item.classification,
     });
+    const current = useInventoryStore.getState().items;
     updateInventory({
       ...inventory,
-      items: [...inventory.items, created],
+      items: addOrStackBagItem(current, created),
     });
     updateEncumbraceRating();
     saveCharacter();
@@ -269,11 +289,31 @@ function Inventory() {
   function handleSaveItem(updated: IItem, isNew?: boolean) {
     handleInputChange();
     const current = useInventoryStore.getState().items;
-    updateInventory({
-      items: isNew
-        ? [...current, updated]
-        : current.map((entry) => (entry.id === updated.id ? updated : entry)),
-    });
+    if (isNew) {
+      updateInventory({
+        items: updated.equipped
+          ? [...current, { ...updated, qtd: 1 }]
+          : addOrStackBagItem(current, updated),
+      });
+    } else {
+      const prev = current.find((entry) => entry.id === updated.id);
+      if (prev && !prev.equipped && updated.equipped) {
+        const res = equipInventoryItem(current, updated.id, {
+          targetSlot: inferEquipSlot(updated),
+          overrides: updated,
+        });
+        updateInventory({ items: res.items });
+      } else if (prev?.equipped && !updated.equipped) {
+        const res = unequipInventoryItem(current, updated.id, updated);
+        updateInventory({ items: res.items });
+      } else {
+        updateInventory({
+          items: current.map((entry) =>
+            entry.id === updated.id ? updated : entry,
+          ),
+        });
+      }
+    }
     updateEncumbraceRating();
     saveCharacter();
   }
@@ -281,25 +321,76 @@ function Inventory() {
   function handleToggleEquip(updated: IItem) {
     handleInputChange();
     const current = useInventoryStore.getState().items;
-    updateInventory({
-      items: current.map((entry) =>
-        entry.id === updated.id ? updated : entry,
-      ),
+
+    if (updated.equipped) {
+      const targetSlot = inferEquipSlot(updated);
+      const res = equipInventoryItem(current, updated.id, {
+        targetSlot,
+        overrides: updated,
+      });
+      updateInventory({ items: res.items });
+      updateEncumbraceRating();
+      saveCharacter();
+      setDetailTarget(null);
+      toast.success(
+        `"${updated.name || "Item"}" equipado em ${slotSectionLabel(targetSlot)}.`,
+      );
+      return;
+    }
+
+    const res = unequipInventoryItem(current, updated.id, updated);
+    updateInventory({ items: res.items });
+    updateEncumbraceRating();
+    saveCharacter();
+    setDetailTarget(null);
+    toast.success(
+      res.stacked
+        ? `"${updated.name || "Item"}" desequipado e empilhado em Itens.`
+        : `"${updated.name || "Item"}" movido para Itens.`,
+    );
+  }
+
+  function equipByDrag(itemId: string, targetSlot?: CombatEquipSlot) {
+    const current = useInventoryStore.getState().items;
+    const source = current.find((entry) => entry.id === itemId);
+    if (!source) return;
+
+    const resolvedSlot = targetSlot ?? inferEquipSlot(source);
+    if (source.equipped && inferEquipSlot(source) === resolvedSlot) {
+      return;
+    }
+
+    handleInputChange();
+    const res = equipInventoryItem(current, itemId, {
+      targetSlot: resolvedSlot,
     });
+    updateInventory({ items: res.items });
+    updateEncumbraceRating();
+    saveCharacter();
+    setIsEquippedOpen(true);
+
+    toast.success(
+      source.equipped
+        ? `"${source.name || "Item"}" movido para ${slotSectionLabel(resolvedSlot)}.`
+        : `"${source.name || "Item"}" equipado em ${slotSectionLabel(resolvedSlot)}.`,
+    );
+  }
+
+  function unequipByDrag(itemId: string) {
+    const current = useInventoryStore.getState().items;
+    const source = current.find((entry) => entry.id === itemId);
+    if (!source || !source.equipped) return;
+
+    handleInputChange();
+    const res = unequipInventoryItem(current, itemId);
+    updateInventory({ items: res.items });
     updateEncumbraceRating();
     saveCharacter();
 
-    const slot = inferEquipSlot(updated);
-    const sectionLabel =
-      slot === "weapon"
-        ? "Armas"
-        : slot === "consumable"
-          ? "Consumíveis"
-          : "Equipamentos";
     toast.success(
-      updated.equipped
-        ? `"${updated.name || "Item"}" equipado em ${sectionLabel}.`
-        : `"${updated.name || "Item"}" desequipado.`,
+      res.stacked
+        ? `"${source.name || "Item"}" desequipado e empilhado em Itens.`
+        : `"${source.name || "Item"}" movido para Itens.`,
     );
   }
 
@@ -347,46 +438,113 @@ function Inventory() {
     setDraggedItemId(id);
   }
 
-  function handleItemDrop(targetId: string) {
-    if (!draggedItemId || draggedItemId === targetId) {
+  function handleDropOnBagItem(targetId: string) {
+    if (!draggedItemId) return;
+    const current = useInventoryStore.getState().items;
+    const source = current.find((entry) => entry.id === draggedItemId);
+    if (!source) {
+      handleItemDragEnd();
       return;
     }
 
-    const nextItems = reorderById(inventory.items, draggedItemId, targetId);
-    if (nextItems === inventory.items) {
+    if (source.equipped) {
+      unequipByDrag(draggedItemId);
+      handleItemDragEnd();
       return;
     }
 
-    handleInputChange();
-    updateInventory({
-      ...inventory,
-      items: nextItems,
-    });
-    saveCharacter();
-    setDraggedItemId(null);
+    if (draggedItemId !== targetId && bagSearch.trim().length === 0) {
+      const nextItems = reorderById(current, draggedItemId, targetId);
+      if (nextItems !== current) {
+        handleInputChange();
+        updateInventory({ ...inventory, items: nextItems });
+        saveCharacter();
+      }
+    }
+    handleItemDragEnd();
+  }
+
+  function handleDropOnEquippedItem(
+    targetId: string,
+    sectionSlot: CombatEquipSlot,
+  ) {
+    if (!draggedItemId) return;
+    const current = useInventoryStore.getState().items;
+    const source = current.find((entry) => entry.id === draggedItemId);
+    if (!source) {
+      handleItemDragEnd();
+      return;
+    }
+
+    if (!source.equipped || inferEquipSlot(source) !== sectionSlot) {
+      equipByDrag(draggedItemId, sectionSlot);
+      handleItemDragEnd();
+      return;
+    }
+
+    if (draggedItemId !== targetId) {
+      const nextItems = reorderById(current, draggedItemId, targetId);
+      if (nextItems !== current) {
+        handleInputChange();
+        updateInventory({ ...inventory, items: nextItems });
+        saveCharacter();
+      }
+    }
+    handleItemDragEnd();
+  }
+
+  function handleDropOnZone(zone: DropZoneId) {
+    if (!draggedItemId) return;
+    if (zone === "bag") {
+      unequipByDrag(draggedItemId);
+    } else if (zone === "equipped-auto") {
+      equipByDrag(draggedItemId);
+    } else {
+      equipByDrag(draggedItemId, zone);
+    }
+    handleItemDragEnd();
   }
 
   function handleItemDragEnd() {
     setDraggedItemId(null);
+    setActiveDropZone(null);
   }
 
   const equippedCount =
     equippedWeapons.length +
     equippedEquipments.length +
     equippedConsumables.length;
-  const isFiltered = bagSearch.trim().length > 0 || bagFilter !== "all";
+
+  const isDraggingBagItem = Boolean(draggedItem && !draggedItem.equipped);
+  const isDraggingEquippedItem = Boolean(draggedItem?.equipped);
 
   return (
     <div
       id="Inventory"
       className="flex flex-col gap-3 h-full pb-2 lg:overflow-y-auto px-0.5 text-left"
     >
-      {/* Zona 1: Equipados (Armas + Equipamentos) */}
+      {/* Zona 1: Equipados (Armas + Equipamentos + Consumíveis) */}
       <section className="rounded-xl border border-amber-500/20 bg-muted/25 overflow-hidden shrink-0">
         <button
           type="button"
           onClick={() => setIsEquippedOpen((prev) => !prev)}
-          className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-accent/40 transition-colors cursor-pointer"
+          onDragOver={(event) => {
+            if (!isDraggingBagItem) return;
+            event.preventDefault();
+            setActiveDropZone("equipped-auto");
+          }}
+          onDragLeave={() => {
+            if (activeDropZone === "equipped-auto") setActiveDropZone(null);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            handleDropOnZone("equipped-auto");
+          }}
+          className={cn(
+            "w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-accent/40 transition-colors cursor-pointer",
+            activeDropZone === "equipped-auto" &&
+              "bg-primary/15 ring-2 ring-inset ring-primary/60",
+          )}
         >
           <div className="flex items-center gap-2 min-w-0">
             {isEquippedOpen ? (
@@ -401,6 +559,11 @@ function Inventory() {
             >
               {equippedCount}
             </Badge>
+            {isDraggingBagItem && (
+              <span className="text-[11px] text-primary font-medium hidden sm:inline">
+                Solte aqui para equipar
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 text-[11px] text-muted-foreground shrink-0">
             <span className="inline-flex items-center gap-1" title="Armas">
@@ -425,9 +588,31 @@ function Inventory() {
         </button>
 
         {isEquippedOpen && (
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 p-2.5 pt-0 border-t border-border/60">
-            {/* Subseção Armas */}
-            <div className="rounded-lg border bg-card/80 p-2 flex flex-col gap-1.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 p-2.5 pt-2 border-t border-border/60">
+            {/* Subseção Armas: >=768 container em 2 cols (1 col interna), >=1200 2 cols internas, >=1600 3 cols internas */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: Zona de drop para equipar armas */}
+            <div
+              onDragOver={(event) => {
+                if (!draggedItemId) return;
+                event.preventDefault();
+                setActiveDropZone("weapon");
+              }}
+              onDragLeave={() => {
+                if (activeDropZone === "weapon") setActiveDropZone(null);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                handleDropOnZone("weapon");
+              }}
+              className={cn(
+                "rounded-lg border bg-card/80 p-2 flex flex-col gap-1.5 transition-colors",
+                activeDropZone === "weapon" &&
+                  "border-primary bg-primary/5 ring-2 ring-primary/40",
+                isDraggingBagItem &&
+                  activeDropZone !== "weapon" &&
+                  "border-dashed border-amber-500/40",
+              )}
+            >
               <div className="flex items-center justify-between gap-2 px-1">
                 <div className="flex items-center gap-1.5">
                   <Swords className="h-3.5 w-3.5 text-primary" />
@@ -436,18 +621,19 @@ function Inventory() {
                   </h3>
                 </div>
                 {equippedWeapons.length > 0 && (
-                  <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
+                  <div className="flex min-[1200px]:hidden items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
                     <span className="min-w-9 text-center">BA</span>
                     <span className="min-w-11 text-center">Dano</span>
                   </div>
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto p-1 -m-1">
+              <div className="grid grid-cols-1 min-[1200px]:grid-cols-2 min-[1600px]:grid-cols-3 gap-1.5 p-1 -m-1">
                 {equippedWeapons.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground text-center py-4 px-2">
-                    Nenhuma arma equipada. Abra uma arma em{" "}
-                    <strong>Itens</strong> e clique em <strong>Equipar</strong>.
+                  <p className="col-span-full text-[11px] text-muted-foreground text-center py-4 px-2">
+                    Nenhuma arma equipada. Arraste uma arma de{" "}
+                    <strong>Itens</strong> para cá ou abra e clique em{" "}
+                    <strong>Equipar</strong>.
                   </p>
                 ) : (
                   equippedWeapons.map((entry) => {
@@ -464,22 +650,30 @@ function Inventory() {
                     const dmgStr = entry.customDamage?.trim() ?? "";
 
                     return (
-                      <div key={entry.id} className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label="Mover arma"
-                          draggable
-                          onDragStart={() => handleItemDragStart(entry.id)}
-                          onDragOver={(event) => event.preventDefault()}
-                          onDrop={(event) => {
-                            event.preventDefault();
-                            handleItemDrop(entry.id);
-                          }}
-                          onDragEnd={handleItemDragEnd}
+                      // biome-ignore lint/a11y/noStaticElementInteractions: Item equipado arrastável
+                      <div
+                        key={entry.id}
+                        draggable
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", entry.id);
+                          handleItemDragStart(entry.id);
+                        }}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleDropOnEquippedItem(entry.id, "weapon");
+                        }}
+                        onDragEnd={handleItemDragEnd}
+                        className="flex items-center gap-1 min-w-0"
+                      >
+                        <div
+                          aria-hidden="true"
                           className="w-4 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground"
                         >
                           <GripVertical size={13} />
-                        </button>
+                        </div>
 
                         <div className="flex-1 min-w-0 flex items-center gap-1.5 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition">
                           <button
@@ -489,7 +683,7 @@ function Inventory() {
                             }
                             title={
                               entry.name ||
-                              "Clique para ver detalhes ou desequipar"
+                              "Clique para ver detalhes ou arraste para Itens para desequipar"
                             }
                             className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                           >
@@ -565,8 +759,30 @@ function Inventory() {
               </div>
             </div>
 
-            {/* Subseção Equipamentos */}
-            <div className="rounded-lg border bg-card/80 p-2 flex flex-col gap-1.5">
+            {/* Subseção Equipamentos: >=768 container em 2 cols (1 col interna), >=1200 2 cols internas, >=1600 3 cols internas */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: Zona de drop para equipar equipamentos */}
+            <div
+              onDragOver={(event) => {
+                if (!draggedItemId) return;
+                event.preventDefault();
+                setActiveDropZone("equipment");
+              }}
+              onDragLeave={() => {
+                if (activeDropZone === "equipment") setActiveDropZone(null);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                handleDropOnZone("equipment");
+              }}
+              className={cn(
+                "rounded-lg border bg-card/80 p-2 flex flex-col gap-1.5 transition-colors",
+                activeDropZone === "equipment" &&
+                  "border-primary bg-primary/5 ring-2 ring-primary/40",
+                isDraggingBagItem &&
+                  activeDropZone !== "equipment" &&
+                  "border-dashed border-amber-500/40",
+              )}
+            >
               <div className="flex items-center justify-between gap-2 px-1">
                 <div className="flex items-center gap-1.5">
                   <Shield className="h-3.5 w-3.5 text-primary" />
@@ -575,17 +791,18 @@ function Inventory() {
                   </h3>
                 </div>
                 {equippedEquipments.length > 0 && (
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
+                  <span className="min-[1200px]:hidden text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
                     CA / Cap.
                   </span>
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto p-1 -m-1">
+              <div className="grid grid-cols-1 min-[1200px]:grid-cols-2 min-[1600px]:grid-cols-3 gap-1.5 p-1 -m-1">
                 {equippedEquipments.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground text-center py-4 px-2">
-                    Nenhum equipamento equipado. Abra um item em{" "}
-                    <strong>Itens</strong> e clique em <strong>Equipar</strong>.
+                  <p className="col-span-full text-[11px] text-muted-foreground text-center py-4 px-2">
+                    Nenhum equipamento equipado. Arraste um item de{" "}
+                    <strong>Itens</strong> para cá ou abra e clique em{" "}
+                    <strong>Equipar</strong>.
                   </p>
                 ) : (
                   equippedEquipments.map((entry) => {
@@ -600,22 +817,30 @@ function Inventory() {
                       Number(entry.capacity) !== 0;
 
                     return (
-                      <div key={entry.id} className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label="Mover equipamento"
-                          draggable
-                          onDragStart={() => handleItemDragStart(entry.id)}
-                          onDragOver={(event) => event.preventDefault()}
-                          onDrop={(event) => {
-                            event.preventDefault();
-                            handleItemDrop(entry.id);
-                          }}
-                          onDragEnd={handleItemDragEnd}
+                      // biome-ignore lint/a11y/noStaticElementInteractions: Equipamento arrastável
+                      <div
+                        key={entry.id}
+                        draggable
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", entry.id);
+                          handleItemDragStart(entry.id);
+                        }}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleDropOnEquippedItem(entry.id, "equipment");
+                        }}
+                        onDragEnd={handleItemDragEnd}
+                        className="flex items-center gap-1 min-w-0"
+                      >
+                        <div
+                          aria-hidden="true"
                           className="w-4 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground"
                         >
                           <GripVertical size={13} />
-                        </button>
+                        </div>
 
                         <div className="flex-1 min-w-0 flex items-center gap-2 rounded-md border bg-background/70 hover:bg-accent/50 px-2 py-1 text-left transition">
                           <button
@@ -625,7 +850,7 @@ function Inventory() {
                             }
                             title={
                               entry.name ||
-                              "Clique para ver detalhes ou desequipar"
+                              "Clique para ver detalhes ou arraste para Itens para desequipar"
                             }
                             className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                           >
@@ -678,8 +903,30 @@ function Inventory() {
               </div>
             </div>
 
-            {/* Subseção Consumíveis (munições, cargas mágicas, tochas, poções) */}
-            <div className="xl:col-span-2 rounded-lg border bg-card/80 p-2 flex flex-col gap-1.5">
+            {/* Subseção Consumíveis (largura total abaixo de Armas e Equipamentos: >=768 2 cols, >=1200 3 cols, >=1600 4 cols) */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: Zona de drop para equipar consumíveis */}
+            <div
+              onDragOver={(event) => {
+                if (!draggedItemId) return;
+                event.preventDefault();
+                setActiveDropZone("consumable");
+              }}
+              onDragLeave={() => {
+                if (activeDropZone === "consumable") setActiveDropZone(null);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                handleDropOnZone("consumable");
+              }}
+              className={cn(
+                "md:col-span-2 rounded-lg border bg-card/80 p-2 flex flex-col gap-1.5 transition-colors",
+                activeDropZone === "consumable" &&
+                  "border-primary bg-primary/5 ring-2 ring-primary/40",
+                isDraggingBagItem &&
+                  activeDropZone !== "consumable" &&
+                  "border-dashed border-amber-500/40",
+              )}
+            >
               <div className="flex items-center justify-between gap-2 px-1">
                 <div className="flex items-center gap-1.5">
                   <Flame className="h-3.5 w-3.5 text-primary" />
@@ -688,19 +935,18 @@ function Inventory() {
                   </h3>
                 </div>
                 {equippedConsumables.length > 0 && (
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
+                  <span className="md:hidden text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
                     Usos
                   </span>
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto p-1 -m-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 min-[1200px]:grid-cols-3 min-[1600px]:grid-cols-4 gap-1.5 p-1 -m-1">
                 {equippedConsumables.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground text-center py-3 px-2">
-                    Nenhum consumível equipado (munições, cargas, tochas). Abra
-                    um item em <strong>Itens</strong>, defina{" "}
-                    <strong>Usos máximos</strong> e clique em{" "}
-                    <strong>Equipar</strong>.
+                  <p className="col-span-full text-[11px] text-muted-foreground text-center py-3 px-2">
+                    Nenhum consumível equipado (munições, cargas, tochas).
+                    Arraste um consumível de <strong>Itens</strong> para cá ou
+                    abra e clique em <strong>Equipar</strong>.
                   </p>
                 ) : (
                   equippedConsumables.map((entry) => {
@@ -713,22 +959,30 @@ function Inventory() {
                     const isDepleted = uses ? uses.current <= 0 : false;
 
                     return (
-                      <div key={entry.id} className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label="Mover consumível"
-                          draggable
-                          onDragStart={() => handleItemDragStart(entry.id)}
-                          onDragOver={(event) => event.preventDefault()}
-                          onDrop={(event) => {
-                            event.preventDefault();
-                            handleItemDrop(entry.id);
-                          }}
-                          onDragEnd={handleItemDragEnd}
+                      // biome-ignore lint/a11y/noStaticElementInteractions: Consumível arrastável
+                      <div
+                        key={entry.id}
+                        draggable
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", entry.id);
+                          handleItemDragStart(entry.id);
+                        }}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleDropOnEquippedItem(entry.id, "consumable");
+                        }}
+                        onDragEnd={handleItemDragEnd}
+                        className="flex items-center gap-1 min-w-0"
+                      >
+                        <div
+                          aria-hidden="true"
                           className="w-4 h-7 shrink-0 flex items-center justify-center cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground"
                         >
                           <GripVertical size={13} />
-                        </button>
+                        </div>
 
                         <div
                           className={cn(
@@ -743,7 +997,7 @@ function Inventory() {
                             }
                             title={
                               entry.name ||
-                              "Clique para ver detalhes ou recarregar usos"
+                              "Clique para ver detalhes ou arraste para Itens para desequipar"
                             }
                             className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                           >
@@ -783,8 +1037,30 @@ function Inventory() {
         )}
       </section>
 
-      {/* Zona 2: Itens (Mochila completa + Header com Tesouro em PO) */}
-      <section className="flex flex-col gap-2 flex-1 min-h-0">
+      {/* Zona 2: Itens (apenas itens na mochila — itens equipados saem daqui sem duplicar) */}
+      <section
+        aria-label="Itens da mochila"
+        onDragOver={(event) => {
+          if (!isDraggingEquippedItem) return;
+          event.preventDefault();
+          setActiveDropZone("bag");
+        }}
+        onDragLeave={() => {
+          if (activeDropZone === "bag") setActiveDropZone(null);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          handleDropOnZone("bag");
+        }}
+        className={cn(
+          "flex flex-col gap-2 flex-1 min-h-0 rounded-xl transition-colors",
+          activeDropZone === "bag" &&
+            "bg-primary/5 ring-2 ring-primary/40 p-2 -m-2",
+          isDraggingEquippedItem &&
+            activeDropZone !== "bag" &&
+            "border border-dashed border-amber-500/40 p-2 -m-2",
+        )}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-border/70">
           <div className="flex items-center gap-2">
             <Backpack className="h-4 w-4 text-primary" />
@@ -795,8 +1071,13 @@ function Inventory() {
               variant="secondary"
               className="text-[11px] h-5 px-1.5 tabular-nums"
             >
-              {inventory.items.length}
+              {bagItems.length}
             </Badge>
+            {isDraggingEquippedItem && (
+              <span className="text-[11px] text-primary font-medium hidden sm:inline">
+                Solte aqui para desequipar
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -841,86 +1122,62 @@ function Inventory() {
           </div>
         </div>
 
-        {/* Filtro rápido da mochila */}
-        {inventory.items.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-36">
-              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <Input
-                value={bagSearch}
-                onChange={(event) => setBagSearch(event.target.value)}
-                placeholder="Filtrar itens..."
-                className="h-8 pl-8 pr-7 text-xs bg-background/80"
-              />
-              {bagSearch && (
-                <button
-                  type="button"
-                  onClick={() => setBagSearch("")}
-                  aria-label="Limpar filtro"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div className="inline-flex rounded-md border bg-muted/40 p-0.5 text-[11px]">
-              {(
-                [
-                  { id: "all", label: "Todos" },
-                  { id: "equipped", label: "Equipados" },
-                  { id: "bag", label: "Mochila" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setBagFilter(opt.id)}
-                  className={cn(
-                    "px-2 py-1 rounded-sm font-medium transition-colors cursor-pointer",
-                    bagFilter === opt.id
-                      ? "bg-background text-foreground shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+        {/* Busca rápida na mochila */}
+        {bagItems.length > 0 && (
+          <div className="relative max-w-md">
+            <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              value={bagSearch}
+              onChange={(event) => setBagSearch(event.target.value)}
+              placeholder="Filtrar itens na mochila..."
+              className="h-8 pl-8 pr-7 text-xs bg-background/80"
+            />
+            {bagSearch && (
+              <button
+                type="button"
+                onClick={() => setBagSearch("")}
+                aria-label="Limpar filtro"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         )}
 
-        {/* Lista de itens */}
-        <div className="flex flex-col gap-1.5 flex-1 min-h-40 lg:overflow-y-auto p-1 -m-1">
-          {inventory.items.length === 0 ? (
+        {/* Lista de itens em grid responsivo (>=768 2 cols, >=1200 3 cols, >=1600 4 cols) */}
+        <div className="flex-1 min-h-40 lg:overflow-y-auto p-1 -m-1">
+          {bagItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed py-8 px-4 text-center">
               <Backpack className="h-6 w-6 text-muted-foreground/60" />
               <p className="text-xs text-muted-foreground max-w-xs">
-                Nenhum item no inventário. Use <strong>Adicionar</strong> para
-                buscar no catálogo ou criar um item personalizado.
+                {equippedCount > 0
+                  ? "Todos os seus itens estão equipados. Arraste um item equipado para cá para guardá-lo na mochila ou clique em Adicionar."
+                  : "Nenhum item no inventário. Use Adicionar para buscar no catálogo ou criar um item personalizado."}
               </p>
             </div>
-          ) : filteredItems.length === 0 ? (
+          ) : filteredBagItems.length === 0 ? (
             <p className="text-xs text-muted-foreground text-center py-6">
               Nenhum item encontrado para o filtro atual.
             </p>
           ) : (
-            filteredItems.map((data) => (
-              <Item
-                key={data.id}
-                data={data}
-                iconSrc={resolveSheetEntryIcon(
-                  data,
-                  items,
-                  inferEquipSlot(data),
-                )}
-                onSelect={(entry) => setDetailTarget({ kind: "item", entry })}
-                onDragStart={handleItemDragStart}
-                onDrop={handleItemDrop}
-                onDragEnd={handleItemDragEnd}
-                disableDrag={isFiltered}
-              />
-            ))
+            <div className="grid grid-cols-1 md:grid-cols-2 min-[1200px]:grid-cols-3 min-[1600px]:grid-cols-4 gap-1.5">
+              {filteredBagItems.map((data) => (
+                <Item
+                  key={data.id}
+                  data={data}
+                  iconSrc={resolveSheetEntryIcon(
+                    data,
+                    items,
+                    inferEquipSlot(data),
+                  )}
+                  onSelect={(entry) => setDetailTarget({ kind: "item", entry })}
+                  onDragStart={handleItemDragStart}
+                  onDrop={handleDropOnBagItem}
+                  onDragEnd={handleItemDragEnd}
+                />
+              ))}
+            </div>
           )}
         </div>
       </section>
