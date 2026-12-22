@@ -1,6 +1,6 @@
 "use client";
 
-import { Droplets, FlaskConical, Sparkles } from "lucide-react";
+import { Clock, Coins, Droplets, FlaskConical, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +29,7 @@ import {
 } from "../../domain/workshop-rules";
 import { DestinationActionBar } from "../destination-action-bar";
 import { SiegeRollCard } from "../siege-roll-card";
+import { SpecialistRequirementCallout } from "../specialist-requirement-callout";
 
 type PotionSubMode = "existing" | "new" | "holy-water";
 
@@ -105,6 +106,19 @@ export function PotionsTab({
     if (!q) return spells.slice(0, 20);
     return spells.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 20);
   }, [spells, spellSearch]);
+
+  const existingPotionTimeText = useMemo(() => {
+    const base = selectedPotion.baseCostPo;
+    const perUnit =
+      base >= 10000
+        ? "2 a 4 semanas"
+        : base >= 800
+          ? "5 a 9 dias"
+          : base >= 500
+            ? "3 a 5 dias"
+            : "1 a 3 dias";
+    return `${perUnit} por frasco · preparo em: ${selectedPotion.castingTime}`;
+  }, [selectedPotion]);
 
   const activeCostPo =
     subMode === "existing"
@@ -305,15 +319,39 @@ export function PotionsTab({
               </div>
             </div>
 
-            <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5 space-y-2">
+            <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-bold">
                   Poção de {selectedPotion.name}
+                  {existingQty > 1 ? ` ×${existingQty}` : ""}
                 </span>
-                <Badge className="font-mono text-xs bg-amber-600 text-white hover:bg-amber-600">
-                  {formatGoldSummary(existingCalc.totalCostPo)} PO
-                </Badge>
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-background/80 px-3 py-2">
+                  <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Custo total
+                    </p>
+                    <p className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">
+                      {formatGoldSummary(existingCalc.totalCostPo)} PO
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-sky-500/5 px-3 py-2">
+                  <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Tempo para ficar pronto
+                    </p>
+                    <p className="text-xs font-semibold text-foreground leading-snug">
+                      {existingPotionTimeText}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <p>
                   <span className="text-muted-foreground">Momento ideal:</span>{" "}
@@ -331,6 +369,11 @@ export function PotionsTab({
                   ` Economia com ingrediente fresco: ${formatGoldSummary(existingCalc.discountPo)} PO.`}
               </p>
             </div>
+
+            <SpecialistRequirementCallout
+              title="Alquimista ou Conjurador Experiente Necessário"
+              description="Não é qualquer boticário que consegue preparar poções mágicas: exige contratar um Alquimista qualificado ou contar com um Mago/Ilusionista (Nv. 7+) ou Clérigo/Druida (Nv. 9+) que conheça a fórmula e prepare a mistura no momento astronômico/horário exigido."
+            />
           </CardContent>
         </Card>
       )}
@@ -461,14 +504,44 @@ export function PotionsTab({
                 </div>
               )}
 
-              <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5 space-y-2">
+              <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-bold">{newPotionName}</span>
-                  <Badge className="font-mono text-xs bg-amber-600 text-white hover:bg-amber-600">
-                    Total: {formatGoldSummary(newCalc.totalCostPo)} PO
+                  <Badge variant="outline" className="font-mono text-xs">
+                    CD {newCalc.cd} (12+{newCalc.cl})
                   </Badge>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-background/80 px-3 py-2">
+                    <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                        Custo total
+                      </p>
+                      <p className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">
+                        {formatGoldSummary(newCalc.totalCostPo)} PO
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-sky-500/5 px-3 py-2">
+                    <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                        Tempo para ficar pronto
+                      </p>
+                      <p className="text-xs font-semibold text-foreground leading-snug">
+                        {newCalc.hours} hora(s) (GGC) · {newCalc.daysMt} dia(s)
+                        (M&T)
+                        {newCalc.spellLevel > 0
+                          ? ` (+ 1d6×${newCalc.spellLevel} dias se precisar pesquisar fórmula)`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
                   <div className="rounded-md border bg-background/60 p-2">
                     <p className="text-muted-foreground">Material</p>
                     <p className="font-mono font-semibold">
@@ -482,19 +555,20 @@ export function PotionsTab({
                     </p>
                   </div>
                   <div className="rounded-md border bg-background/60 p-2">
-                    <p className="text-muted-foreground">Tempo</p>
+                    <p className="text-muted-foreground">Ajudante</p>
                     <p className="font-mono font-semibold">
-                      {newCalc.hours}h · {newCalc.daysMt}d (M&T)
-                    </p>
-                  </div>
-                  <div className="rounded-md border bg-background/60 p-2">
-                    <p className="text-muted-foreground">CD do Teste (INT)</p>
-                    <p className="font-mono font-semibold">
-                      {newCalc.cd} (12+{newCalc.cl})
+                      {hireHelper
+                        ? `${formatGoldSummary(newCalc.helperTotalPo)} PO`
+                        : "Não contratado"}
                     </p>
                   </div>
                 </div>
               </div>
+
+              <SpecialistRequirementCallout
+                title="Alquimista / Conjurador com Laboratório Necessário"
+                description="Criar uma nova poção exige um Mago/Ilusionista (Nv. 7+) ou Clérigo/Druida (Nv. 9+) — ou contratar um especialista com experiência equivalente — além de acesso a um laboratório alquímico completo compatível com o nível da poção."
+              />
             </CardContent>
           </Card>
 
@@ -567,24 +641,56 @@ export function PotionsTab({
               </div>
             </div>
 
-            <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5 space-y-1.5">
+            <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-bold">
                   {waterKind === "benta" ? "Água Benta" : "Água Profana"} ×
                   {waterQty}
                 </span>
-                <Badge className="font-mono text-xs bg-amber-600 text-white hover:bg-amber-600">
-                  {activeCostPo > 0
-                    ? `${activeCostPo} PO`
-                    : "Sem custo (ritual)"}
-                </Badge>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-background/80 px-3 py-2">
+                  <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Custo
+                    </p>
+                    <p className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">
+                      {activeCostPo > 0
+                        ? `${activeCostPo} PO`
+                        : "Sem custo (ritual)"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-background/80 px-3 py-2">
+                  <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Tempo para ficar pronto
+                    </p>
+                    <p className="text-xs font-semibold text-foreground leading-snug">
+                      {waterSource === "ritual"
+                        ? `${waterQty * 4} horas (ritual + 4h de descanso por frasco)`
+                        : "Imediato (mediante doação em templo)"}
+                    </p>
+                  </div>
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">
                 {waterSource === "ritual"
-                  ? `Requer Clérigo/Druida com acesso a templo/santuário e item ${waterKind === "benta" ? "abençoado" : "amaldiçoado"}. Tempo de descanso obrigatório: ${waterQty * 4} horas.`
+                  ? `Requer Clérigo/Druida com acesso a templo/santuário e item ${waterKind === "benta" ? "abençoado" : "amaldiçoado"}.`
                   : "Templos fornecem água benta mediante doação mínima de 30 PO por frasco de 0,47 L (GGC p. 323)."}
               </p>
             </div>
+
+            <SpecialistRequirementCallout
+              title="Clérigo / Druida e Local Sagrado Necessários"
+              description={
+                waterKind === "benta"
+                  ? "Exige um Clérigo ou Druida com acesso a um templo, igreja ou bosque sagrado e um item previamente abençoado (ou negociação/doação diretamente com um templo)."
+                  : "Exige um Clérigo ou Druida maligno em um santuário profano com um item amaldiçoado."
+              }
+            />
           </CardContent>
         </Card>
       )}

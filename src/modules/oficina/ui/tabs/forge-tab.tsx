@@ -1,6 +1,13 @@
 "use client";
 
-import { AlertTriangle, Hammer, Sparkles, Wrench } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock,
+  Coins,
+  Hammer,
+  Sparkles,
+  Wrench,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +42,7 @@ import {
 } from "../../domain/workshop-rules";
 import { BaseItemPicker, type SelectedBaseItem } from "../base-item-picker";
 import { DestinationActionBar } from "../destination-action-bar";
+import { SpecialistRequirementCallout } from "../specialist-requirement-callout";
 
 const FORGE_OPTIONS: {
   id: ForgeUpgradeId;
@@ -467,30 +475,58 @@ export function ForgeTab({
           )}
 
           {/* Resumo calculado */}
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Hammer className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                 <span className="text-sm font-bold">{calc.resultName}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge className="font-mono text-xs bg-amber-600 text-white hover:bg-amber-600">
-                  Custo: {formatGoldSummary(calc.costPo)} PO
-                </Badge>
-                <Badge variant="outline" className="font-mono text-xs">
-                  EV {calc.resultingEv}
-                </Badge>
+              <Badge variant="outline" className="font-mono text-xs">
+                EV {calc.resultingEv} · Valor final{" "}
+                {formatGoldSummary(calc.resultingGoldValue)} PO
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-background/80 px-3 py-2">
+                <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    Custo total
+                  </p>
+                  <p className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">
+                    {formatGoldSummary(calc.costPo)} PO
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-sky-500/5 px-3 py-2">
+                <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    Tempo para ficar pronto
+                  </p>
+                  <p className="text-xs font-semibold text-foreground leading-snug">
+                    {calc.timeText}
+                  </p>
+                </div>
               </div>
             </div>
+
             <p className="text-xs text-foreground/90">{calc.effectSummary}</p>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-1 border-t border-border/50">
-              <span>Tempo: {calc.timeText}</span>
+            <div className="flex items-center justify-end text-[11px] text-muted-foreground pt-1 border-t border-border/50">
               <span className="flex items-center gap-1">
                 <Sparkles className="h-3 w-3" />
                 {calc.rulesCitation}
               </span>
             </div>
           </div>
+
+          {calc.specialistRequirement && (
+            <SpecialistRequirementCallout
+              title="Requisito de Mestre / Especialista"
+              description={calc.specialistRequirement}
+            />
+          )}
 
           {calc.warnings.length > 0 && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1 text-amber-800 dark:text-amber-300">

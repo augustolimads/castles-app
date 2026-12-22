@@ -3,6 +3,8 @@
 import {
   AlertTriangle,
   BatteryCharging,
+  Clock,
+  Coins,
   Sparkles,
   WandSparkles,
 } from "lucide-react";
@@ -35,6 +37,7 @@ import {
 } from "../../domain/workshop-rules";
 import { BaseItemPicker, type SelectedBaseItem } from "../base-item-picker";
 import { DestinationActionBar } from "../destination-action-bar";
+import { SpecialistRequirementCallout } from "../specialist-requirement-callout";
 
 interface MagicItemsTabProps {
   destination: WorkshopDestination | null;
@@ -707,7 +710,7 @@ export function MagicItemsTab({
               </div>
 
               {/* Resumo */}
-              <div className="rounded-xl border border-purple-500/35 bg-purple-500/5 p-3.5 space-y-2">
+              <div className="rounded-xl border border-purple-500/35 bg-purple-500/5 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-purple-500" />
@@ -715,28 +718,61 @@ export function MagicItemsTab({
                       {resultingItemName}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {calc.totalGoldCostPo > 0 && (
-                      <Badge className="font-mono text-xs bg-amber-600 text-white hover:bg-amber-600">
-                        {formatGoldSummary(calc.totalGoldCostPo)} PO
-                      </Badge>
-                    )}
-                    {calc.totalXpCost > 0 && (
-                      <Badge className="font-mono text-xs bg-purple-600 text-white hover:bg-purple-600">
-                        {calc.totalXpCost.toLocaleString("pt-BR")} XP
-                        {splitXp
-                          ? ` (${calc.xpPerPerson.toLocaleString("pt-BR")} cada)`
+                  <Badge variant="outline" className="font-mono text-xs">
+                    Nível mín.: {calc.minCasterLevelRequired}º
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-background/80 px-3 py-2">
+                    <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                        Custo total
+                      </p>
+                      <p className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">
+                        {calc.totalGoldCostPo > 0
+                          ? `${formatGoldSummary(calc.totalGoldCostPo)} PO`
                           : ""}
-                      </Badge>
-                    )}
+                        {calc.totalGoldCostPo > 0 && calc.totalXpCost > 0
+                          ? " + "
+                          : ""}
+                        {calc.totalXpCost > 0
+                          ? `${calc.totalXpCost.toLocaleString("pt-BR")} XP${splitXp ? ` (${calc.xpPerPerson.toLocaleString("pt-BR")} cada)` : ""}`
+                          : calc.totalGoldCostPo === 0
+                            ? "0 PO"
+                            : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-sky-500/5 px-3 py-2">
+                    <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                        Tempo para ficar pronto
+                      </p>
+                      <p className="text-xs font-semibold text-foreground leading-snug">
+                        {calc.timeText}
+                      </p>
+                    </div>
                   </div>
                 </div>
+
                 <p className="text-[11px] text-muted-foreground">
-                  Fórmula: {selectedEffectMeta.formulaHint} · Tempo:{" "}
-                  <strong className="text-foreground">{calc.timeText}</strong> ·
-                  Nível mínimo: <strong>{calc.minCasterLevelRequired}º</strong>.
+                  Fórmula: {selectedEffectMeta.formulaHint}
+                  {calc.masterworkAddOnPo > 0
+                    ? ` · Base Obra-Prima: +${formatGoldSummary(calc.masterworkAddOnPo)} PO`
+                    : ""}
+                  {calc.labCostPo > 0
+                    ? ` · Laboratório: +${formatGoldSummary(calc.labCostPo)} PO`
+                    : ""}
                 </p>
               </div>
+
+              <SpecialistRequirementCallout
+                title="Mestre Conjurador, Laboratório e Artesão Necessários"
+                description="Criar itens mágicos é raríssimo: exige um Mago/Ilusionista Nv. 9+ ou Clérigo/Druida Nv. 12+ (mínimo 3× o bônus mágico, salvo com mitral), laboratório alquímico equipado e o feitiço de ritual de criação. Para armas e armaduras mágicas, também exige uma peça Obra-Prima forjada por um Mestre Armeiro."
+              />
 
               {calc.warnings.length > 0 && (
                 <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1 text-amber-800 dark:text-amber-300">
@@ -846,7 +882,7 @@ export function MagicItemsTab({
                 )}
               </div>
 
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 space-y-1.5">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-bold">{rechargeItem.name}</span>
                   <Badge variant="outline" className="font-mono text-xs">
@@ -854,14 +890,47 @@ export function MagicItemsTab({
                     cargas
                   </Badge>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-background/80 px-3 py-2">
+                    <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                        Custo
+                      </p>
+                      <p className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">
+                        {rechargeCostPo > 0
+                          ? `${formatGoldSummary(rechargeCostPo)} PO`
+                          : "Sem custo (feitiços diários)"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-sky-500/5 px-3 py-2">
+                    <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                        Tempo para recarregar
+                      </p>
+                      <p className="text-xs font-semibold text-foreground leading-snug">
+                        {actualAddedCharges} dia(s) (máx. 1 carga/feitiço por
+                        dia · M&T p. 284)
+                      </p>
+                    </div>
+                  </div>
+                </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Tempo: <strong>{actualAddedCharges} dia(s)</strong> (M&T p.
-                  284: máx. 1 feitiço absorvido/dia). Cajados com vários
-                  feitiços aceitam o feitiço mais fraco (GGC p. 322).
+                  Cajados com vários feitiços aceitam o feitiço mais fraco (GGC
+                  p. 322).
                   {nonSpellPower &&
-                    " Poderes sem feitiço exigem Mago Nv. 9+ ou Clérigo Nv. 12+ e gema com padrão esmagada."}
+                    " Poderes sem feitiço exigem pesquisa prévia + Mago Nv. 9+ ou Clérigo Nv. 12+ e gema com padrão esmagada."}
                 </p>
               </div>
+
+              {nonSpellPower && (
+                <SpecialistRequirementCallout
+                  title="Sábio e Conjurador Experiente Necessários"
+                  description="Recarregar um bastão ou cajado cujo poder não corresponde a um feitiço direto exige contratar um Sábio experiente para pesquisa, um Mago Nv. 9+ (arcano) ou Clérigo Nv. 12+ (sagrado) e esmagar uma gema com padrão interno em infusão líquida."
+                />
+              )}
             </CardContent>
           </Card>
         </>

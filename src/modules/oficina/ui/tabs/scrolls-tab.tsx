@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, ScrollText, X } from "lucide-react";
+import { Clock, Coins, Plus, ScrollText, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ import {
 } from "../../data/workshop-apply";
 import { calculateScrollCreation } from "../../domain/workshop-rules";
 import { DestinationActionBar } from "../destination-action-bar";
+import { SpecialistRequirementCallout } from "../specialist-requirement-callout";
 
 interface ChosenScrollSpell {
   id: string;
@@ -323,44 +324,59 @@ export function ScrollsTab({
           </div>
 
           {/* Resumo */}
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-bold">{scrollTitle}</span>
-              <Badge className="font-mono text-xs bg-amber-600 text-white hover:bg-amber-600">
-                Total: {formatGoldSummary(calc.totalCostPo)} PO
+              <Badge variant="outline" className="font-mono text-xs">
+                Material: {formatGoldSummary(calc.materialCostPo)} PO
+                {hireHelper
+                  ? ` · Ajudante: ${formatGoldSummary(calc.helperCostPo)} PO`
+                  : ""}
               </Badge>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-              <div className="rounded-md border bg-background/60 p-2">
-                <p className="text-muted-foreground">Material</p>
-                <p className="font-mono font-semibold">
-                  {formatGoldSummary(calc.materialCostPo)} PO
-                </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-background/80 px-3 py-2">
+                <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    Custo total
+                  </p>
+                  <p className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">
+                    {formatGoldSummary(calc.totalCostPo)} PO
+                  </p>
+                </div>
               </div>
-              <div className="rounded-md border bg-background/60 p-2">
-                <p className="text-muted-foreground">Ajudante</p>
-                <p className="font-mono font-semibold">
-                  {formatGoldSummary(calc.helperCostPo)} PO
-                </p>
-              </div>
-              <div className="rounded-md border bg-background/60 p-2">
-                <p className="text-muted-foreground">Escrita / Descanso</p>
-                <p className="font-mono font-semibold">
-                  {calc.workHours}h + {calc.restHoursBetweenWork}h
-                </p>
-              </div>
-              <div className="rounded-md border bg-background/60 p-2">
-                <p className="text-muted-foreground">Repouso (M&T)</p>
-                <p className="font-mono font-semibold">
-                  {calc.curingDaysMt} dia(s)
-                </p>
+              <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-sky-500/5 px-3 py-2">
+                <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    Tempo para ficar pronto
+                  </p>
+                  <p className="text-xs font-semibold text-foreground leading-snug">
+                    {Math.ceil(
+                      (calc.workHours + calc.restHoursBetweenWork) / 24,
+                    )}{" "}
+                    dia(s) ({calc.workHours}h escrita +{" "}
+                    {calc.restHoursBetweenWork}h descanso)
+                    {ruleSource === "mt"
+                      ? ` + ${calc.curingDaysMt} dia(s) de repouso`
+                      : ""}
+                  </p>
+                </div>
               </div>
             </div>
+
             <p className="text-[11px] text-muted-foreground">
               Requisito: Conjurador Nv. 7+. Só pode inscrever feitiços que
               conheça. A cada 12h de escrita exige 12h de descanso.
             </p>
           </div>
+
+          <SpecialistRequirementCallout
+            title="Conjurador Experiente (Nv. 7+) Necessário"
+            description="Escrever pergaminhos exige um conjurador de pelo menos 7º nível (ou contratar um mago/clérigo ajudante desse calibre) que conheça o feitiço e trabalhe sem interrupções com pergaminho tratado e tintas mágicas."
+          />
         </CardContent>
       </Card>
 

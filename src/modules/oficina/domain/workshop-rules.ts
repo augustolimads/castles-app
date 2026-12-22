@@ -277,6 +277,7 @@ export interface ForgeCalculationOutput {
   timeText: string;
   effectSummary: string;
   rulesCitation: string;
+  specialistRequirement?: string;
   warnings: string[];
 }
 
@@ -309,10 +310,15 @@ export function calculateForgeUpgrade(
         resultingGoldValue: roundPo(baseGold + costPo),
         resultingEv: baseEv,
         classification: "prateada",
-        timeText: "Definido pelo GC (Alquimista + Armeiro)",
+        timeText:
+          input.itemCategory === "weapon"
+            ? "2d6 dias (arma leve) a 2d6 semanas (arma pesada) — purificação e gravação"
+            : "2d6 dias (purificação da prata e gravação)",
         effectSummary:
           "Prateada: causa dano dobrado contra licantropos e +4 de dano contra mortos-vivos (não conta como mágica; sujeita a desgaste da prata).",
         rulesCitation: "GGC Cap. 16 — Pratear uma Arma (p. 322–323)",
+        specialistRequirement:
+          "Exige contratar um Alquimista e um Armeiro experientes que já tenham realizado prateamento antes. Não pode ser feito por um ferreiro comum — revestir sem perícia gera uma arma desequilibrada e ineficaz.",
         warnings,
       };
     }
@@ -337,7 +343,11 @@ export function calculateForgeUpgrade(
           ? { damageBonusNote: "+1 dano (Obra-Prima)" }
           : {}),
         ...(isArmor ? { acBonusDelta: 1 } : {}),
-        timeText: "Encomenda a Mestre Ferreiro (semanas/meses)",
+        timeText: isWeapon
+          ? "6 a 12 dias (arma leve) · 6 a 12 semanas (arma pesada) [2d4+4]"
+          : isArmor
+            ? "6 a 12 dias (leve/escudo) · 6 a 12 sem. (média) · 6 a 12 meses (pesada)"
+            : "6 a 12 dias ou semanas [Tab. 4.4: 2d4+4]",
         effectSummary: isWeapon
           ? choice === "attack"
             ? "Obra-Prima: +1 nas jogadas de ataque (não mágico)."
@@ -347,6 +357,8 @@ export function calculateForgeUpgrade(
             : "Obra-Prima: acabamento excepcional (10× valor base).",
         rulesCitation:
           "LJ — Armas e Armaduras Obra-Prima (p. 111) · GGC Cap. 9 (p. 206)",
+        specialistRequirement:
+          "Exige contratar um Mestre Ferreiro / Armeiro Perito (normalmente auxiliado por aprendizes e usando metais finamente temperados). Quase nunca está pronto para venda em lojas comuns.",
         warnings,
       };
     }
@@ -372,13 +384,19 @@ export function calculateForgeUpgrade(
             }
           : {}),
         ...(isArmor ? { acBonusDelta: 1 } : {}),
-        timeText: "Encomenda rara a Mestre / Inigualável (meses)",
+        timeText: isWeapon
+          ? "6 a 16 dias (arma leve) · 6 a 16 semanas (arma pesada) [2d6+4]"
+          : isArmor
+            ? "6 a 16 dias (leve/escudo) · 6 a 16 sem. (média) · 6 a 16 meses (pesada)"
+            : "6 a 16 semanas ou meses [Tab. 4.4: 2d6+4]",
         effectSummary: isWeapon
           ? "Obra-Prima Superior: +1 nas jogadas de ataque E +1 no dano (não mágico)."
           : isArmor
             ? "Obra-Prima Superior: +1 na CA e absorve 1 ponto de dano de um golpe (não mágico)."
             : "Obra-Prima Superior: acabamento lendário (25× valor base).",
         rulesCitation: "LJ — Armas e Armaduras Obra-Prima Superior (p. 111)",
+        specialistRequirement:
+          "Exige um Mestre Ferreiro de renome ou artesão Inigualável — não é qualquer ferreiro que domina essa técnica. Peças superiores são extremamente raras e costumam exigir busca ou missão dedicada.",
         warnings,
       };
     }
@@ -399,13 +417,17 @@ export function calculateForgeUpgrade(
           ? { attackBonusDelta: 4, damageBonusNote: "+4 dano (Adamantina)" }
           : {}),
         ...(isArmor ? { acBonusDelta: 4 } : {}),
-        timeText: "Forja especial com minério meteórico/anão (critério do GC)",
+        timeText: isArmor
+          ? "6 a 16 meses (armadura) · 6 a 16 semanas (escudo/elmo)"
+          : "6 a 16 semanas (forja especial com minério meteórico/anão)",
         effectSummary: isWeapon
           ? "Adamantina: +4 natural em ataque e dano (não mágico) e +4 em JP contra destruição."
           : isArmor
             ? "Adamantina: +4 natural na CA (não mágico) e +4 em JP contra destruição."
             : "Adamantina: resistência extraordinária (+4 em JP contra destruição).",
         rulesCitation: "M&T — Materiais Especiais: Adamantina (p. 285)",
+        specialistRequirement:
+          "Exige um Mestre Ferreiro ou Forjador Anão altamente experiente com acesso a forja especial capaz de trabalhar minério meteórico ou de minas profundas (inviável para ferreiros comuns).",
         warnings: [
           "O preço da adamantina não é fixado no livro e fica a critério do GC (ajuste o multiplicador conforme a raridade da campanha).",
         ],
@@ -429,13 +451,17 @@ export function calculateForgeUpgrade(
           ? { attackBonusDelta: 5, damageBonusNote: "+5 dano (Mitral)" }
           : {}),
         ...(isArmor ? { acBonusDelta: 5 } : {}),
-        timeText: "Forja lendária de mitral (critério do GC)",
+        timeText: isArmor
+          ? "6 a 16 meses (armadura) · 6 a 16 semanas (escudo/elmo)"
+          : "6 a 16 semanas (forja especial élfica/anã)",
         effectSummary: isWeapon
           ? "Mitral: +5 natural em ataque e dano (não mágico), extremamente leve (½ EV), +5 em JP contra destruição e dispensa limite de nível 3× ao encantar."
           : isArmor
             ? "Mitral: +5 natural na CA (não mágico), extremamente leve (½ EV) e +5 em JP contra destruição."
             : "Mitral: duro como aço, ½ do peso e +5 em JP contra destruição.",
         rulesCitation: "M&T — Materiais Especiais: Mitral (p. 285)",
+        specialistRequirement:
+          "Exige um Mestre Ferreiro Anão ou Élfico (nível Mestre ou Inigualável). O mitral é um metal raríssimo cujos segredos de forja são conhecidos por pouquíssimos artesãos no mundo.",
         warnings: [
           "O preço do mitral fica a critério do GC (no GGC p. 318 uma única moeda de mitral vale ~100 PO para um ferreiro anão).",
         ],
@@ -457,10 +483,12 @@ export function calculateForgeUpgrade(
         resultingGoldValue: fullValue,
         resultingEv: halfEv,
         classification: "plumadeira",
-        timeText: "Artesanato em madeira rara (+25% custo)",
+        timeText: "2 a 12 dias (2d6 dias · artesanato em madeira rara)",
         effectSummary:
           "Plumadeira: madeira de lei mágica por natureza, tão dura quanto carvalho com metade do peso (½ EV).",
         rulesCitation: "M&T — Materiais Especiais: Plumadeira (p. 285)",
+        specialistRequirement:
+          "Exige um Mestre Carpinteiro ou Arqueiro Artesão experiente habituado a moldar madeiras mágicas raras.",
         warnings,
       };
     }
@@ -478,7 +506,7 @@ export function calculateForgeUpgrade(
         resultingEv: baseEv,
         damageBonusNote: "+1 dano nos primeiros 5 usos",
         usesMax: 5,
-        timeText: "Algumas horas (armeiro ou pedra de amolar)",
+        timeText: "1 a 4 horas (armeiro ou pedra de amolar)",
         effectSummary:
           "Lâmina recém-afiada: com permissão do GC, ganha +1 de dano nos primeiros 5 usos.",
         rulesCitation:
@@ -502,7 +530,10 @@ export function calculateForgeUpgrade(
         costPo,
         resultingGoldValue: baseGold,
         resultingEv: baseEv,
-        timeText: "Horas a dias conforme gravidade do dano",
+        timeText:
+          kind.mode === "fixed" && kind.value <= 1
+            ? "1 a 4 horas"
+            : "1 a 7 dias (conforme gravidade do dano)",
         effectSummary: `Reparo (${kind.label} — ${kind.ruleText}): item restaurado às condições normais de uso.`,
         rulesCitation:
           "GGC Cap. 3 — Tabela 3.12: Reparo de Equipamentos (p. 66)",
@@ -547,6 +578,15 @@ export function calculateForgeUpgrade(
             ? "greater expert"
             : undefined;
 
+      const adeptSpecialistReq =
+        diff.id === "rotineira"
+          ? undefined
+          : diff.id === "complexa"
+            ? "Exige contratar no mínimo um artesão Especialista (um Proficiente comum não consegue fazer itens fora do padrão)."
+            : diff.id === "dificil"
+              ? "Exige contratar no mínimo um artesão Profissional ou Perito — apenas grandes vilas ou cidades costumam ter especialistas desse nível."
+              : "Exige contratar um artesão Perito, Mestre ou Inigualável — profissionais raríssimos que costumam exigir componentes obscuros ou missões pessoais.";
+
       return {
         resultName:
           diff.id === "rotineira" ? cleanName : `${cleanName} (${diff.label})`,
@@ -558,6 +598,7 @@ export function calculateForgeUpgrade(
         effectSummary: `${diff.summary} Artesão ${skill.label} (×${skill.costMultiplier}).`,
         rulesCitation:
           "GGC Cap. 4 — Tabelas 4.3 e 4.4: Contratando Adeptos & Tempo de Fabricação (p. 79–80)",
+        specialistRequirement: adeptSpecialistReq,
         warnings,
       };
     }

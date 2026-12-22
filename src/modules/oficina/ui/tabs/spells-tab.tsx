@@ -1,6 +1,6 @@
 "use client";
 
-import { BookPlus, Sparkles } from "lucide-react";
+import { BookPlus, Clock, Coins, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,7 @@ import {
 } from "../../domain/workshop-rules";
 import { DestinationActionBar } from "../destination-action-bar";
 import { SiegeRollCard } from "../siege-roll-card";
+import { SpecialistRequirementCallout } from "../specialist-requirement-callout";
 
 interface SpellsTabProps {
   destination: WorkshopDestination | null;
@@ -230,7 +231,7 @@ export function SpellsTab({
             />
           </div>
 
-          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5 space-y-2">
+          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <BookPlus className="h-4 w-4 text-indigo-500" />
@@ -238,29 +239,34 @@ export function SpellsTab({
                   {spellName || "Novo Feitiço"} (Nv. {spellLevel}º)
                 </span>
               </div>
-              <Badge className="font-mono text-xs bg-amber-600 text-white hover:bg-amber-600">
-                {formatGoldSummary(calc.totalCostPo)} PO
+              <Badge variant="outline" className="font-mono text-xs">
+                CD {calc.cd} (12+{calc.cl}) · Bônus +{calc.totalResearchBonus}
               </Badge>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 text-[11px]">
-              <div className="rounded-md border bg-background/60 p-2">
-                <p className="text-muted-foreground">Tempo</p>
-                <p className="font-mono font-semibold">
-                  {calc.totalWeeks} semanas
-                </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-background/80 px-3 py-2">
+                <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    Custo total
+                  </p>
+                  <p className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">
+                    {formatGoldSummary(calc.totalCostPo)} PO
+                  </p>
+                </div>
               </div>
-              <div className="rounded-md border bg-background/60 p-2">
-                <p className="text-muted-foreground">CD do Teste</p>
-                <p className="font-mono font-semibold">
-                  {calc.cd} (12+{calc.cl})
-                </p>
-              </div>
-              <div className="rounded-md border bg-background/60 p-2">
-                <p className="text-muted-foreground">Bônus Pesquisa</p>
-                <p className="font-mono font-semibold">
-                  +{calc.totalResearchBonus}
-                </p>
+              <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-sky-500/5 px-3 py-2">
+                <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    Tempo para ficar pronto
+                  </p>
+                  <p className="text-xs font-semibold text-foreground leading-snug">
+                    {calc.totalWeeks} semanas ({calc.totalWeeks * 7} dias de
+                    pesquisa)
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -271,6 +277,11 @@ export function SpellsTab({
               do zero.
             </p>
           </div>
+
+          <SpecialistRequirementCallout
+            title="Conjurador de Alto Nível (Nv. 10+) Necessário"
+            description="Apenas conjuradores de 10º nível ou superior (capazes de lançar o círculo desejado) podem pesquisar novos feitiços — caso contrário, é preciso contratar um arquimago ou conjurador especialista disposto a dedicar semanas à pesquisa."
+          />
         </CardContent>
       </Card>
 
