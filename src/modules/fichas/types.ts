@@ -180,6 +180,8 @@ export interface CharacterState {
     xp: number;
     nextLevel: number;
     languages: string;
+    deity?: string;
+    title?: string;
   };
   armor: {
     helm: string;

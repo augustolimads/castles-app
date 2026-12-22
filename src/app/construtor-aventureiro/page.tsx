@@ -1476,22 +1476,22 @@ export default function AdventurerConstructor() {
       const enc3x = rating * 3;
 
       const notesArray: string[] = [];
-      if (age) notesArray.push(`Idade: ${age}`);
-      if (height) notesArray.push(`Altura: ${height}`);
-      if (weight) notesArray.push(`Peso: ${weight}`);
-      if (gender) notesArray.push(`Gênero: ${gender}`);
-      if (description) notesArray.push(`Traço marcante: ${description}`);
+      if (age) notesArray.push(`**Idade**: ${age}`);
+      if (height) notesArray.push(`**Altura**: ${height}`);
+      if (weight) notesArray.push(`**Peso**: ${weight}`);
+      if (gender) notesArray.push(`**Gênero**: ${gender}`);
+      if (description) notesArray.push(`**Traço marcante**: ${description}`);
       if (isHalfElfHuman && halfElfBonusAttribute) {
         notesArray.push(
-          `Linhagem Humana (Meio-Elfo): +2 em todos os testes de ${attributeLabels[halfElfBonusAttribute]}`,
+          `**Linhagem Humana (Meio-Elfo)**: +2 em todos os testes de ${attributeLabels[halfElfBonusAttribute]}`,
         );
       }
       if (spellSlotInfo && !spellSlotInfo.usesGrimoire) {
         notesArray.push(
-          `Magias Divinas: acesso à lista completa de ${formattedClassName} (preparação diária por oração).`,
+          `**Magias Divinas**: acesso à lista completa de ${formattedClassName} (preparação diária por oração).`,
         );
       }
-      const notesText = notesArray.join("\n");
+      const notesText = notesArray.join("\n\n");
 
       const sheetId = addSheet({
         name: "Novo Personagem",

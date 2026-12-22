@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Inventory from "../desktop/inventory";
 import Abilities from "../shared/abilities";
+import { ConditionsBar } from "../shared/conditions-bar";
 import Notes from "../shared/notes";
 import Spells from "../shared/spells";
 import Attributes from "./attributes";
@@ -23,17 +24,18 @@ function SheetMobile({ currentSheetId }: SheetMobileProps) {
     <div className="flex flex-col gap-2 min-w-0 w-full">
       <div
         id="sheet-fixed"
-        className="flex flex-col gap-2 absolute top-0 left-0 right-0 z-10 bg-card py-1 px-2"
+        className="flex flex-col gap-2 sticky top-0 z-10 -mx-4 md:-mx-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/90 py-1.5 px-2 sm:px-4 border-b border-border/50"
       >
         <Header />
         <Attributes />
         <Derivated />
         <Hp />
+        <ConditionsBar />
         <TabsMobile selectedTab={selectedTab} setSelectedTab={setSelectedTab} />
       </div>
       <div
         id="sheet-scrollable"
-        className="flex flex-col gap-2 mt-72 min-w-0 w-full"
+        className="flex flex-col gap-2 pt-1 min-w-0 w-full"
         style={{ paddingBottom: "calc(11rem + env(safe-area-inset-bottom))" }}
       >
         {selectedTab === "inventory" && (

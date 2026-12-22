@@ -1,10 +1,11 @@
 "use client";
 
-import { UserPlus } from "lucide-react";
+import { Crown, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { IconPickerButton } from "@/components/icon-picker";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,6 +45,20 @@ import {
   getActiveMiniBoardAssetId,
   invokeTaleSpireMini,
 } from "@/modules/talespire";
+
+const OFFICIAL_DISPOSITIONS = [
+  "Leal/Bom",
+  "Neutro/Bom",
+  "Caótico/Bom",
+  "Leal/Neutro",
+  "Neutro",
+  "Caótico/Neutro",
+  "Leal/Mau",
+  "Neutro/Mau",
+  "Caótico/Mau",
+] as const;
+
+const NONE_DISPOSITION_VALUE = "__none__";
 
 function Header() {
   const character = useCharacterStore();
@@ -140,9 +155,11 @@ function Header() {
   function updateInfoField(
     id:
       | "name"
+      | "title"
       | "portrait"
       | "race"
       | "charClass"
+      | "disposition"
       | "level"
       | "xp"
       | "nextLevel",
@@ -169,12 +186,23 @@ function Header() {
     saveCharacter();
   }
 
+  const currentDisposition = character.info.disposition?.trim() || "";
+  const dispositionOptions = useMemo(() => {
+    const base = [...OFFICIAL_DISPOSITIONS] as string[];
+    if (currentDisposition && !base.includes(currentDisposition)) {
+      base.unshift(currentDisposition);
+    }
+    return base;
+  }, [currentDisposition]);
+
   const characterTitle = character.name || "Ficha sem nome";
+  const characterHonorific = character.info.title?.trim() || "";
   const characterSubtitle =
     [
       selectedClassValue || character.info.charClass,
       selectedRaceValue || character.info.race,
       `NV ${character.info.level}`,
+      currentDisposition,
     ]
       .filter(Boolean)
       .join(" · ") || "Dados básicos não configurados";
@@ -206,7 +234,19 @@ function Header() {
             />
             <div className="flex-1 flex flex-col gap-2 min-w-0 items-start">
               <div className="flex-1 min-w-0 text-left w-full">
-                <h1 className="truncate font-semibold">{characterTitle}</h1>
+                <div className="flex items-center gap-2 min-w-0">
+                  <h1 className="truncate font-semibold">{characterTitle}</h1>
+                  {characterHonorific && (
+                    <Badge
+                      variant="secondary"
+                      className="gap-1 px-1.5 py-0 h-5 text-[11px] font-medium shrink-0 max-w-[45%] truncate"
+                      title={characterHonorific}
+                    >
+                      <Crown className="h-3 w-3 text-amber-500 shrink-0" />
+                      <span className="truncate">{characterHonorific}</span>
+                    </Badge>
+                  )}
+                </div>
                 <div className="flex-1 flex gap-2 w-full items-center">
                   <span className="text-xs text-muted-foreground w-2/3">
                     {characterSubtitle}
@@ -226,16 +266,31 @@ function Header() {
           </DialogHeader>
 
           <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="character-name">Nome do personagem</Label>
-              <Input
-                id="character-name"
-                value={character.name}
-                onFocus={(event) => event.target.select()}
-                onChange={(event) =>
-                  updateInfoField("name", event.target.value)
-                }
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="character-name">Nome do personagem</Label>
+                <Input
+                  id="character-name"
+                  value={character.name}
+                  onFocus={(event) => event.target.select()}
+                  onChange={(event) =>
+                    updateInfoField("name", event.target.value)
+                  }
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="character-title">Título</Label>
+                <Input
+                  id="character-title"
+                  value={character.info.title ?? ""}
+                  placeholder="Ex.: Cavaleiro da Ordem, Campeão..."
+                  onFocus={(event) => event.target.select()}
+                  onChange={(event) =>
+                    updateInfoField("title", event.target.value)
+                  }
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -298,6 +353,33 @@ function Header() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="character-disposition">Disposição</Label>
+              <Select
+                value={currentDisposition || NONE_DISPOSITION_VALUE}
+                onValueChange={(value) =>
+                  updateInfoField(
+                    "disposition",
+                    value === NONE_DISPOSITION_VALUE ? "" : value,
+                  )
+                }
+              >
+                <SelectTrigger id="character-disposition" className="w-full">
+                  <SelectValue placeholder="Selecione uma disposição" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE_DISPOSITION_VALUE}>
+                    Não definida
+                  </SelectItem>
+                  {dispositionOptions.map((disp) => (
+                    <SelectItem key={disp} value={disp}>
+                      {disp}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid grid-cols-3 gap-3">
