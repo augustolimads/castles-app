@@ -1,11 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import {
-  createJSONStorage,
-  persist,
-  type StateStorage,
-} from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { normalizeItemClassification } from "@/modules/fichas/item-quality";
 import { resolveEntityTraits } from "../domain/ability-resolution";
 import { deduplicateCompendiumEntities } from "../domain/spell-dedup";
@@ -35,6 +31,7 @@ import {
   slugify,
 } from "../domain/types";
 import { fetchCompendiumApi, parseCompendiumResponse } from "./client-fetch";
+import { compendiumIndexedDbStorage } from "./compendium-idb-storage";
 
 export type CompendiumSyncStatus =
   | "idle"
@@ -148,32 +145,20 @@ const STORAGE_KEY = "compendium-v3-offline-v1";
 const SYNC_DEBOUNCE_MS = 2000;
 const STALE_REFRESH_MS = 30 * 60 * 1000; // 30 minutos (checa versão leve, sem polling agressivo)
 
-const safeLocalStorage: StateStorage = {
-  getItem: (name) => {
-    if (typeof window === "undefined") return null;
-    try {
-      return window.localStorage.getItem(name);
-    } catch {
-      return null;
-    }
-  },
-  setItem: (name, value) => {
-    if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(name, value);
-    } catch (error) {
-      console.warn("[compendium-store] Falha ao salvar cache local:", error);
-    }
-  },
-  removeItem: (name) => {
-    if (typeof window === "undefined") return;
-    try {
-      window.localStorage.removeItem(name);
-    } catch {
-      // ignore
-    }
-  },
-};
+interface PersistedCompendiumSlice {
+  globalEntities?: CompendiumEntity[];
+  userEntities?: CompendiumEntity[];
+  /** Legado (versões antigas que duplicavam `entities` no storage) */
+  entities?: CompendiumEntity[];
+  pendingOps?: CompendiumSyncOp[];
+  hasLoadedRemote?: boolean;
+  lastSyncedAt?: number | null;
+  cacheUid?: string | null;
+  globalVersion?: number | null;
+  userVersion?: string | null;
+}
+
+let pendingEnsureUid: string | null | undefined;
 
 function makeOpId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -544,6 +529,13 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
         attachSyncListeners();
 
         const state = get();
+        // Aguarda a reidratação assíncrona do IndexedDB antes de disparar sync
+        // para não refazer download completo de >3 MB antes do cache local subir.
+        if (!state.hydrated) {
+          pendingEnsureUid = uid;
+          return;
+        }
+
         const uidChanged = state.cacheUid !== uid;
         const alreadyEnsured =
           lastEnsuredUid === uid &&
@@ -1159,10 +1151,11 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => safeLocalStorage),
-      partialize: (state) => ({
+      storage: createJSONStorage(() => compendiumIndexedDbStorage),
+      partialize: (state): PersistedCompendiumSlice => ({
         globalEntities: state.globalEntities,
-        entities: state.entities,
+        // Salva apenas overrides/itens próprios do usuário para não duplicar ~3,2 MB de entidades globais
+        userEntities: state.entities.filter((entry) => entry.scope === "user"),
         pendingOps: state.pendingOps,
         hasLoadedRemote: state.hasLoadedRemote,
         lastSyncedAt: state.lastSyncedAt,
@@ -1170,17 +1163,49 @@ export const useCompendiumStore = create<CompendiumStoreState>()(
         globalVersion: state.globalVersion,
         userVersion: state.userVersion,
       }),
-      onRehydrateStorage: () => (state) => {
-        if (!state) return;
-        state.globalEntities = deduplicateCompendiumEntities(
-          state.globalEntities ?? [],
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as PersistedCompendiumSlice;
+        const globalEntities = deduplicateCompendiumEntities(
+          persisted.globalEntities ?? [],
         );
-        state.entities = deduplicateCompendiumEntities(state.entities ?? []);
-        state.hydrated = true;
-        if (state.pendingOps.length > 0) {
-          state.syncStatus = isOnline() ? "pending" : "offline";
-        } else if (state.hasLoadedRemote) {
-          state.syncStatus = isOnline() ? "synced" : "offline";
+        const entities = Array.isArray(persisted.userEntities)
+          ? mergeGlobalAndUserLocal(globalEntities, persisted.userEntities)
+          : deduplicateCompendiumEntities(persisted.entities ?? globalEntities);
+
+        return {
+          ...currentState,
+          globalEntities,
+          entities,
+          pendingOps: Array.isArray(persisted.pendingOps)
+            ? persisted.pendingOps
+            : currentState.pendingOps,
+          hasLoadedRemote: Boolean(persisted.hasLoadedRemote),
+          lastSyncedAt: persisted.lastSyncedAt ?? null,
+          cacheUid: persisted.cacheUid ?? null,
+          globalVersion: persisted.globalVersion ?? null,
+          userVersion: persisted.userVersion ?? null,
+        };
+      },
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          state.hydrated = true;
+          if (state.pendingOps.length > 0) {
+            state.syncStatus = isOnline() ? "pending" : "offline";
+          } else if (state.hasLoadedRemote) {
+            state.syncStatus = isOnline() ? "synced" : "offline";
+          }
+        } else {
+          queueMicrotask(() => {
+            useCompendiumStore.setState({ hydrated: true });
+          });
+        }
+
+        if (pendingEnsureUid !== undefined) {
+          const uidToEnsure = pendingEnsureUid;
+          pendingEnsureUid = undefined;
+          queueMicrotask(() => {
+            useCompendiumStore.getState().ensureSyncedForUser(uidToEnsure);
+          });
         }
       },
     },

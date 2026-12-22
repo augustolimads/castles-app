@@ -381,7 +381,55 @@ async function writeGlobalSnapshot(
   });
 
   await batch.commit();
+
+  setInMemoryGlobalSnapshot({ entries, version });
 }
+
+interface InMemoryGlobalCache {
+  bundle: GlobalSnapshotBundle;
+  cachedAt: number;
+}
+
+const globalCacheStore = globalThis as typeof globalThis & {
+  __compendiumV3GlobalCache?: InMemoryGlobalCache | null;
+  __compendiumV3GlobalInFlight?: Promise<GlobalSnapshotBundle> | null;
+};
+
+function setInMemoryGlobalSnapshot(bundle: GlobalSnapshotBundle): void {
+  if (bundle.version <= 0) return;
+  globalCacheStore.__compendiumV3GlobalCache = {
+    bundle,
+    cachedAt: Date.now(),
+  };
+}
+
+async function readGlobalManifestVersionRaw(): Promise<number> {
+  if (!isFirebaseAdminConfigured()) return 0;
+  try {
+    const manifestSnap = await getMetaCollection()
+      .doc(GLOBAL_MANIFEST_DOC)
+      .get();
+    if (!manifestSnap.exists) return 0;
+    const data = manifestSnap.data() as { version?: number };
+    return Number(data?.version ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Apenas a versão numérica (~60 bytes) vai para o `unstable_cache` do Next.js,
+ * evitando o limite rígido de 2 MB do Data Cache e preservando a invalidação
+ * automática por `revalidateTag("compendium:global")`.
+ */
+const getGlobalManifestVersionCached = unstable_cache(
+  async () => readGlobalManifestVersionRaw(),
+  ["compendium-v3-global-manifest-version"],
+  {
+    revalidate: CACHE_TTL_SECONDS,
+    tags: ["compendium:global"],
+  },
+);
 
 async function readGlobalSnapshotRaw(): Promise<
   (GlobalSnapshotBundle & { chunkCount: number }) | null
@@ -504,14 +552,39 @@ async function fetchUserEntriesWithVersionRaw(
   };
 }
 
-const getGlobalEntriesCached = unstable_cache(
-  async () => fetchGlobalEntriesWithVersionRaw(),
-  ["compendium-v3-global-snapshot"],
-  {
-    revalidate: CACHE_TTL_SECONDS,
-    tags: ["compendium:global"],
-  },
-);
+async function getGlobalEntriesCached(): Promise<GlobalSnapshotBundle> {
+  if (!isFirebaseAdminConfigured()) {
+    return { entries: [], version: 0 };
+  }
+
+  const manifestVersion = await getGlobalManifestVersionCached();
+  const mem = globalCacheStore.__compendiumV3GlobalCache;
+
+  if (
+    mem &&
+    manifestVersion > 0 &&
+    mem.bundle.version === manifestVersion &&
+    Date.now() - mem.cachedAt < CACHE_TTL_SECONDS * 1000
+  ) {
+    return mem.bundle;
+  }
+
+  if (globalCacheStore.__compendiumV3GlobalInFlight) {
+    return globalCacheStore.__compendiumV3GlobalInFlight;
+  }
+
+  const loader = fetchGlobalEntriesWithVersionRaw()
+    .then((bundle) => {
+      setInMemoryGlobalSnapshot(bundle);
+      return bundle;
+    })
+    .finally(() => {
+      globalCacheStore.__compendiumV3GlobalInFlight = null;
+    });
+
+  globalCacheStore.__compendiumV3GlobalInFlight = loader;
+  return loader;
+}
 
 async function getUserEntriesCached(
   userId: string,
@@ -524,7 +597,15 @@ async function getUserEntriesCached(
       tags: [`compendium:user:${userId}`],
     },
   );
-  return cached();
+  try {
+    return await cached();
+  } catch (error) {
+    console.warn(
+      "[compendium-v2] Fallback direto para entries do usuário (cache > 2MB ou indisponível):",
+      error,
+    );
+    return fetchUserEntriesWithVersionRaw(userId);
+  }
 }
 
 export function mergeGlobalAndUserEntries(
@@ -597,19 +678,43 @@ export async function getCompendiumSyncSnapshot(
     sinceUserVersion?: string | null;
   },
 ): Promise<CompendiumSyncSnapshotResult> {
-  const globalBundle = await getGlobalEntriesCached();
+  const manifestVersion = await getGlobalManifestVersionCached();
   const userBundle: UserEntriesBundle = userId
     ? await getUserEntriesCached(userId)
     : { entries: [], version: "0:empty" };
 
-  const globalMatches =
+  const globalMatchesFast =
+    manifestVersion > 0 &&
     typeof options?.sinceGlobalVersion === "number" &&
     options.sinceGlobalVersion > 0 &&
-    options.sinceGlobalVersion === globalBundle.version;
+    options.sinceGlobalVersion === manifestVersion;
   const userMatches =
     typeof options?.sinceUserVersion === "string" &&
     options.sinceUserVersion.length > 0 &&
     options.sinceUserVersion === userBundle.version;
+
+  if (globalMatchesFast && userMatches) {
+    return {
+      notModified: true,
+      globalVersion: manifestVersion,
+      userVersion: userBundle.version,
+    };
+  }
+
+  if (globalMatchesFast) {
+    return {
+      globalUnchanged: true,
+      userEntries: userBundle.entries,
+      globalVersion: manifestVersion,
+      userVersion: userBundle.version,
+    };
+  }
+
+  const globalBundle = await getGlobalEntriesCached();
+  const globalMatches =
+    typeof options?.sinceGlobalVersion === "number" &&
+    options.sinceGlobalVersion > 0 &&
+    options.sinceGlobalVersion === globalBundle.version;
 
   if (globalMatches && userMatches) {
     return {
