@@ -13,6 +13,7 @@ import {
   ShoppingBasket,
   Table2,
   User2Icon,
+  UserCheck,
   UserCog,
 } from "lucide-react";
 
@@ -57,6 +58,12 @@ export const items = [
     title: "Oficina",
     url: "/oficina",
     icon: Hammer,
+    isBlocked: false,
+  },
+  {
+    title: "Contratados",
+    url: "/contratados",
+    icon: UserCheck,
     isBlocked: false,
   },
   {

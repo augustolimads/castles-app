@@ -57,6 +57,7 @@ export const SYNCABLE_KEY_PATTERNS = [
   /^roll-tables-data$/, // Tabelas de rolagem
   /^wiki-data$/, // Wikis e notas de campanha
   /^hexcrawl-maps-v1$/, // Mapas regionais do editor hexcrawl
+  /^contratados-data$/, // Adeptos, capangas, sábios e mercenários contratados
 ] as const;
 
 /**
