@@ -621,14 +621,14 @@ function Inventory() {
                   </h3>
                 </div>
                 {equippedWeapons.length > 0 && (
-                  <div className="flex min-[1200px]:hidden items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
+                  <div className="flex min-[1600px]:hidden items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
                     <span className="min-w-9 text-center">BA</span>
                     <span className="min-w-11 text-center">Dano</span>
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 min-[1200px]:grid-cols-2 min-[1600px]:grid-cols-3 gap-1.5 p-1 -m-1">
+              <div className="grid grid-cols-1 min-[1600px]:grid-cols-2 min-[2300px]:grid-cols-3 gap-1.5 p-1 -m-1">
                 {equippedWeapons.length === 0 ? (
                   <p className="col-span-full text-[11px] text-muted-foreground text-center py-4 px-2">
                     Nenhuma arma equipada. Arraste uma arma de{" "}
@@ -791,13 +791,13 @@ function Inventory() {
                   </h3>
                 </div>
                 {equippedEquipments.length > 0 && (
-                  <span className="min-[1200px]:hidden text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
+                  <span className="min-[1600px]:hidden text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
                     CA / Cap.
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 min-[1200px]:grid-cols-2 min-[1600px]:grid-cols-3 gap-1.5 p-1 -m-1">
+              <div className="grid grid-cols-1 min-[1600px]:grid-cols-2 min-[2300px]:grid-cols-3 gap-1.5 p-1 -m-1">
                 {equippedEquipments.length === 0 ? (
                   <p className="col-span-full text-[11px] text-muted-foreground text-center py-4 px-2">
                     Nenhum equipamento equipado. Arraste um item de{" "}
@@ -935,13 +935,13 @@ function Inventory() {
                   </h3>
                 </div>
                 {equippedConsumables.length > 0 && (
-                  <span className="md:hidden text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
+                  <span className="min-[1600px]:hidden text-[10px] uppercase tracking-wider text-muted-foreground pr-1">
                     Usos
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 min-[1200px]:grid-cols-3 min-[1600px]:grid-cols-4 gap-1.5 p-1 -m-1">
+              <div className="grid grid-cols-1 min-[1600px]:grid-cols-2 min-[2300px]:grid-cols-3 gap-1.5 p-1 -m-1">
                 {equippedConsumables.length === 0 ? (
                   <p className="col-span-full text-[11px] text-muted-foreground text-center py-3 px-2">
                     Nenhum consumível equipado (munições, cargas, tochas).
