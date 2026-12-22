@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   FileJson,
+  Shield,
   Skull,
   Sparkles,
   Upload,
@@ -37,6 +38,13 @@ import { fetchCompendiumApi } from "../data/client-fetch";
 import { useCompendiumStore } from "../data/compendium-store";
 import { useIsAdmin } from "../data/use-compendium-catalog";
 import {
+  CLASS_IMPORT_BATCH_SIZE,
+  CLASS_IMPORT_TEMPLATE_JSON,
+  chunkClassImportItems,
+  normalizeClassLookupKey,
+  parseClassImportJson,
+} from "../domain/class-import";
+import {
   chunkMonsterImportItems,
   MONSTER_IMPORT_BATCH_SIZE,
   MONSTER_IMPORT_TEMPLATE_JSON,
@@ -50,9 +58,9 @@ import {
   SPELL_IMPORT_BATCH_SIZE,
   SPELL_IMPORT_TEMPLATE_JSON,
 } from "../domain/spell-import";
-import { SPELL_TYPE_LABELS } from "../domain/types";
+import { SPELL_TYPE_LABELS, slugify } from "../domain/types";
 
-export type CompendiumImportKind = "monstros" | "feitiços";
+export type CompendiumImportKind = "monstros" | "feitiços" | "classes";
 
 interface ImportCompendiumModalProps {
   open: boolean;
@@ -73,6 +81,16 @@ interface SpellBatchApiResponse {
   scope: "global" | "user";
   createdCount: number;
   updatedCount: number;
+  totalProcessed: number;
+  error?: string;
+}
+
+interface ClassBatchApiResponse {
+  scope: "global" | "user";
+  createdCount: number;
+  updatedCount: number;
+  createdAbilitiesCount: number;
+  updatedAbilitiesCount: number;
   totalProcessed: number;
   error?: string;
 }
@@ -116,6 +134,11 @@ export function ImportCompendiumModal({
   const parsedSpells = useMemo(() => {
     if (kind !== "feitiços" || !jsonText.trim()) return null;
     return parseSpellImportJson(jsonText);
+  }, [kind, jsonText]);
+
+  const parsedClasses = useMemo(() => {
+    if (kind !== "classes" || !jsonText.trim()) return null;
+    return parseClassImportJson(jsonText);
   }, [kind, jsonText]);
 
   const monsterPreviewStats = useMemo(() => {
@@ -236,6 +259,90 @@ export function ImportCompendiumModal({
     };
   }, [parsedSpells, entities, effectiveScope]);
 
+  const classPreviewStats = useMemo(() => {
+    if (!parsedClasses || !parsedClasses.ok) return null;
+
+    const existingClassesById = new Set<string>();
+    const existingClassesByName = new Set<string>();
+    const existingAbilitiesByClassAndName = new Set<string>();
+
+    for (const entity of entities) {
+      if (entity.category === "classes" && entity.scope === effectiveScope) {
+        existingClassesById.add(entity.id);
+        const key = normalizeClassLookupKey(entity.name);
+        if (key) existingClassesByName.add(key);
+      } else if (
+        entity.category === "habilidades" &&
+        entity.scope === effectiveScope
+      ) {
+        const abKey = normalizeClassLookupKey(entity.name);
+        const typeBase = slugify(entity.type.replace(/-\d+$/, "").trim());
+        if (abKey && typeBase) {
+          existingAbilitiesByClassAndName.add(`${typeBase}::${abKey}`);
+        }
+      }
+    }
+
+    let newCount = 0;
+    let updateCount = 0;
+    let totalAbilities = 0;
+    let totalLevels = 0;
+    let updatedAbilitiesCount = 0;
+    let newAbilitiesCount = 0;
+    const seenNewClassNames = new Set<string>();
+
+    for (const item of parsedClasses.classes) {
+      const nameKey = normalizeClassLookupKey(item.name);
+      const existsInCatalog =
+        (item.id ? existingClassesById.has(item.id) : false) ||
+        (nameKey ? existingClassesByName.has(nameKey) : false);
+
+      if (existsInCatalog) {
+        updateCount += 1;
+      } else if (!nameKey || !seenNewClassNames.has(nameKey)) {
+        newCount += 1;
+        if (nameKey) seenNewClassNames.add(nameKey);
+      }
+
+      totalLevels += item.levels.length;
+      const clsSlug = slugify(item.name.trim());
+      for (const ab of item.abilities) {
+        totalAbilities += 1;
+        const abKey = normalizeClassLookupKey(ab.name);
+        if (
+          clsSlug &&
+          abKey &&
+          existingAbilitiesByClassAndName.has(`${clsSlug}::${abKey}`)
+        ) {
+          updatedAbilitiesCount += 1;
+        } else {
+          newAbilitiesCount += 1;
+        }
+      }
+    }
+
+    const batches = chunkClassImportItems(
+      parsedClasses.classes,
+      CLASS_IMPORT_BATCH_SIZE,
+    );
+    const estimatedWrites =
+      parsedClasses.classes.length +
+      totalAbilities +
+      (effectiveScope === "global" ? batches.length * 3 : 0);
+
+    return {
+      total: parsedClasses.classes.length,
+      newCount,
+      updateCount,
+      totalAbilities,
+      newAbilitiesCount,
+      updatedAbilitiesCount,
+      totalLevels,
+      batchCount: batches.length,
+      estimatedWrites,
+    };
+  }, [parsedClasses, entities, effectiveScope]);
+
   const handleFileSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -256,7 +363,9 @@ export function ImportCompendiumModal({
   const activeTemplateJson =
     kind === "monstros"
       ? MONSTER_IMPORT_TEMPLATE_JSON
-      : SPELL_IMPORT_TEMPLATE_JSON;
+      : kind === "feitiços"
+        ? SPELL_IMPORT_TEMPLATE_JSON
+        : CLASS_IMPORT_TEMPLATE_JSON;
 
   const handleCopyTemplate = async () => {
     try {
@@ -264,7 +373,9 @@ export function ImportCompendiumModal({
       toast.success(
         kind === "monstros"
           ? "Modelo JSON de monstros copiado!"
-          : "Modelo JSON de feitiços copiado!",
+          : kind === "feitiços"
+            ? "Modelo JSON de feitiços copiado!"
+            : "Modelo JSON de classes copiado!",
       );
     } catch {
       toast.error("Não foi possível copiar o modelo JSON.");
@@ -281,7 +392,9 @@ export function ImportCompendiumModal({
     link.download =
       kind === "monstros"
         ? "modelo-monstros-compendium.json"
-        : "modelo-feiticos-compendium.json";
+        : kind === "feitiços"
+          ? "modelo-feiticos-compendium.json"
+          : "modelo-classes-compendium.json";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -470,19 +583,124 @@ export function ImportCompendiumModal({
     }
   };
 
+  const handleImportClasses = async () => {
+    if (!parsedClasses || !parsedClasses.ok) return;
+
+    const batches = chunkClassImportItems(
+      parsedClasses.classes,
+      CLASS_IMPORT_BATCH_SIZE,
+    );
+
+    setIsImporting(true);
+    setProgress({
+      currentBatch: 0,
+      totalBatches: batches.length,
+      processedItems: 0,
+      totalItems: parsedClasses.classes.length,
+    });
+
+    let totalCreated = 0;
+    let totalUpdated = 0;
+    let totalCreatedAbilities = 0;
+    let totalUpdatedAbilities = 0;
+    let processedItems = 0;
+
+    try {
+      for (let i = 0; i < batches.length; i += 1) {
+        const batch = batches[i];
+        setProgress({
+          currentBatch: i + 1,
+          totalBatches: batches.length,
+          processedItems,
+          totalItems: parsedClasses.classes.length,
+        });
+
+        const response = await fetchCompendiumApi(
+          "/api/compendium-v2/import-classes",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              classes: batch,
+              targetScope: effectiveScope,
+            }),
+          },
+        );
+
+        const data = (await response.json()) as ClassBatchApiResponse;
+        if (!response.ok) {
+          throw new Error(
+            data.error || `Falha no lote ${i + 1} de ${batches.length}.`,
+          );
+        }
+
+        totalCreated += data.createdCount;
+        totalUpdated += data.updatedCount;
+        totalCreatedAbilities += data.createdAbilitiesCount;
+        totalUpdatedAbilities += data.updatedAbilitiesCount;
+        processedItems += batch.length;
+
+        setProgress({
+          currentBatch: i + 1,
+          totalBatches: batches.length,
+          processedItems,
+          totalItems: parsedClasses.classes.length,
+        });
+      }
+
+      await syncNow({ forcePull: true });
+
+      const abilitiesSummary =
+        totalCreatedAbilities > 0 || totalUpdatedAbilities > 0
+          ? ` Habilidades: ${totalCreatedAbilities} criadas, ${totalUpdatedAbilities} atualizadas.`
+          : "";
+
+      toast.success("Importação de classes concluída!", {
+        description: `${totalCreated} criadas e ${totalUpdated} atualizadas.${abilitiesSummary}`,
+      });
+      setJsonText("");
+      onOpenChange(false);
+    } catch (error) {
+      console.error("[ImportCompendiumModal] Erro na importação:", error);
+      if (processedItems > 0) {
+        await syncNow({ forcePull: true });
+      }
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Erro durante a importação das classes.",
+        {
+          description:
+            processedItems > 0
+              ? `${processedItems} de ${parsedClasses.classes.length} classes já haviam sido salvas antes da falha.`
+              : undefined,
+        },
+      );
+    } finally {
+      setIsImporting(false);
+      setProgress(null);
+    }
+  };
+
   const isReady =
     kind === "monstros"
       ? Boolean(parsedMonsters?.ok)
-      : Boolean(parsedSpells?.ok);
+      : kind === "feitiços"
+        ? Boolean(parsedSpells?.ok)
+        : Boolean(parsedClasses?.ok);
 
   const activeErrors =
     kind === "monstros"
       ? parsedMonsters && !parsedMonsters.ok
         ? parsedMonsters.errors
         : null
-      : parsedSpells && !parsedSpells.ok
-        ? parsedSpells.errors
-        : null;
+      : kind === "feitiços"
+        ? parsedSpells && !parsedSpells.ok
+          ? parsedSpells.errors
+          : null
+        : parsedClasses && !parsedClasses.ok
+          ? parsedClasses.errors
+          : null;
 
   const progressPercent =
     progress && progress.totalItems > 0
@@ -513,13 +731,22 @@ export function ImportCompendiumModal({
                 <code className="font-mono text-xs">traits</code> são criadas
                 automaticamente.
               </>
-            ) : (
+            ) : kind === "feitiços" ? (
               <>
                 Importe feitiços em lote com suporte a múltiplas classes/níveis
                 em <code className="font-mono text-xs">classes</code>. Registros
                 com mesmo <code className="font-mono text-xs">id</code> ou{" "}
                 <code className="font-mono text-xs">name</code> são atualizados
                 (upsert).
+              </>
+            ) : (
+              <>
+                Importe classes em lote com progressão de níveis e habilidades
+                embutidas em{" "}
+                <code className="font-mono text-xs">abilities</code>. As
+                habilidades são criadas/atualizadas automaticamente em{" "}
+                <code className="font-mono text-xs">habilidades</code> e
+                vinculadas à classe.
               </>
             )}
           </DialogDescription>
@@ -534,7 +761,7 @@ export function ImportCompendiumModal({
               setKind(value as CompendiumImportKind);
             }}
           >
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger
                 value="monstros"
                 disabled={isImporting}
@@ -550,6 +777,14 @@ export function ImportCompendiumModal({
               >
                 <Sparkles className="h-4 w-4" />
                 Feitiços
+              </TabsTrigger>
+              <TabsTrigger
+                value="classes"
+                disabled={isImporting}
+                className="gap-1.5 cursor-pointer"
+              >
+                <Shield className="h-4 w-4" />
+                Classes
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -642,10 +877,16 @@ export function ImportCompendiumModal({
                   ou{" "}
                   <code className="font-mono">{`{ "monsters": [...] }`}</code>)
                 </>
-              ) : (
+              ) : kind === "feitiços" ? (
                 <>
                   Conteúdo JSON (array <code className="font-mono">[...]</code>{" "}
                   ou <code className="font-mono">{`{ "spells": [...] }`}</code>)
+                </>
+              ) : (
+                <>
+                  Conteúdo JSON (array <code className="font-mono">[...]</code>{" "}
+                  ou <code className="font-mono">{`{ "classes": [...] }`}</code>
+                  )
                 </>
               )}
             </Label>
@@ -657,7 +898,9 @@ export function ImportCompendiumModal({
               placeholder={
                 kind === "monstros"
                   ? '[{"name": "Ciclope", "level": 9, "ac": 15, "hp": 45, "savingThrow": "físico", ...}]'
-                  : '[{"name": "Bola de Fogo", "classes": [{"type": "mago", "level": 3}], "shortDescription": "...", ...}]'
+                  : kind === "feitiços"
+                    ? '[{"name": "Bola de Fogo", "classes": [{"type": "mago", "level": 3}], "shortDescription": "...", ...}]'
+                    : '[{"name": "Bárbaro", "hitDice": "d12", "primaryAttribute": "Constituição", "levels": [...], "abilities": [...]}]'
               }
               className="min-h-44 font-mono text-xs"
               spellCheck={false}
@@ -825,6 +1068,75 @@ export function ImportCompendiumModal({
             </div>
           )}
 
+          {/* Preview de Classes */}
+          {kind === "classes" && parsedClasses?.ok && classPreviewStats && (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3.5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {classPreviewStats.total}{" "}
+                    {classPreviewStats.total === 1
+                      ? "classe pronta"
+                      : "classes prontas"}{" "}
+                    para importar
+                  </span>
+                </div>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {classPreviewStats.batchCount}{" "}
+                  {classPreviewStats.batchCount === 1 ? "lote" : "lotes"} · ~
+                  {classPreviewStats.estimatedWrites} escritas no Firestore
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant="default" className="text-[11px]">
+                  {classPreviewStats.newCount} novas
+                </Badge>
+                <Badge variant="secondary" className="text-[11px]">
+                  {classPreviewStats.updateCount} atualizações (upsert)
+                </Badge>
+                {classPreviewStats.totalAbilities > 0 && (
+                  <Badge variant="outline" className="text-[11px]">
+                    {classPreviewStats.totalAbilities} habilidades (
+                    {classPreviewStats.newAbilitiesCount} novas /{" "}
+                    {classPreviewStats.updatedAbilitiesCount} atualizações)
+                  </Badge>
+                )}
+              </div>
+
+              {parsedClasses.warnings.length > 0 && (
+                <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5">
+                  {parsedClasses.warnings.slice(0, 5).map((warn) => (
+                    <p key={warn}>{warn}</p>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-1.5 pt-1 border-t">
+                {parsedClasses.classes.slice(0, 14).map((c, idx) => (
+                  <Badge
+                    key={`${c.name}-${idx}`}
+                    variant="outline"
+                    className="gap-1 font-normal text-[11px] bg-background"
+                  >
+                    <Shield className="h-3 w-3 text-muted-foreground" />
+                    <span>{c.name}</span>
+                    <span className="text-muted-foreground font-mono">
+                      {c.hitDice} · {c.levels.length} nvs · {c.abilities.length}{" "}
+                      hab
+                    </span>
+                  </Badge>
+                ))}
+                {parsedClasses.classes.length > 14 && (
+                  <Badge variant="secondary" className="text-[11px]">
+                    +{parsedClasses.classes.length - 14} classes
+                  </Badge>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Barra de progresso por lote */}
           {isImporting && progress && (
             <div className="rounded-lg border bg-muted/40 p-3 space-y-2">
@@ -859,7 +1171,9 @@ export function ImportCompendiumModal({
             onClick={() =>
               void (kind === "monstros"
                 ? handleImportMonsters()
-                : handleImportSpells())
+                : kind === "feitiços"
+                  ? handleImportSpells()
+                  : handleImportClasses())
             }
             className="gap-1.5 cursor-pointer"
           >
@@ -870,9 +1184,13 @@ export function ImportCompendiumModal({
                 ? monsterPreviewStats
                   ? `Importar ${monsterPreviewStats.total} ${monsterPreviewStats.total === 1 ? "monstro" : "monstros"}`
                   : "Importar Monstros"
-                : spellPreviewStats
-                  ? `Importar ${spellPreviewStats.total} ${spellPreviewStats.total === 1 ? "feitiço" : "feitiços"}`
-                  : "Importar Feitiços"}
+                : kind === "feitiços"
+                  ? spellPreviewStats
+                    ? `Importar ${spellPreviewStats.total} ${spellPreviewStats.total === 1 ? "feitiço" : "feitiços"}`
+                    : "Importar Feitiços"
+                  : classPreviewStats
+                    ? `Importar ${classPreviewStats.total} ${classPreviewStats.total === 1 ? "classe" : "classes"}`
+                    : "Importar Classes"}
           </Button>
         </DialogFooter>
       </DialogContent>

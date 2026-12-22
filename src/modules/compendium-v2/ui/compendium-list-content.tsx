@@ -251,7 +251,13 @@ export function CompendiumListContent() {
       <ImportCompendiumModal
         open={isImportMonstersOpen}
         onOpenChange={setIsImportMonstersOpen}
-        defaultKind={category === "feitiços" ? "feitiços" : "monstros"}
+        defaultKind={
+          category === "feitiços"
+            ? "feitiços"
+            : category === "classes"
+              ? "classes"
+              : "monstros"
+        }
       />
 
       {/* Carrossel horizontal de categorias em 1 linha */}

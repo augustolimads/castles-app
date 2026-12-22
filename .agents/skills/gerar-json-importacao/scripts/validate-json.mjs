@@ -46,11 +46,11 @@ const targetArg = args.find(
 
 if (
   !importType ||
-  !["monstros", "feiticos", "tabelas", "compendium"].includes(importType) ||
+  !["monstros", "feiticos", "classes", "tabelas", "compendium"].includes(importType) ||
   !targetArg
 ) {
   console.error(
-    "Uso: node --experimental-strip-types validate-json.mjs --type <monstros|feiticos|tabelas|compendium> <arquivo-ou-pasta>",
+    "Uso: node --experimental-strip-types validate-json.mjs --type <monstros|feiticos|classes|tabelas|compendium> <arquivo-ou-pasta>",
   );
   process.exit(1);
 }
@@ -198,6 +198,60 @@ if (importType === "monstros") {
     if (overBatch) {
       console.error(
         `  ! Excede limite de ${MAX_SPELLS_PER_API_BATCH} feitiços por lote da API.`,
+      );
+    }
+    if (result.warnings.length > 0) {
+      for (const w of result.warnings) console.warn(`  ! ${w}`);
+    }
+    if (suspicious.size > 0) {
+      console.warn(
+        `  ~ Revisar hifens: ${Array.from(suspicious).slice(0, 15).join(", ")}`,
+      );
+    }
+  }
+} else if (importType === "classes") {
+  const { parseClassImportJson, MAX_CLASSES_PER_API_BATCH } = await import(
+    pathToFileURL(
+      path.resolve(REPO_ROOT, "src/modules/compendium-v2/domain/class-import.ts"),
+    ).href
+  );
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, "utf8");
+    const result = parseClassImportJson(content);
+    const rel = path.relative(REPO_ROOT, file);
+
+    if (!result.ok) {
+      hasFailure = true;
+      console.error(`FAIL ${rel}: ${result.errors.length} erro(s)`);
+      for (const err of result.errors.slice(0, 10)) {
+        console.error(`  - ${err.message}`);
+      }
+      continue;
+    }
+
+    const suspicious = new Set();
+    let totalAbilities = 0;
+    for (const c of result.classes) {
+      for (const h of findSuspiciousHyphens(c.shortDescription)) suspicious.add(h);
+      for (const h of findSuspiciousHyphens(c.completeDescription)) suspicious.add(h);
+      totalAbilities += c.abilities.length;
+      for (const ab of c.abilities) {
+        for (const h of findSuspiciousHyphens(ab.shortDescription)) suspicious.add(h);
+        for (const h of findSuspiciousHyphens(ab.completeDescription)) suspicious.add(h);
+      }
+    }
+
+    const overBatch = result.classes.length > MAX_CLASSES_PER_API_BATCH;
+    if (overBatch) hasFailure = true;
+
+    grandTotal += result.classes.length;
+    console.log(
+      `${overBatch ? "WARN" : "OK"} ${rel}: ${result.classes.length} classes (${totalAbilities} habilidades) | avisos: ${result.warnings.length} | hifens suspeitos: ${suspicious.size}`,
+    );
+    if (overBatch) {
+      console.error(
+        `  ! Excede limite de ${MAX_CLASSES_PER_API_BATCH} classes por lote da API.`,
       );
     }
     if (result.warnings.length > 0) {

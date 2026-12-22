@@ -34,6 +34,23 @@ export function pickRichestAbility(
 ): AbilityEntity {
   if (candidates.length === 1) return candidates[0];
   return [...candidates].sort((a, b) => {
+    if (preferredSlug) {
+      const aHasContent =
+        (a.completeDescription?.trim().length ?? 0) > 0 ||
+        (a.shortDescription?.trim().length ?? 0) > 0;
+      const bHasContent =
+        (b.completeDescription?.trim().length ?? 0) > 0 ||
+        (b.shortDescription?.trim().length ?? 0) > 0;
+      const aPreferred =
+        aHasContent && slugify(a.type.replace(/-\d+$/, "")) === preferredSlug
+          ? 1
+          : 0;
+      const bPreferred =
+        bHasContent && slugify(b.type.replace(/-\d+$/, "")) === preferredSlug
+          ? 1
+          : 0;
+      if (aPreferred !== bPreferred) return bPreferred - aPreferred;
+    }
     const scoreDiff = scoreAbilityCompleteness(b) - scoreAbilityCompleteness(a);
     if (scoreDiff !== 0) return scoreDiff;
     if (preferredSlug) {
