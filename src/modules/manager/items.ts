@@ -52,23 +52,6 @@ export const items = [
     icon: Backpack,
     isBlocked: false,
   },
-  // {
-  //     title: "Raças",
-  //     url: "/racas",
-  //     icon: PersonStanding,
-  //     isBlocked: false,
-  // },
-  // {
-  //     title: "Classes",
-  //     url: "/classes",
-  //     icon: SignpostBig,
-  //     isBlocked: false,
-  // },
-  // {
-  //     title: "Feitiços",
-  //     url: "/feiticos",
-  //     icon: Wand,
-  // },
   {
     title: "Escudo do mestre",
     url: "/escudo-do-mestre",
@@ -117,34 +100,6 @@ export const items = [
     icon: Table2,
     isBlocked: false,
   },
-  // {
-  //     title: "Gerador de Aventureiro",
-  //     url: "/gerador-aventureiro",
-  //     icon: UserCog,
-  //     color: "text-gray-400",
-  //     isBlocked: true,
-  // },
-  // {
-  //     title: "Monstros",
-  //     url: "/monstros",
-  //     icon: BookSearch,
-  //     color: "text-gray-400",
-  //     isBlocked: true,
-  // },
-  // {
-  //     title: "Gerador de NPC",
-  //     url: "/em-breve",
-  //     icon: HardHat,
-  //     color: "text-gray-400",
-  //     isBlocked: true,
-  // },
-  // {
-  //     title: "War machine",
-  //     url: "/em-breve",
-  //     icon: HardHat,
-  //     color: "text-gray-400",
-  //     isBlocked: true,
-  // },
   {
     title: "Configurações",
     url: "/configuracoes",

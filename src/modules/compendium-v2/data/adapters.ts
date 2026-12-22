@@ -1,4 +1,3 @@
-import type { Monster } from "@/modules/compendium/use-monsters";
 import type { Item } from "@/modules/itens/use-items";
 import {
   extractAbilityLevel,
@@ -8,12 +7,9 @@ import {
   type AbilityEntity,
   type ClassEntity,
   type CompendiumEntity,
-  getSpellClasses,
   type ItemEntity,
-  type MonsterEntity,
   type RaceEntity,
   resolveThumbnailSrc,
-  type SpellEntity,
   slugify,
 } from "../domain/types";
 
@@ -23,15 +19,6 @@ export interface StoreItem extends Item {
   isModified?: boolean;
   scope?: "global" | "user";
   shortDescription?: string;
-}
-
-export interface LegacySpell {
-  id: string;
-  name: string;
-  level: number;
-  shortDescription: string;
-  completeDescription: string;
-  type: "mago" | "clerigo" | "druida" | "ilusionista";
 }
 
 export interface LegacyRace {
@@ -115,56 +102,6 @@ export function itemEntityToStoreItem(entity: ItemEntity): StoreItem {
     shortDescription: entity.shortDescription,
     ...(entity.classification ? { classification: entity.classification } : {}),
   };
-}
-
-export function monsterEntityToLegacyMonster(entity: MonsterEntity): Monster {
-  return {
-    id: entity.id,
-    nome: entity.name,
-    nivel: String(entity.level),
-    pv: String(entity.hp),
-    numero: entity.quantity,
-    ca: String(entity.ac),
-    rm: String(entity.mr),
-    tamanho: entity.shortDescription || "-",
-    jp: entity.savingThrow === "mental" ? "Mental" : "Físico",
-    inteligencia: entity.inteligencia,
-    movimento: entity.movement,
-    disposicao: entity.disposition,
-    sanidade: entity.sanity,
-    clima: entity.weather,
-    ataques: entity.shortDescription || "-",
-    bioma: entity.biome,
-    xp: entity.xp,
-    tesouros: entity.treasure,
-    habilidades: entity.tags.join(", "),
-    pag: "-",
-    bloco: 1,
-  };
-}
-
-export function spellEntityToLegacySpell(entity: SpellEntity): LegacySpell {
-  const primary = getSpellClasses(entity)[0];
-  return {
-    id: entity.id,
-    name: entity.name,
-    level: primary.level,
-    shortDescription: entity.shortDescription,
-    completeDescription: entity.completeDescription,
-    type: primary.type,
-  };
-}
-
-export function spellEntityToLegacySpells(entity: SpellEntity): LegacySpell[] {
-  const classes = getSpellClasses(entity);
-  return classes.map((cls, idx) => ({
-    id: idx === 0 ? entity.id : `${entity.id}-${cls.type}-${cls.level}`,
-    name: entity.name,
-    level: cls.level,
-    shortDescription: entity.shortDescription,
-    completeDescription: entity.completeDescription,
-    type: cls.type,
-  }));
 }
 
 export function raceEntitiesToLegacyRaces(
