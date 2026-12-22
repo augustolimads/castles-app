@@ -6,6 +6,7 @@ import {
   Compass,
   Dices,
   FileSpreadsheet,
+  Hammer,
   HandCoinsIcon,
   Home,
   Map as MapIcon,
@@ -50,6 +51,12 @@ export const items = [
     title: "Containers & Bagagens",
     url: "/containers",
     icon: Backpack,
+    isBlocked: false,
+  },
+  {
+    title: "Oficina",
+    url: "/oficina",
+    icon: Hammer,
     isBlocked: false,
   },
   {
