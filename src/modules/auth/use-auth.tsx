@@ -6,7 +6,6 @@ import {
   getRedirectResult,
   onIdTokenChanged,
   signInWithPopup,
-  signInWithRedirect,
   type User,
 } from "firebase/auth";
 import { arrayUnion, doc, getDoc, setDoc } from "firebase/firestore";
@@ -168,11 +167,19 @@ export const useAuthStore = create<AuthState & AuthActions>((set) => ({
           ? String((error as { code?: unknown }).code)
           : "";
 
-      if (code === "auth/popup-blocked") {
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account" });
-        await signInWithRedirect(auth, provider);
-        return { success: true, redirected: true };
+      if (
+        code === "auth/popup-blocked" ||
+        code === "auth/operation-not-supported-in-this-environment" ||
+        code === "auth/web-storage-unsupported"
+      ) {
+        // Navegadores embutidos (ex.: Symbiote do TaleSpire) bloqueiam popups e particionam o
+        // sessionStorage, quebrando o signInWithRedirect ("missing initial state").
+        // Em vez de redirecionar, orientamos a usar o login com Discord (sem sessionStorage).
+        return {
+          success: false,
+          error:
+            'Este navegador não permite o login com Google (popup/redirect bloqueado). Use "Continuar com Discord" ou abra o app em um navegador comum.',
+        };
       }
 
       console.error("[Auth] Erro no login com Google:", error);
