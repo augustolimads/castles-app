@@ -76,6 +76,7 @@ export function ExportTaleSpireModal({
   const [presetId, setPresetId] = useState(TALESPIRE_BUILTIN_PRESETS[0].id);
   const [scale, setScale] = useState<TaleSpireGridScale>(2);
   const [includeGmOnly, setIncludeGmOnly] = useState(false);
+  const [flipForTaleSpire, setFlipForTaleSpire] = useState(true);
   const [secretDoorMode, setSecretDoorMode] =
     useState<SecretDoorExportMode>("wall");
   const [assetOverrides, setAssetOverrides] = useState<
@@ -130,6 +131,7 @@ export function ExportTaleSpireModal({
       scale,
       includeGmOnly,
       secretDoorMode,
+      flipForTaleSpire,
     })
       .then((res) => {
         if (!cancelled) {
@@ -161,6 +163,7 @@ export function ExportTaleSpireModal({
     scale,
     includeGmOnly,
     secretDoorMode,
+    flipForTaleSpire,
   ]);
 
   const handleUpdateOverride = (role: TaleSpireAssetRole, value: string) => {
@@ -324,6 +327,22 @@ export function ExportTaleSpireModal({
             </div>
           </div>
 
+          <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2">
+            <Checkbox
+              id="ts-flip-orientation"
+              checked={flipForTaleSpire}
+              onCheckedChange={(checked) =>
+                setFlipForTaleSpire(Boolean(checked))
+              }
+            />
+            <Label
+              htmlFor="ts-flip-orientation"
+              className="text-xs font-normal cursor-pointer leading-tight"
+            >
+              Orientação do TaleSpire (desmarque se sair espelhado)
+            </Label>
+          </div>
+
           {/* Resumo e validação de tamanho */}
           <div className="rounded-lg border bg-card p-3 space-y-2.5 text-xs">
             {generating ? (
@@ -382,8 +401,14 @@ export function ExportTaleSpireModal({
 
                 {/* Contagem por tipo de peça */}
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground pt-0.5">
-                  <span>Pisos: {result.countsByRole.floor}</span>
-                  <span>Paredes: {result.countsByRole.wall}</span>
+                  {result.countsByRole.floor2x2 > 0 && (
+                    <span>Pisos 2×2: {result.countsByRole.floor2x2}</span>
+                  )}
+                  <span>Pisos 1×1: {result.countsByRole.floor}</span>
+                  {result.countsByRole.wall2x1 > 0 && (
+                    <span>Paredes 2×1: {result.countsByRole.wall2x1}</span>
+                  )}
+                  <span>Paredes 1×1: {result.countsByRole.wall}</span>
                   <span>Cantos: {result.countsByRole.corner}</span>
                   <span>Portas: {result.countsByRole.door}</span>
                   {result.countsByRole.doorJamb > 0 && (
@@ -538,7 +563,8 @@ export function ExportTaleSpireModal({
                     {TALESPIRE_ASSET_SLOTS.map((slot) => {
                       const currentVal =
                         assetOverrides[slot.role] ??
-                        activePreset.assets[slot.role];
+                        activePreset.assets[slot.role] ??
+                        "";
                       const invalid =
                         Boolean(assetOverrides[slot.role]) &&
                         !isValidUuid(assetOverrides[slot.role] ?? "");
@@ -553,6 +579,9 @@ export function ExportTaleSpireModal({
                           <Input
                             id={`ts-slot-${slot.role}`}
                             value={currentVal}
+                            placeholder={
+                              slot.optional ? "Opcional (usa 1×1)" : undefined
+                            }
                             onChange={(e) =>
                               handleUpdateOverride(slot.role, e.target.value)
                             }

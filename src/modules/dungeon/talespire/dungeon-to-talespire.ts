@@ -32,6 +32,8 @@ export interface DungeonToTaleSpireOptions {
   includeGmOnly?: boolean;
   /** Como exportar portas secretas: parede sólida (padrão) ou porta normal */
   secretDoorMode?: SecretDoorExportMode;
+  /** Ajusta a orientação do 2D para a do TaleSpire (espelha o eixo X; padrão: true) */
+  flipForTaleSpire?: boolean;
 }
 
 export interface DungeonToTaleSpireResult {
@@ -79,6 +81,27 @@ const WALL_SHAPES: CandidateShape[] = [
   { kind: "corner", rotation: 180, edges: ["S", "E"] },
   { kind: "corner", rotation: 270, edges: ["E", "N"] },
 ];
+
+/**
+ * Converte a rotação de uma peça do grid 2D para a orientação do TaleSpire.
+ * A conversão equivale a espelhar o eixo X do mapa (verificado contra um slab
+ * ajustado manualmente no TaleSpire, que era exatamente uma rotação de 180°):
+ * - paredes/batentes: aresta W<->E (90<->270), N/S mantidas (0, 180)
+ * - cantos: NW<->NE, SW<->SE (0<->270, 90<->180)
+ * - demais peças (piso, porta, pilar): +180°
+ */
+function mirrorRotationForRole(role: TaleSpireAssetRole, rot: number): number {
+  switch (role) {
+    case "wall":
+    case "wall2x1":
+    case "doorJamb":
+      return (((360 - rot) % 360) + 360) % 360;
+    case "corner":
+      return (((270 - rot) % 360) + 360) % 360;
+    default:
+      return (rot + 180) % 360;
+  }
+}
 
 function hashFloorRotation(gx: number, gz: number): number {
   const h = Math.imul(gx + 17, 73856093) ^ Math.imul(gz + 31, 19349663);
@@ -201,6 +224,7 @@ export function buildTaleSpirePlacementsFromDungeon(
   const scale: TaleSpireGridScale = options?.scale ?? 2;
   const stride = scale + 1;
   const includeGmOnly = options?.includeGmOnly ?? false;
+  const flipForTaleSpire = options?.flipForTaleSpire ?? true;
   const secretDoorMode: SecretDoorExportMode =
     options?.secretDoorMode ?? "wall";
 
@@ -506,7 +530,9 @@ export function buildTaleSpirePlacementsFromDungeon(
   const placements: TaleSpireAssetPlacement[] = [];
   const countsByRole: Record<TaleSpireAssetRole, number> = {
     floor: 0,
+    floor2x2: 0,
     wall: 0,
+    wall2x1: 0,
     corner: 0,
     door: 0,
     doorJamb: 0,
@@ -523,22 +549,44 @@ export function buildTaleSpirePlacementsFromDungeon(
     x: number,
     z: number,
     rotation: number,
+    footprintW = 1,
+    footprintH = 1,
   ) => {
+    const uuid = preset.assets[role];
+    if (!uuid) return;
+
+    // Orientação do TaleSpire: espelha o eixo X do grid 2D (equivale ao slab que você
+    // ajustou manualmente). A âncora de peças multi-tile é o canto mínimo.
+    let xOut = x;
+    let baseRotation = rotation;
+    if (flipForTaleSpire) {
+      xOut = gridW - 1 - (x + footprintW - 1);
+      baseRotation = mirrorRotationForRole(role, rotation);
+    }
+
     const rotOffset = preset.rotationOffsets?.[role] ?? 0;
-    const finalRotation = (((rotation + rotOffset) % 360) + 360) % 360;
+    const finalRotation = (((baseRotation + rotOffset) % 360) + 360) % 360;
+    const elevation = preset.elevations[role] ?? 0;
     placements.push({
-      uuid: preset.assets[role],
-      x,
-      y: preset.elevations[role],
+      uuid,
+      x: xOut,
+      y: elevation,
       z,
       rotation: finalRotation,
     });
     countsByRole[role] += 1;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
+    if (xOut < minX) minX = xOut;
+    if (xOut + footprintW - 1 > maxX) maxX = xOut + footprintW - 1;
     if (z < minZ) minZ = z;
-    if (z > maxZ) maxZ = z;
+    if (z + footprintH - 1 > maxZ) maxZ = z + footprintH - 1;
   };
+
+  // Acumula pisos e paredes retas comuns para agrupamento guloso (floor2x2 e wall2x1)
+  const floorGrid = new Uint8Array(gridW * gridH);
+  const straightWallGrid: Array<EdgeSide | null> = new Array(
+    gridW * gridH,
+  ).fill(null);
+  const idxOf = (gx: number, gz: number) => gz * gridW + gx;
 
   for (let gz = 0; gz < gridH; gz++) {
     for (let gx = 0; gx < gridW; gx++) {
@@ -546,15 +594,12 @@ export function buildTaleSpirePlacementsFromDungeon(
       if (tile === "empty") continue;
 
       if (tile === "floor") {
-        const rot = preset.randomizeFloorRotation
-          ? hashFloorRotation(gx, gz)
-          : 0;
-        pushAsset("floor", gx, gz, rot);
+        floorGrid[idxOf(gx, gz)] = 1;
         continue;
       }
 
       if (tile === "door-h" || tile === "door-v") {
-        pushAsset("floor", gx, gz, 0);
+        floorGrid[idxOf(gx, gz)] = 1;
         pushAsset("door", gx, gz, tile === "door-h" ? 0 : 90);
         continue;
       }
@@ -566,7 +611,11 @@ export function buildTaleSpirePlacementsFromDungeon(
         const adjDoorSameAxis = isHorizontal
           ? isDoorTile(getTile(gx - 1, gz)) || isDoorTile(getTile(gx + 1, gz))
           : isDoorTile(getTile(gx, gz - 1)) || isDoorTile(getTile(gx, gz + 1));
-        pushAsset(adjDoorSameAxis ? "doorJamb" : "wall", gx, gz, rot);
+        if (adjDoorSameAxis) {
+          pushAsset("doorJamb", gx, gz, rot);
+        } else {
+          straightWallGrid[idxOf(gx, gz)] = edge;
+        }
         continue;
       }
 
@@ -615,10 +664,7 @@ export function buildTaleSpirePlacementsFromDungeon(
           (onlyVertex === "SE" && (fN || fW));
 
         if (hasInteriorFloor) {
-          const rot = preset.randomizeFloorRotation
-            ? hashFloorRotation(gx, gz)
-            : 0;
-          pushAsset("floor", gx, gz, rot);
+          floorGrid[idxOf(gx, gz)] = 1;
           const px = onlyVertex === "NE" || onlyVertex === "SE" ? gx + 0.5 : gx;
           const pz = onlyVertex === "SW" || onlyVertex === "SE" ? gz + 0.5 : gz;
           pushAsset("pillar", px, pz, 0);
@@ -680,12 +726,11 @@ export function buildTaleSpirePlacementsFromDungeon(
           const singleEdge = bestShape.edges[0];
           const isHorizontal = singleEdge === "N" || singleEdge === "S";
           const adjDoorSameAxis = isHorizontal ? dW || dE : dN || dS;
-          pushAsset(
-            adjDoorSameAxis ? "doorJamb" : "wall",
-            gx,
-            gz,
-            bestShape.rotation,
-          );
+          if (adjDoorSameAxis) {
+            pushAsset("doorJamb", gx, gz, bestShape.rotation);
+          } else {
+            straightWallGrid[idxOf(gx, gz)] = singleEdge;
+          }
         }
       } else {
         // Caso raro: interseção com 3+ arestas incompatíveis (ex.: ponta de parede fina de 1 quadrado)
@@ -695,6 +740,76 @@ export function buildTaleSpirePlacementsFromDungeon(
         pushAsset("wall", gx, gz, edgeToRotation(primaryEdge));
         pushAsset("wall", gx, gz, edgeToRotation(secondaryEdge));
       }
+    }
+  }
+
+  // 5b. Agrupamento guloso de pisos 2×2 (economiza até 75% das peças de chão)
+  const hasFloor2x2 = Boolean(preset.assets.floor2x2);
+  for (let gz = 0; gz < gridH; gz++) {
+    for (let gx = 0; gx < gridW; gx++) {
+      const i00 = idxOf(gx, gz);
+      if (!floorGrid[i00]) continue;
+
+      if (
+        hasFloor2x2 &&
+        gx + 1 < gridW &&
+        gz + 1 < gridH &&
+        floorGrid[idxOf(gx + 1, gz)] &&
+        floorGrid[idxOf(gx, gz + 1)] &&
+        floorGrid[idxOf(gx + 1, gz + 1)]
+      ) {
+        floorGrid[i00] = 0;
+        floorGrid[idxOf(gx + 1, gz)] = 0;
+        floorGrid[idxOf(gx, gz + 1)] = 0;
+        floorGrid[idxOf(gx + 1, gz + 1)] = 0;
+        const rot = preset.randomizeFloorRotation
+          ? hashFloorRotation(gx, gz)
+          : 0;
+        pushAsset("floor2x2", gx, gz, rot, 2, 2);
+      } else {
+        floorGrid[i00] = 0;
+        const rot = preset.randomizeFloorRotation
+          ? hashFloorRotation(gx, gz)
+          : 0;
+        pushAsset("floor", gx, gz, rot);
+      }
+    }
+  }
+
+  // 5c. Agrupamento guloso de paredes 2×1 (economiza até 50% das paredes retas)
+  const hasWall2x1 = Boolean(preset.assets.wall2x1);
+  for (let gz = 0; gz < gridH; gz++) {
+    for (let gx = 0; gx < gridW; gx++) {
+      const i0 = idxOf(gx, gz);
+      const edge = straightWallGrid[i0];
+      if (!edge) continue;
+
+      const rot = edgeToRotation(edge);
+      if (hasWall2x1) {
+        if (
+          (edge === "N" || edge === "S") &&
+          gx + 1 < gridW &&
+          straightWallGrid[idxOf(gx + 1, gz)] === edge
+        ) {
+          straightWallGrid[i0] = null;
+          straightWallGrid[idxOf(gx + 1, gz)] = null;
+          pushAsset("wall2x1", gx, gz, rot, 2, 1);
+          continue;
+        }
+        if (
+          (edge === "W" || edge === "E") &&
+          gz + 1 < gridH &&
+          straightWallGrid[idxOf(gx, gz + 1)] === edge
+        ) {
+          straightWallGrid[i0] = null;
+          straightWallGrid[idxOf(gx, gz + 1)] = null;
+          pushAsset("wall2x1", gx, gz, rot, 1, 2);
+          continue;
+        }
+      }
+
+      straightWallGrid[i0] = null;
+      pushAsset("wall", gx, gz, rot);
     }
   }
 

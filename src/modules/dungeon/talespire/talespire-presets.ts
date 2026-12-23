@@ -2,7 +2,9 @@ import { isValidUuid, normalizeUuid } from "./talespire-slab-codec";
 
 export type TaleSpireAssetRole =
   | "floor"
+  | "floor2x2"
   | "wall"
+  | "wall2x1"
   | "corner"
   | "door"
   | "doorJamb"
@@ -13,6 +15,7 @@ export interface TaleSpireAssetSlotMeta {
   label: string;
   description: string;
   defaultY: number;
+  optional?: boolean;
 }
 
 export const TALESPIRE_ASSET_SLOTS: TaleSpireAssetSlotMeta[] = [
@@ -23,10 +26,24 @@ export const TALESPIRE_ASSET_SLOTS: TaleSpireAssetSlotMeta[] = [
     defaultY: 0,
   },
   {
+    role: "floor2x2",
+    label: "Piso (2×2) — opcional",
+    description: "Substitui blocos 2×2 de piso 1×1 para economizar peças",
+    defaultY: 0,
+    optional: true,
+  },
+  {
     role: "wall",
     label: "Parede (1×1)",
     description: "Parede reta de 1 tile (rotações 0/90/180/270°)",
     defaultY: 0,
+  },
+  {
+    role: "wall2x1",
+    label: "Parede (2×1) — opcional",
+    description: "Agrupa pares de paredes retas seguidas para economizar peças",
+    defaultY: 0,
+    optional: true,
   },
   {
     role: "corner",
@@ -54,7 +71,18 @@ export const TALESPIRE_ASSET_SLOTS: TaleSpireAssetSlotMeta[] = [
   },
 ];
 
-export type TaleSpireTileSetAssets = Record<TaleSpireAssetRole, string>;
+export type TaleSpireCoreAssetRole =
+  | "floor"
+  | "wall"
+  | "corner"
+  | "door"
+  | "doorJamb"
+  | "pillar";
+
+export type TaleSpireTileSetAssets = Record<TaleSpireCoreAssetRole, string> & {
+  floor2x2?: string;
+  wall2x1?: string;
+};
 
 export interface DungeonTalespirePreset {
   id: string;
@@ -64,7 +92,9 @@ export interface DungeonTalespirePreset {
   /** Elevações padrão (em tiles) por papel */
   elevations: {
     floor: number;
+    floor2x2?: number;
     wall: number;
+    wall2x1?: number;
     corner: number;
     door: number;
     doorJamb: number;
@@ -83,10 +113,12 @@ export const CLASSIC_STONE_DUNGEON_PRESET: DungeonTalespirePreset = {
   id: "dungeon-cellar",
   name: "Dungeon Cellar",
   description:
-    "Tileset Dungeon Cellar padrão do TaleSpire (piso 1×1, paredes, cantos, portas, batentes e pilares).",
+    "Tileset Dungeon Cellar padrão do TaleSpire (pisos 1×1 e 2×2, paredes 1×1 e 2×1, cantos, portas, batentes e pilares).",
   assets: {
     floor: "d5900784-9510-4cf7-b017-f369448d0d52",
+    floor2x2: "bdd9483a-3d7c-4f06-bfdd-145765045c0d",
     wall: "ed0ad169-3248-411a-9eb0-4aada656fb61",
+    wall2x1: "6b269536-d48e-4b90-999f-a8bdb80addce",
     corner: "fdd3c8dc-9c94-4a63-a7d9-10ae36d07fe7",
     door: "a9759b32-9ad0-4157-ba8f-7d7e73a1f00c",
     doorJamb: "7e51a34b-b25f-485c-b1c0-a937a936e4c2",
@@ -94,7 +126,9 @@ export const CLASSIC_STONE_DUNGEON_PRESET: DungeonTalespirePreset = {
   },
   elevations: {
     floor: 0,
+    floor2x2: 0,
     wall: 0,
+    wall2x1: 0,
     corner: 0,
     door: 0.25,
     doorJamb: 0,
@@ -111,9 +145,10 @@ export const TAVERN_PRESET: DungeonTalespirePreset = {
   id: "tavern",
   name: "Tavern",
   description:
-    "Tileset Tavern do TaleSpire (assoalho de madeira alinhado, paredes, cantos, portas e pilares).",
+    "Tileset Tavern do TaleSpire (assoalho de madeira 1×1 e 2×2 alinhado, paredes, cantos, portas e pilares).",
   assets: {
     floor: "cf6063bb-5c6e-4107-b3e9-9c0c5ac75768",
+    floor2x2: "e62c6746-cecf-46bf-8b20-f81738f1d220",
     wall: "05b8b832-e457-4ea7-88d5-25fa44037f39",
     corner: "ff6b5a27-a041-4ba1-ad33-01d82c77bb34",
     door: "a9759b32-9ad0-4157-ba8f-7d7e73a1f00c",
@@ -122,6 +157,7 @@ export const TAVERN_PRESET: DungeonTalespirePreset = {
   },
   elevations: {
     floor: 0,
+    floor2x2: 0,
     wall: 0,
     corner: 0,
     door: 0.5,
@@ -139,10 +175,12 @@ export const RURAL_PRESET: DungeonTalespirePreset = {
   id: "rural",
   name: "Rural",
   description:
-    "Tileset Rural do TaleSpire (piso, paredes, cantos, portas e pilares).",
+    "Tileset Rural do TaleSpire (pisos 1×1 e 2×2, paredes 1×1 e 2×1, cantos, portas e pilares).",
   assets: {
     floor: "654a2e59-a5cf-439c-a897-59578264f3e8",
+    floor2x2: "6e8cee0f-afe4-4538-b0df-b339ab42bebb",
     wall: "ecc47cd7-0da1-429a-8a5a-3668f8f3b3cd",
+    wall2x1: "94aee0af-4148-4afa-99e6-8ea47258cf46",
     corner: "632ac7be-4a35-4249-a561-53b250d91293",
     door: "a6ebe880-6994-4dd7-8f4e-83ba4d57ce61",
     doorJamb: "ecc47cd7-0da1-429a-8a5a-3668f8f3b3cd",
@@ -150,7 +188,9 @@ export const RURAL_PRESET: DungeonTalespirePreset = {
   },
   elevations: {
     floor: 0,
+    floor2x2: 0,
     wall: 0,
+    wall2x1: 0,
     corner: 0,
     door: 0.5,
     doorJamb: 0,
@@ -158,6 +198,7 @@ export const RURAL_PRESET: DungeonTalespirePreset = {
   },
   rotationOffsets: {
     wall: 270,
+    wall2x1: 270,
     doorJamb: 270,
   },
   randomizeFloorRotation: true,
@@ -167,9 +208,10 @@ export const MEGADUNGEON_PRESET: DungeonTalespirePreset = {
   id: "megadungeon",
   name: "Megadungeon",
   description:
-    "Tileset Megadungeon do TaleSpire (piso, paredes, cantos, portas e pilares).",
+    "Tileset Megadungeon do TaleSpire (pisos 1×1 e 2×2, paredes, cantos, portas e pilares).",
   assets: {
     floor: "940d013f-c982-43e7-922a-0317cc1c74db",
+    floor2x2: "a3645a02-ba42-4711-9959-0bee2bf1bb82",
     wall: "c8312af8-8bfb-41e1-bb6e-30280686b168",
     corner: "0820791e-c1a8-4a1e-b690-f34b0cb276ba",
     door: "fa777637-f260-4d29-8448-979e8a8bb29e",
@@ -178,6 +220,7 @@ export const MEGADUNGEON_PRESET: DungeonTalespirePreset = {
   },
   elevations: {
     floor: 0,
+    floor2x2: 0,
     wall: 0,
     corner: 0,
     door: 0.5,
@@ -191,9 +234,10 @@ export const MARBLE_PALACE_PRESET: DungeonTalespirePreset = {
   id: "marble-palace",
   name: "Marble Palace",
   description:
-    "Tileset Marble Palace do TaleSpire (piso de mármore, paredes, cantos, portas e colunas).",
+    "Tileset Marble Palace do TaleSpire (pisos de mármore 1×1 e 2×2, paredes, cantos, portas e colunas).",
   assets: {
     floor: "50088ced-62b1-4fc7-bee3-7d5595cb9879",
+    floor2x2: "c5822a83-1bcc-45af-94cb-c4b12d213925",
     wall: "d5792cf1-56aa-48ae-8c94-e50ea984f8c7",
     corner: "f96be2eb-2443-4686-97b6-08490ef14e43",
     door: "78c166cc-8b34-4940-ae95-120f6a7d1942",
@@ -202,6 +246,7 @@ export const MARBLE_PALACE_PRESET: DungeonTalespirePreset = {
   },
   elevations: {
     floor: 0,
+    floor2x2: 0,
     wall: 0,
     corner: 0,
     door: 0.5,
@@ -215,10 +260,12 @@ export const DESERT_VILLAGE_PRESET: DungeonTalespirePreset = {
   id: "desert-village",
   name: "Desert Village",
   description:
-    "Tileset Desert Village do TaleSpire (piso, paredes, cantos, portas e pilares).",
+    "Tileset Desert Village do TaleSpire (pisos 1×1 e 2×2, paredes 1×1 e 2×1, cantos, portas e pilares).",
   assets: {
     floor: "35a4af95-4afc-45a8-a657-a5601f4ad879",
+    floor2x2: "9536a8fb-ab44-4b73-a430-6d17fd6316d4",
     wall: "2c70d1ce-d76e-44cf-980d-d69dd521204b",
+    wall2x1: "f1df0fec-badf-432b-8cf8-154f938aa755",
     corner: "af2a956b-85f1-48a3-b077-777373fedc85",
     door: "a9759b32-9ad0-4157-ba8f-7d7e73a1f00c",
     doorJamb: "2c70d1ce-d76e-44cf-980d-d69dd521204b",
@@ -226,7 +273,9 @@ export const DESERT_VILLAGE_PRESET: DungeonTalespirePreset = {
   },
   elevations: {
     floor: 0,
+    floor2x2: 0,
     wall: 0,
+    wall2x1: 0,
     corner: 0,
     door: 0.5,
     doorJamb: 0,
@@ -234,6 +283,7 @@ export const DESERT_VILLAGE_PRESET: DungeonTalespirePreset = {
   },
   rotationOffsets: {
     wall: 270,
+    wall2x1: 270,
     doorJamb: 270,
   },
   randomizeFloorRotation: true,
