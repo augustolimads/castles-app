@@ -220,7 +220,7 @@ export function ScrollsTab({
                 value={String(manualLevel)}
                 onValueChange={(v) => setManualLevel(Number(v))}
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger className="h-8 text-xs w-full min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -292,7 +292,7 @@ export function ScrollsTab({
                 value={ruleSource}
                 onValueChange={(v) => setRuleSource(v as "ggc" | "mt")}
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger className="h-8 text-xs w-full min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

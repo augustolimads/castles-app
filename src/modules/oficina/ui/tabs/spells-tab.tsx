@@ -148,7 +148,7 @@ export function SpellsTab({
                 value={mode}
                 onValueChange={(v) => setMode(v as NewSpellMode)}
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger className="h-8 text-xs w-full min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -168,7 +168,7 @@ export function SpellsTab({
                 value={String(spellLevel)}
                 onValueChange={(v) => setSpellLevel(Number(v))}
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger className="h-8 text-xs w-full min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -191,7 +191,7 @@ export function SpellsTab({
                 value={String(goldMultiplier)}
                 onValueChange={(v) => setGoldMultiplier(Number(v) as 1 | 2 | 4)}
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger className="h-8 text-xs w-full min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

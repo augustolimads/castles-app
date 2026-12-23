@@ -105,12 +105,12 @@ export function SiegeRollCard({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-        <div className="sm:col-span-2 space-y-1">
+        <div className="sm:col-span-2 space-y-1 min-w-0">
           <Label className="text-xs text-muted-foreground">
             Puxar atributos de ficha
           </Label>
           <Select value={selectedSheetId} onValueChange={setSelectedSheetId}>
-            <SelectTrigger className="h-8 text-xs">
+            <SelectTrigger className="h-8 text-xs w-full min-w-0">
               <SelectValue placeholder="Manual" />
             </SelectTrigger>
             <SelectContent>

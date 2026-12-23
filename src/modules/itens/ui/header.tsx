@@ -381,24 +381,24 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
     activeView === "kits";
 
   return (
-    <header className="sticky top-2 left-0 right-0 z-10 page-header-bar py-2 px-2 flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
+    <header className="sticky top-2 left-0 right-0 z-10 page-header-bar py-2 px-2 flex flex-col gap-2 w-full min-w-0">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 flex-1 min-w-0">
           <SidebarTrigger
             variant="outline"
             size="lg"
-            className="p-4 shrink-0"
+            className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:p-4 shrink-0"
           />
 
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 min-w-0 max-w-md">
             <Search
               className="absolute top-2.5 left-2.5 pointer-events-none text-muted-foreground"
-              size={18}
+              size={16}
             />
             <Input
               name="search"
-              className="w-full pl-9 pr-8 bg-background/90"
-              placeholder="Pesquise um item"
+              className="h-9 w-full pl-8 pr-7 text-xs sm:text-sm bg-background/90"
+              placeholder="Pesquisar item..."
               value={searchInputValue}
               onChange={(e) => handleSearchChange(e.target.value)}
             />
@@ -409,26 +409,26 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
                 onClick={() => handleSearchChange("")}
                 className="absolute top-2.5 right-2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                <X size={16} />
+                <X size={15} />
               </button>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <Button
             type="button"
             variant="outline"
             onClick={() => setMenuOpen(true)}
-            className="relative h-9 gap-2 cursor-pointer"
+            className="relative h-9 px-2.5 sm:px-3 gap-1.5 cursor-pointer"
             title="Abrir filtros e multiplicador de preços"
           >
-            <SlidersHorizontal className="h-4 w-4" />
+            <SlidersHorizontal className="h-4 w-4 shrink-0" />
             <span className="hidden sm:inline">Filtros</span>
             {activeFiltersCount > 0 && (
               <Badge
                 variant="secondary"
-                className="h-5 min-w-5 px-1.5 text-[11px] justify-center"
+                className="h-5 min-w-5 px-1 text-[10px] justify-center"
               >
                 {activeFiltersCount}
               </Badge>
@@ -436,7 +436,7 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
             {hasCustomMultiplier && (
               <Badge
                 variant="outline"
-                className="h-5 px-1.5 text-[11px] font-mono border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                className="hidden sm:inline-flex h-5 px-1.5 text-[11px] font-mono border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
               >
                 {formatMultiplierLabel(priceMultiplier)}
               </Badge>
@@ -463,12 +463,12 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
             )}
           </div>
 
-          <div className="flex items-center gap-2 xl:hidden">
+          <div className="flex items-center gap-1.5 xl:hidden">
             <CartDrawer>
               <Button
                 variant="outline"
                 title="Carrinho de compras"
-                className="cursor-pointer h-9 px-3"
+                className="cursor-pointer h-9 px-2.5 sm:px-3"
               >
                 <ShoppingBasket className="h-4 w-4" />
               </Button>
@@ -477,6 +477,30 @@ export function Header({ activeView, onSetView, lists = [] }: HeaderProps) {
           </div>
         </div>
       </div>
+
+      {(hasCustomMultiplier || activeView === "kits") && (
+        <div className="flex sm:hidden items-center justify-between gap-2 text-[11px] px-1">
+          {activeView === "kits" ? (
+            <button
+              type="button"
+              onClick={handleToggleKits}
+              className="font-semibold text-primary hover:underline cursor-pointer"
+            >
+              ← Voltar para vitrine de itens
+            </button>
+          ) : (
+            <span />
+          )}
+          {hasCustomMultiplier && (
+            <Badge
+              variant="outline"
+              className="h-5 px-1.5 text-[10px] font-mono border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+            >
+              Preços {formatMultiplierLabel(priceMultiplier)}
+            </Badge>
+          )}
+        </div>
+      )}
 
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
         <DialogContent className="sm:max-w-md">

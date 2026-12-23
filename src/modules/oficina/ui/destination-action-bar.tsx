@@ -182,7 +182,7 @@ export function DestinationActionBar({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 min-w-0">
           <Label className="text-xs text-muted-foreground">
             {sheetsOnly ? "Ficha do Conjurador" : "Ficha ou Bagagem de destino"}
           </Label>
@@ -190,7 +190,7 @@ export function DestinationActionBar({
             value={encodeDestination(destination)}
             onValueChange={(v) => onDestinationChange(decodeDestination(v))}
           >
-            <SelectTrigger className="h-9 text-xs">
+            <SelectTrigger className="h-9 text-xs w-full min-w-0">
               <SelectValue placeholder="Selecione o destino..." />
             </SelectTrigger>
             <SelectContent>
@@ -273,13 +273,13 @@ export function DestinationActionBar({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+      <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center sm:justify-end gap-2 pt-1">
         <Button
           type="button"
           variant="outline"
           size="sm"
           onClick={() => void handleCopy()}
-          className="gap-1.5 cursor-pointer"
+          className="gap-1.5 cursor-pointer w-full sm:w-auto"
         >
           {copied ? (
             <>
@@ -299,7 +299,7 @@ export function DestinationActionBar({
           size="sm"
           disabled={disabled || !destination || insufficientGold}
           onClick={onConfirm}
-          className="gap-1.5 cursor-pointer"
+          className="gap-1.5 cursor-pointer w-full sm:w-auto"
         >
           <Send className="h-3.5 w-3.5" />
           {actionLabel}

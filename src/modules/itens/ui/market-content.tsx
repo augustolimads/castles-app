@@ -36,7 +36,7 @@ interface MarketContentProps {
 
 function MarketSkeleton() {
   return (
-    <div className="py-4 grid grid-cols lg:grid-cols-2 xl:grid-cols-3 gap-4">
+    <div className="py-4 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
       {SKELETON_KEYS.map((key) => (
         <div key={key} className="h-32 bg-muted rounded animate-pulse" />
       ))}
@@ -85,7 +85,7 @@ function MarketContentInner({ items: initialItems }: MarketContentProps) {
   return (
     <CartProvider>
       <Header activeView={activeView} onSetView={setActiveView} lists={lists} />
-      <div className="flex gap-6 min-h-screen">
+      <div className="flex flex-col xl:flex-row xl:gap-6 min-h-screen w-full min-w-0">
         <div className="flex-1 min-w-0">
           {error && (
             <div className="py-4 text-sm text-destructive">{error}</div>

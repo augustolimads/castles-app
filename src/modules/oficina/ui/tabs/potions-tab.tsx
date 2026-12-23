@@ -245,21 +245,24 @@ export function PotionsTab({
         value={subMode}
         onValueChange={(v) => setSubMode(v as PotionSubMode)}
       >
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="flex w-full justify-start overflow-x-auto sm:grid sm:grid-cols-3 h-auto gap-1 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabsTrigger
             value="existing"
-            className="gap-1.5 cursor-pointer text-xs"
+            className="gap-1.5 py-2 px-3 sm:px-2 shrink-0 flex-none sm:flex-1 cursor-pointer text-xs"
           >
             <FlaskConical className="h-3.5 w-3.5" />
-            Poção Existente (Tab. 16.13)
+            Poção Existente
           </TabsTrigger>
-          <TabsTrigger value="new" className="gap-1.5 cursor-pointer text-xs">
+          <TabsTrigger
+            value="new"
+            className="gap-1.5 py-2 px-3 sm:px-2 shrink-0 flex-none sm:flex-1 cursor-pointer text-xs"
+          >
             <Sparkles className="h-3.5 w-3.5" />
-            Nova Poção (Tab. 16.14)
+            Nova Poção
           </TabsTrigger>
           <TabsTrigger
             value="holy-water"
-            className="gap-1.5 cursor-pointer text-xs"
+            className="gap-1.5 py-2 px-3 sm:px-2 shrink-0 flex-none sm:flex-1 cursor-pointer text-xs"
           >
             <Droplets className="h-3.5 w-3.5" />
             Água Benta / Profana
@@ -277,7 +280,7 @@ export function PotionsTab({
                   value={selectedPotionName}
                   onValueChange={setSelectedPotionName}
                 >
-                  <SelectTrigger className="h-9 text-xs">
+                  <SelectTrigger className="h-9 text-xs w-full min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -398,7 +401,7 @@ export function PotionsTab({
                     value={String(newSpellLevel)}
                     onValueChange={(v) => setNewSpellLevel(Number(v))}
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger className="h-8 text-xs w-full min-w-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -596,7 +599,7 @@ export function PotionsTab({
                   value={waterKind}
                   onValueChange={(v) => setWaterKind(v as "benta" | "profana")}
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger className="h-8 text-xs w-full min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -613,7 +616,7 @@ export function PotionsTab({
                     setWaterSource(v as "ritual" | "templo")
                   }
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger className="h-8 text-xs w-full min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

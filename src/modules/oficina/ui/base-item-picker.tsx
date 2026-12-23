@@ -196,25 +196,25 @@ export function BaseItemPicker({
             setTab(ownedSummary.items.length > 0 ? "owned" : "compendium");
             setModalOpen(true);
           }}
-          className="h-7 gap-1.5 text-xs cursor-pointer"
+          className="h-7 gap-1.5 text-xs cursor-pointer max-w-full"
         >
-          <Search className="h-3.5 w-3.5" />
-          Escolher do Compendium / Inventário
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Compendium / Inventário</span>
         </Button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-        <div className="sm:col-span-5 space-y-1">
+        <div className="sm:col-span-5 space-y-1 min-w-0">
           <Label className="text-xs text-muted-foreground">Nome do item</Label>
           <Input
             value={value.name}
             onChange={(e) => onChange({ ...value, name: e.target.value })}
             placeholder="Ex.: Espada Longa"
-            className="h-8 text-xs"
+            className="h-8 text-xs w-full"
           />
         </div>
 
-        <div className="sm:col-span-3 space-y-1">
+        <div className="sm:col-span-3 space-y-1 min-w-0">
           <Label className="text-xs text-muted-foreground">Categoria</Label>
           <Select
             value={value.category}
@@ -231,7 +231,7 @@ export function BaseItemPicker({
               })
             }
           >
-            <SelectTrigger className="h-8 text-xs">
+            <SelectTrigger className="h-8 text-xs w-full min-w-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -321,20 +321,20 @@ export function MagicItemsTab({
         value={subMode}
         onValueChange={(v) => setSubMode(v as "create" | "recharge")}
       >
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList className="flex w-full justify-start overflow-x-auto sm:grid sm:grid-cols-2 h-auto gap-1 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabsTrigger
             value="create"
-            className="gap-1.5 cursor-pointer text-xs"
+            className="gap-1.5 py-2 px-3 sm:px-2 shrink-0 flex-none sm:flex-1 cursor-pointer text-xs"
           >
             <WandSparkles className="h-3.5 w-3.5" />
-            Criar / Encantar Item Mágico
+            Criar / Encantar Item
           </TabsTrigger>
           <TabsTrigger
             value="recharge"
-            className="gap-1.5 cursor-pointer text-xs"
+            className="gap-1.5 py-2 px-3 sm:px-2 shrink-0 flex-none sm:flex-1 cursor-pointer text-xs"
           >
             <BatteryCharging className="h-3.5 w-3.5" />
-            Recarregar Varinha / Cajado / Bastão
+            Recarregar Varinha / Cajado
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -359,7 +359,7 @@ export function MagicItemsTab({
                     value={method}
                     onValueChange={(v) => setMethod(v as MagicCreationMethod)}
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger className="h-8 text-xs w-full min-w-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -381,7 +381,7 @@ export function MagicItemsTab({
                       setCasterType(v as "arcano" | "divino")
                     }
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger className="h-8 text-xs w-full min-w-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -417,7 +417,7 @@ export function MagicItemsTab({
                     value={effectKind}
                     onValueChange={(v) => setEffectKind(v as MagicEffectKindId)}
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger className="h-8 text-xs w-full min-w-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -437,7 +437,7 @@ export function MagicItemsTab({
                       value={String(bonusValue)}
                       onValueChange={(v) => setBonusValue(Number(v))}
                     >
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger className="h-8 text-xs w-full min-w-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -559,7 +559,7 @@ export function MagicItemsTab({
                       value={xpSource}
                       onValueChange={(v) => setXpSource(v as XpDonorSource)}
                     >
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger className="h-8 text-xs w-full min-w-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

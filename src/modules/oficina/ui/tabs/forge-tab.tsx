@@ -318,7 +318,7 @@ export function ForgeTab({
                   setMasterworkChoice(v as MasterworkWeaponChoice)
                 }
               >
-                <SelectTrigger className="h-8 text-xs max-w-xs">
+                <SelectTrigger className="h-8 text-xs w-full sm:max-w-xs min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -374,7 +374,7 @@ export function ForgeTab({
                   value={repairKind}
                   onValueChange={(v) => setRepairKind(v as RepairKindId)}
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger className="h-8 text-xs w-full min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -409,7 +409,7 @@ export function ForgeTab({
                   value={adeptSkill}
                   onValueChange={(v) => setAdeptSkill(v as AdeptSkillLevelId)}
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger className="h-8 text-xs w-full min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -429,7 +429,7 @@ export function ForgeTab({
                     setAdeptDifficulty(v as AdeptDifficultyId)
                   }
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger className="h-8 text-xs w-full min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -444,7 +444,7 @@ export function ForgeTab({
               <div className="space-y-1">
                 <Label className="text-xs">Tipo de fabricação (unidade)</Label>
                 <Select value={adeptUnit} onValueChange={setAdeptUnit}>
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger className="h-8 text-xs w-full min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
