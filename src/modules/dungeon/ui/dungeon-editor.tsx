@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Boxes,
   Check,
   CloudOff,
   CloudUpload,
@@ -79,6 +80,7 @@ import {
 import { exportDungeonToPngDataUrl } from "../engine/renderer";
 import { DungeonCanvas } from "./dungeon-canvas";
 import { DungeonToolbar, type EditorToolState } from "./dungeon-toolbar";
+import { ExportTaleSpireModal } from "./export-talespire-modal";
 
 interface DungeonEditorProps {
   id: string;
@@ -144,6 +146,7 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
   } | null>(null);
 
   const [isResizeOpen, setIsResizeOpen] = useState(false);
+  const [isTaleSpireOpen, setIsTaleSpireOpen] = useState(false);
   const [expandDelta, setExpandDelta] = useState({
     north: 0,
     south: 0,
@@ -684,6 +687,20 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
               type="button"
               variant="outline"
               size="sm"
+              onClick={() => setIsTaleSpireOpen(true)}
+              title="Converter e copiar mapa para o TaleSpire"
+              className="h-8 gap-1.5 px-2.5 text-xs cursor-pointer"
+            >
+              <Boxes className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">TaleSpire</span>
+            </Button>
+          )}
+
+          {isOwner && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => void handleShareLink()}
               className="h-8 gap-1.5 px-2.5 text-xs cursor-pointer"
             >
@@ -720,6 +737,13 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
                   >
                     <Download className="h-4 w-4 mr-2" />
                     Exportar PNG (Mestre)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => setIsTaleSpireOpen(true)}
+                    className="cursor-pointer"
+                  >
+                    <Boxes className="h-4 w-4 mr-2" />
+                    Enviar para TaleSpire
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={handleExportJson}
@@ -1097,6 +1121,11 @@ export function DungeonEditor({ id }: DungeonEditorProps) {
           </Dialog>
         );
       })()}
+      <ExportTaleSpireModal
+        open={isTaleSpireOpen}
+        onOpenChange={setIsTaleSpireOpen}
+        map={activeMap}
+      />
     </div>
   );
 }

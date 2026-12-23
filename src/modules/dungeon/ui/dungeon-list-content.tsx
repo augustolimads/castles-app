@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Share2,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -51,6 +52,11 @@ import {
   MIN_DUNGEON_DIM,
 } from "../domain/types";
 import { exportDungeonToPngDataUrl } from "../engine/renderer";
+import {
+  convertWatabouToDungeonMap,
+  isWatabouDungeonJson,
+} from "../talespire/watabou-importer";
+import { ImportWatabouModal } from "./import-watabou-modal";
 
 const SIZE_PRESETS = [
   { label: "Pequeno (20×16)", width: 20, height: 16 },
@@ -78,6 +84,7 @@ export function DungeonListContent() {
 
   const [search, setSearch] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isWatabouOpen, setIsWatabouOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newWidth, setNewWidth] = useState(32);
   const [newHeight, setNewHeight] = useState(24);
@@ -123,19 +130,36 @@ export function DungeonListContent() {
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as Partial<DungeonMap>;
+      const parsed = JSON.parse(text) as unknown;
+      const mapPayload: Partial<DungeonMap> = isWatabouDungeonJson(parsed)
+        ? convertWatabouToDungeonMap(parsed).mapData
+        : (parsed as Partial<DungeonMap>);
       const imported = importMapJson(
-        parsed,
+        mapPayload,
         user?.uid ?? null,
         user?.displayName ?? user?.email ?? null,
       );
-      toast.success(`Mapa "${imported.name}" importado!`);
+      toast.success(
+        isWatabouDungeonJson(parsed)
+          ? `Masmorra Watabou "${imported.name}" importada!`
+          : `Mapa "${imported.name}" importado!`,
+      );
       router.push(`/dungeon/${imported.id}`);
     } catch {
       toast.error("Arquivo JSON inválido.");
     } finally {
       e.target.value = "";
     }
+  };
+
+  const handleImportWatabou = (mapData: Partial<DungeonMap>) => {
+    const imported = importMapJson(
+      mapData,
+      user?.uid ?? null,
+      user?.displayName ?? user?.email ?? null,
+    );
+    toast.success(`Masmorra Watabou "${imported.name}" importada!`);
+    router.push(`/dungeon/${imported.id}`);
   };
 
   const handleShare = async (map: DungeonMap) => {
@@ -234,11 +258,21 @@ export function DungeonListContent() {
           <Button
             type="button"
             variant="outline"
+            onClick={() => setIsWatabouOpen(true)}
+            className="cursor-pointer"
+          >
+            <Sparkles className="h-4 w-4 sm:mr-2" />
+            <span className="hidden sm:inline">Importar Watabou</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
             onClick={() => fileInputRef.current?.click()}
             className="cursor-pointer"
           >
-            <Upload className="h-4 w-4 mr-2" />
-            Importar
+            <Upload className="h-4 w-4 sm:mr-2" />
+            <span className="hidden sm:inline">Importar</span>
           </Button>
 
           <Button
@@ -294,6 +328,15 @@ export function DungeonListContent() {
               >
                 <Plus className="h-4 w-4 mr-1.5" />
                 Novo Mapa em Branco
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsWatabouOpen(true)}
+                className="cursor-pointer"
+              >
+                <Sparkles className="h-4 w-4 mr-1.5" />
+                Importar Watabou (JSON)
               </Button>
               <Button
                 type="button"
@@ -579,6 +622,11 @@ export function DungeonListContent() {
           </form>
         </DialogContent>
       </Dialog>
+      <ImportWatabouModal
+        open={isWatabouOpen}
+        onOpenChange={setIsWatabouOpen}
+        onImport={handleImportWatabou}
+      />
     </div>
   );
 }
