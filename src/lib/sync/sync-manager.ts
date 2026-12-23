@@ -192,9 +192,21 @@ export function sanitizeForFirestore(value: unknown): unknown {
   if (value === null || typeof value !== "object") return value;
 
   if (Array.isArray(value)) {
-    return value.map((item) =>
-      item === undefined ? null : sanitizeForFirestore(item),
-    );
+    return value.map((item) => {
+      if (item === undefined) return null;
+      // Firestore não suporta arrays aninhados (ex.: tuplas [x, y] legadas em boards-data)
+      if (Array.isArray(item)) {
+        if (
+          item.length === 2 &&
+          typeof item[0] === "number" &&
+          typeof item[1] === "number"
+        ) {
+          return { x: item[0], y: item[1] };
+        }
+        return { items: sanitizeForFirestore(item) };
+      }
+      return sanitizeForFirestore(item);
+    });
   }
 
   const sanitized: Record<string, unknown> = {};

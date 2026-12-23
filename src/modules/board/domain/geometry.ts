@@ -1,4 +1,4 @@
-import type { BoardItem, BoardStroke } from "./types";
+import type { BoardItem, BoardPoint, BoardStroke } from "./types";
 
 export interface ConnectorGeometry {
   path: string;
@@ -73,23 +73,23 @@ export function computeConnectorGeometry(
 /**
  * Gera um caminho SVG suavizado com curvas quadráticas a partir de pontos de caneta.
  */
-export function buildSmoothStrokePath(points: Array<[number, number]>): string {
+export function buildSmoothStrokePath(points: BoardPoint[]): string {
   if (points.length === 0) return "";
   if (points.length === 1) {
-    const [x, y] = points[0];
+    const { x, y } = points[0];
     return `M ${x.toFixed(1)} ${y.toFixed(1)} L ${(x + 0.1).toFixed(1)} ${(y + 0.1).toFixed(1)}`;
   }
 
-  let d = `M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
   for (let i = 1; i < points.length - 1; i++) {
-    const [x0, y0] = points[i];
-    const [x1, y1] = points[i + 1];
-    const mx = (x0 + x1) / 2;
-    const my = (y0 + y1) / 2;
-    d += ` Q ${x0.toFixed(1)} ${y0.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const mx = (p0.x + p1.x) / 2;
+    const my = (p0.y + p1.y) / 2;
+    d += ` Q ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
   }
   const last = points[points.length - 1];
-  d += ` L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
+  d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
   return d;
 }
 
@@ -97,29 +97,40 @@ export function buildSmoothStrokePath(points: Array<[number, number]>): string {
  * Reduz pontos muito próximos para manter os traços leves para localStorage e Firebase.
  */
 export function simplifyStrokePoints(
-  points: Array<[number, number]>,
+  points: BoardPoint[],
   minDistance = 3,
-): Array<[number, number]> {
-  if (points.length <= 2) return points;
+): BoardPoint[] {
+  if (points.length <= 2) {
+    return points.map((p) => ({
+      x: Math.round(p.x * 10) / 10,
+      y: Math.round(p.y * 10) / 10,
+    }));
+  }
   const minSq = minDistance * minDistance;
-  const out: Array<[number, number]> = [
-    [Math.round(points[0][0] * 10) / 10, Math.round(points[0][1] * 10) / 10],
+  const out: BoardPoint[] = [
+    {
+      x: Math.round(points[0].x * 10) / 10,
+      y: Math.round(points[0].y * 10) / 10,
+    },
   ];
 
   for (let i = 1; i < points.length - 1; i++) {
     const prev = out[out.length - 1];
-    const dx = points[i][0] - prev[0];
-    const dy = points[i][1] - prev[1];
+    const dx = points[i].x - prev.x;
+    const dy = points[i].y - prev.y;
     if (dx * dx + dy * dy >= minSq) {
-      out.push([
-        Math.round(points[i][0] * 10) / 10,
-        Math.round(points[i][1] * 10) / 10,
-      ]);
+      out.push({
+        x: Math.round(points[i].x * 10) / 10,
+        y: Math.round(points[i].y * 10) / 10,
+      });
     }
   }
 
   const last = points[points.length - 1];
-  out.push([Math.round(last[0] * 10) / 10, Math.round(last[1] * 10) / 10]);
+  out.push({
+    x: Math.round(last.x * 10) / 10,
+    y: Math.round(last.y * 10) / 10,
+  });
   return out;
 }
 
@@ -161,8 +172,8 @@ export function isPointNearStroke(
   const pts = stroke.points;
   if (pts.length === 0) return false;
   if (pts.length === 1) {
-    const dx = px - pts[0][0];
-    const dy = py - pts[0][1];
+    const dx = px - pts[0].x;
+    const dy = py - pts[0].y;
     return dx * dx + dy * dy <= hitSq;
   }
 
@@ -170,10 +181,10 @@ export function isPointNearStroke(
     const distSq = pointToSegmentDistanceSq(
       px,
       py,
-      pts[i][0],
-      pts[i][1],
-      pts[i + 1][0],
-      pts[i + 1][1],
+      pts[i].x,
+      pts[i].y,
+      pts[i + 1].x,
+      pts[i + 1].y,
     );
     if (distSq <= hitSq) return true;
   }

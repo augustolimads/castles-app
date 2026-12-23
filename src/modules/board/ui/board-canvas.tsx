@@ -5,7 +5,9 @@ import {
   ArrowUpRight,
   BookMarked,
   BookSearch,
+  Check,
   Circle,
+  CloudUpload,
   Copy,
   Download,
   Eraser,
@@ -16,6 +18,7 @@ import {
   Hand,
   HelpCircle,
   Link2,
+  Loader2,
   Maximize2,
   Minus,
   MousePointer2,
@@ -50,7 +53,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import { useBoardStore } from "../data/board-store";
+import { syncBoardsToFirebase, useBoardStore } from "../data/board-store";
 import {
   buildSmoothStrokePath,
   computeConnectorGeometry,
@@ -68,6 +71,7 @@ import {
   type BoardViewport,
   generateBoardId,
   getColorPreset,
+  normalizeBoardStrokes,
   PEN_COLORS,
   PEN_WIDTHS,
 } from "../domain/types";
@@ -128,6 +132,24 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
   });
   const [titleDraft, setTitleDraft] = useState("");
   const [loadedBoardId, setLoadedBoardId] = useState<string | null>(null);
+  const [hasUnsynced, setHasUnsynced] = useState(false);
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+
+  const latestContentRef = useRef<{
+    items: BoardItem[];
+    connectors: BoardConnector[];
+    strokes: BoardStroke[];
+    viewport: BoardViewport;
+    title: string;
+  }>({
+    items: [],
+    connectors: [],
+    strokes: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
+    title: "",
+  });
+  const dirtyRef = useRef(false);
+  const skipFirstContentEffectRef = useRef(true);
 
   // Histórico Undo/Redo
   const [past, setPast] = useState<BoardSnapshot[]>([]);
@@ -195,32 +217,133 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
   // Carregar estado inicial do board quando disponível
   useEffect(() => {
     if (!board || loadedBoardId === board.id) return;
+    const normalizedStrokes = normalizeBoardStrokes(board.strokes);
     setItems(board.items ?? []);
     setConnectors(board.connectors ?? []);
-    setStrokes(board.strokes ?? []);
+    setStrokes(normalizedStrokes);
     setViewport(board.viewport ?? { x: 0, y: 0, zoom: 1 });
     setTitleDraft(board.title);
     setPast([]);
     setFuture([]);
+    skipFirstContentEffectRef.current = true;
+    dirtyRef.current = false;
+    setHasUnsynced(false);
     setLoadedBoardId(board.id);
   }, [board, loadedBoardId]);
 
-  // Autosave debounced no store persistido (e sincronizado com Firebase)
+  // Mantém snapshot mais recente em ref para flush síncrono ao sair da página
+  useEffect(() => {
+    latestContentRef.current = {
+      items,
+      connectors,
+      strokes,
+      viewport,
+      title: titleDraft,
+    };
+  }, [items, connectors, strokes, viewport, titleDraft]);
+
+  // Salva alterações de conteúdo APENAS localmente (offline-first, 0 escritas no Firebase)
+  useEffect(() => {
+    if (!loadedBoardId || loadedBoardId !== boardId) return;
+    if (skipFirstContentEffectRef.current) {
+      skipFirstContentEffectRef.current = false;
+      return;
+    }
+    dirtyRef.current = true;
+    setHasUnsynced(true);
+    const timer = window.setTimeout(() => {
+      saveBoardContent(boardId, {
+        items,
+        connectors,
+        strokes,
+        viewport: latestContentRef.current.viewport,
+        markDirty: true,
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [boardId, loadedBoardId, items, connectors, strokes, saveBoardContent]);
+
+  // Salva viewport (pan/zoom) apenas localmente sem marcar alteração pendente de nuvem
   useEffect(() => {
     if (!loadedBoardId || loadedBoardId !== boardId) return;
     const timer = window.setTimeout(() => {
-      saveBoardContent(boardId, { items, connectors, strokes, viewport });
-    }, 350);
+      saveBoardContent(boardId, {
+        items: latestContentRef.current.items,
+        connectors: latestContentRef.current.connectors,
+        strokes: latestContentRef.current.strokes,
+        viewport,
+        markDirty: false,
+      });
+    }, 500);
     return () => window.clearTimeout(timer);
-  }, [
-    boardId,
-    loadedBoardId,
-    items,
-    connectors,
-    strokes,
-    viewport,
-    saveBoardContent,
-  ]);
+  }, [boardId, loadedBoardId, viewport, saveBoardContent]);
+
+  const flushAndSyncToFirebase = useCallback(
+    async (showToast = false) => {
+      if (!loadedBoardId || loadedBoardId !== boardId) return;
+      const latest = latestContentRef.current;
+      saveBoardContent(boardId, {
+        items: latest.items,
+        connectors: latest.connectors,
+        strokes: latest.strokes,
+        viewport: latest.viewport,
+        markDirty: dirtyRef.current,
+      });
+      setIsSyncingCloud(true);
+      try {
+        await syncBoardsToFirebase();
+        dirtyRef.current = false;
+        setHasUnsynced(false);
+        if (showToast) {
+          toast.success("Quadro sincronizado com a nuvem!");
+        }
+      } catch (error) {
+        console.error("[BoardCanvas] Erro ao sincronizar quadro:", error);
+        if (showToast) {
+          toast.error(
+            "Não foi possível sincronizar agora. Dados salvos localmente.",
+          );
+        }
+      } finally {
+        setIsSyncingCloud(false);
+      }
+    },
+    [boardId, loadedBoardId, saveBoardContent],
+  );
+
+  // Envia para o Firebase apenas ao sair da página / ocultar aba (se houver alterações)
+  useEffect(() => {
+    if (!loadedBoardId || loadedBoardId !== boardId) return;
+
+    const flushIfDirty = () => {
+      if (!dirtyRef.current) return;
+      const latest = latestContentRef.current;
+      saveBoardContent(boardId, {
+        items: latest.items,
+        connectors: latest.connectors,
+        strokes: latest.strokes,
+        viewport: latest.viewport,
+        markDirty: true,
+      });
+      dirtyRef.current = false;
+      void syncBoardsToFirebase();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        flushIfDirty();
+      }
+    };
+
+    window.addEventListener("pagehide", flushIfDirty);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("pagehide", flushIfDirty);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      flushIfDirty();
+    };
+  }, [boardId, loadedBoardId, saveBoardContent]);
 
   const currentSnapshot = useCallback(
     (): BoardSnapshot => ({
@@ -574,11 +697,11 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
       maxY = Math.max(maxY, item.y + item.h);
     }
     for (const stroke of strokes) {
-      for (const [px, py] of stroke.points) {
-        minX = Math.min(minX, px);
-        minY = Math.min(minY, py);
-        maxX = Math.max(maxX, px);
-        maxY = Math.max(maxY, py);
+      for (const pt of stroke.points) {
+        minX = Math.min(minX, pt.x);
+        minY = Math.min(minY, pt.y);
+        maxX = Math.max(maxX, pt.x);
+        maxY = Math.max(maxY, pt.y);
       }
     }
 
@@ -624,7 +747,7 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
       setEditingItemId(null);
       setActiveStroke({
         id: generateBoardId("stroke"),
-        points: [[wx, wy]],
+        points: [{ x: wx, y: wy }],
         color: penColor,
         width: penWidth,
       });
@@ -687,7 +810,7 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
 
     if (activeStroke) {
       setActiveStroke((prev) =>
-        prev ? { ...prev, points: [...prev.points, [wx, wy]] } : null,
+        prev ? { ...prev, points: [...prev.points, { x: wx, y: wy }] } : null,
       );
       return;
     }
@@ -980,7 +1103,13 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
           <Input
             value={titleDraft}
             onChange={(e) => setTitleDraft(e.target.value)}
-            onBlur={() => updateBoardMeta(board.id, { title: titleDraft })}
+            onBlur={() => {
+              if (titleDraft.trim() && titleDraft.trim() !== board.title) {
+                updateBoardMeta(board.id, { title: titleDraft });
+                dirtyRef.current = true;
+                setHasUnsynced(true);
+              }
+            }}
             className="h-8 w-40 sm:w-56 border-transparent bg-transparent px-2 text-xs sm:text-sm font-semibold focus-visible:border-input"
             aria-label="Nome do quadro"
           />
@@ -1195,8 +1324,33 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
           </div>
         )}
 
-        {/* Controles Undo/Redo/Grid/Export */}
+        {/* Controles Sync/Undo/Redo/Grid/Export */}
         <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-border/80 bg-card/90 backdrop-blur-md px-1.5 py-1.5 shadow-sm">
+          <Button
+            type="button"
+            variant={hasUnsynced ? "default" : "ghost"}
+            size="sm"
+            disabled={isSyncingCloud}
+            onClick={() => void flushAndSyncToFirebase(true)}
+            className="h-8 gap-1.5 px-2.5 text-xs cursor-pointer"
+            title="Enviar alterações do quadro para o Firebase (também envia automaticamente ao sair)"
+          >
+            {isSyncingCloud ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : hasUnsynced ? (
+              <CloudUpload className="h-3.5 w-3.5" />
+            ) : (
+              <Check className="h-3.5 w-3.5 text-emerald-500" />
+            )}
+            <span className="hidden sm:inline">
+              {isSyncingCloud
+                ? "Sincronizando..."
+                : hasUnsynced
+                  ? "Sincronizar"
+                  : "Salvo"}
+            </span>
+          </Button>
+          <div className="h-4 w-px bg-border mx-0.5" />
           <Button
             type="button"
             variant="ghost"

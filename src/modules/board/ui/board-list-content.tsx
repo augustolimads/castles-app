@@ -1,9 +1,12 @@
 "use client";
 
 import {
+  Check,
+  CloudUpload,
   Copy,
   ExternalLink,
   LayoutDashboard,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -12,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ChangeEvent, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,7 +46,7 @@ import {
 } from "@/components/ui/select";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Textarea } from "@/components/ui/textarea";
-import { useBoardStore } from "../data/board-store";
+import { syncBoardsToFirebase, useBoardStore } from "../data/board-store";
 import type { BoardDocument, BoardSort } from "../domain/types";
 
 function formatShortDate(iso: string): string {
@@ -61,6 +64,7 @@ function formatShortDate(iso: string): string {
 export function BoardListContent() {
   const router = useRouter();
   const boardsRecord = useBoardStore((s) => s.boards);
+  const hasUnsyncedChanges = useBoardStore((s) => s.hasUnsyncedChanges);
   const createBoard = useBoardStore((s) => s.createBoard);
   const updateBoardMeta = useBoardStore((s) => s.updateBoardMeta);
   const duplicateBoard = useBoardStore((s) => s.duplicateBoard);
@@ -68,6 +72,27 @@ export function BoardListContent() {
   const importBoard = useBoardStore((s) => s.importBoard);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const handleSyncClick = async () => {
+    setIsSyncing(true);
+    try {
+      await syncBoardsToFirebase();
+      toast.success("Quadros sincronizados com o Firebase!");
+    } catch {
+      toast.error("Não foi possível sincronizar agora.");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (useBoardStore.getState().hasUnsyncedChanges) {
+        void syncBoardsToFirebase();
+      }
+    };
+  }, []);
 
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<BoardSort>("updated_desc");
@@ -173,6 +198,30 @@ export function BoardListContent() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant={hasUnsyncedChanges ? "secondary" : "outline"}
+            size="sm"
+            disabled={isSyncing}
+            onClick={() => void handleSyncClick()}
+            className="gap-1.5 cursor-pointer"
+            title="Sincronizar quadros com a nuvem"
+          >
+            {isSyncing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : hasUnsyncedChanges ? (
+              <CloudUpload className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            ) : (
+              <Check className="h-4 w-4 text-emerald-500" />
+            )}
+            <span className="hidden sm:inline">
+              {isSyncing
+                ? "Sincronizando..."
+                : hasUnsyncedChanges
+                  ? "Sincronizar"
+                  : "Sincronizado"}
+            </span>
+          </Button>
           <input
             ref={fileInputRef}
             type="file"

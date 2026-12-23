@@ -55,11 +55,60 @@ export interface BoardConnector {
   arrowEnd: boolean;
 }
 
+export interface BoardPoint {
+  x: number;
+  y: number;
+}
+
 export interface BoardStroke {
   id: string;
-  points: Array<[number, number]>;
+  /** Usa objetos { x, y } em vez de tuplas [x, y] porque o Firestore não suporta arrays aninhados */
+  points: BoardPoint[];
   color: string;
   width: number;
+}
+
+/**
+ * Converte pontos legados `[x, y]` para `{ x, y }` (compatível com Firestore).
+ */
+export function normalizeStrokePoints(rawPoints: unknown): BoardPoint[] {
+  if (!Array.isArray(rawPoints)) return [];
+  const result: BoardPoint[] = [];
+  for (const pt of rawPoints) {
+    if (Array.isArray(pt) && pt.length >= 2) {
+      const x = Number(pt[0]);
+      const y = Number(pt[1]);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        result.push({ x, y });
+      }
+    } else if (pt && typeof pt === "object") {
+      const obj = pt as { x?: unknown; y?: unknown };
+      const x = Number(obj.x);
+      const y = Number(obj.y);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        result.push({ x, y });
+      }
+    }
+  }
+  return result;
+}
+
+export function normalizeBoardStrokes(rawStrokes: unknown): BoardStroke[] {
+  if (!Array.isArray(rawStrokes)) return [];
+  return rawStrokes
+    .filter((s): s is Record<string, unknown> =>
+      Boolean(s && typeof s === "object"),
+    )
+    .map((s) => ({
+      id: typeof s.id === "string" && s.id ? s.id : generateBoardId("stroke"),
+      points: normalizeStrokePoints(s.points),
+      color: typeof s.color === "string" && s.color ? s.color : "#f59e0b",
+      width:
+        typeof s.width === "number" && Number.isFinite(s.width) && s.width > 0
+          ? s.width
+          : 4,
+    }))
+    .filter((s) => s.points.length > 0);
 }
 
 export interface BoardSnapshot {
