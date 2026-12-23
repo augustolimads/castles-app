@@ -58,6 +58,7 @@ export const SYNCABLE_KEY_PATTERNS = [
   /^wiki-data$/, // Wikis e notas de campanha
   /^hexcrawl-maps-v1$/, // Mapas regionais do editor hexcrawl
   /^contratados-data$/, // Adeptos, capangas, sábios e mercenários contratados
+  /^boards-data$/, // Quadros visuais estilo Miro (/board)
 ] as const;
 
 /**

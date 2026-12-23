@@ -11,6 +11,7 @@ import {
   Hammer,
   HandCoinsIcon,
   Home,
+  LayoutDashboard,
   type LucideIcon,
   Map as MapIcon,
   Shield,
@@ -123,6 +124,12 @@ export const navGroups: SidebarNavGroup[] = [
         title: "Editor Hexcrawl",
         url: "/editor-hexcrawl",
         icon: Compass,
+        isBlocked: false,
+      },
+      {
+        title: "Board (Quadro)",
+        url: "/board",
+        icon: LayoutDashboard,
         isBlocked: false,
       },
       {

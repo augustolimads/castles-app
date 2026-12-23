@@ -177,6 +177,13 @@ const KEEPER_FEATURES: FeatureItem[] = [
     iconSrc: "/pontos-referencia/castelo.webp",
   },
   {
+    title: "Board (Quadro Interativo)",
+    description:
+      "Quadro infinito estilo Miro para rascunhos, desenhos livres, post-its, molduras, setas e cards linkados de Fichas, Compendium e Wiki.",
+    href: "/board",
+    iconSrc: "/new-icons/sundries/documents/blueprint-magical-brown.webp",
+  },
+  {
     title: "Gerador de Tesouro",
     description:
       "Gere moedas, gemas, objetos de arte e tesouros mágicos — e envie o saque direto para a bagagem do grupo ativo em um clique.",
